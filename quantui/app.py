@@ -5095,14 +5095,15 @@ class QuantUIApp:
         actual stop + UI reset happens in ``_do_run`` when the next write raises
         ``_CalcCancelled``.
 
-        For SLURM batch jobs, requests ``scancel`` and stops the monitor thread.
+        For SLURM batch jobs, requests ``scancel`` (on a background thread)
+        and stops the monitor thread.
         """
         if getattr(self, "_slurm_active_request_id", None):
             from quantui.app_slurm import cancel_slurm_run
 
-            if cancel_slurm_run(self):
-                self.cancel_btn.disabled = True
-                self.cancel_btn.description = "Cancelling…"
+            # Runs scancel off the kernel thread and sets the button state
+            # itself (audit HPC-21).
+            cancel_slurm_run(self)
             return
         if not self._calc_running:
             return

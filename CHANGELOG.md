@@ -16,6 +16,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   the table names both values, and the Viewer applies it to saved results
   without PySCF. A new result resets it.
 
+### Fixed
+
+- **Cancelling a SLURM job no longer freezes the app** (audit HPC-21).
+  `scancel` and the wait for SLURM to confirm (up to 30 s) ran on the
+  kernel's main thread from the Cancel and Cluster Jobs → Cancel buttons;
+  they now run in the background, the button shows "Cancelling…", and a
+  second click on the same job is ignored until the first finishes.
+
 ## [0.12.0] - 2026-11-12
 
 This release also includes the fixes from a full codebase audit
