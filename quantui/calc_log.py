@@ -1269,7 +1269,7 @@ def estimate_opt_steps(
     """
     try:
         records = _read_all(_perf_path())
-    except Exception:
+    except OSError:  # perf log unreadable: no prior
         return None
 
     def _usable(r: dict) -> bool:
@@ -1293,7 +1293,7 @@ def estimate_opt_steps(
         chosen = pool
     try:
         return float(statistics.median(r["n_steps"] for r in chosen))
-    except Exception:
+    except (TypeError, ValueError):  # StatisticsError is a ValueError
         return None
 
 

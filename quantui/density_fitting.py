@@ -41,6 +41,11 @@ def _density_fit_enabled_in_settings() -> bool:
 
         return bool(UserSettings.load().compute.density_fit)
     except Exception:  # pragma: no cover - defensive; never block a calc
+        # The user's preference is being ignored — say so.
+        logger.warning(
+            "Could not read the density-fitting setting; using exact integrals",
+            exc_info=True,
+        )
         return False
 
 

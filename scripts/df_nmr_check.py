@@ -167,7 +167,7 @@ def main(argv=None) -> int:
                 df_supported = False
                 print(f"#   !! DF NMR unsupported in this PySCF build: {exc}")
             else:
-                raise SystemExit(f"TMS reference (plain) failed: {exc}")
+                raise SystemExit(f"TMS reference (plain) failed: {exc}") from exc
 
     rows: list[Row] = []
     for name, smi in mols.items():

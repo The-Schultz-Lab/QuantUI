@@ -31,6 +31,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   fails on any tag- or branch-referenced action. Affects CI, release,
   Pages, Viewer builds and the network-test workflow; no user-visible
   change.
+- **Fewer silent failures (audit LEAD-1):** 18 modules (History,
+  Analysis, exports, XYZ input, results storage, PubChem, …) no longer
+  swallow errors silently. Each handler now catches only the expected
+  error or logs the traceback (a warning when a result, plot or file is
+  affected). Ruff now enforces B904 and E722.
 
 ## [0.12.0] - 2026-11-12
 

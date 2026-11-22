@@ -410,10 +410,15 @@ def sdf_to_xyz(sdf_content: str) -> Tuple[str, Dict[str, Any]]:
             try:
                 AllChem.MMFFOptimizeMolecule(mol)
             except Exception:
+                logger.debug("MMFF cleanup failed; trying UFF", exc_info=True)
                 try:
                     AllChem.UFFOptimizeMolecule(mol)
                 except Exception:
-                    pass
+                    logger.warning(
+                        "Force-field cleanup failed; using the raw embedded "
+                        "coordinates",
+                        exc_info=True,
+                    )
             if not has_metal:
                 # Salts/counterions embed jammed together — separate them so
                 # bond perception doesn't see a bonded counterion.
@@ -607,6 +612,7 @@ def check_pubchem_availability() -> bool:
         response = requests.get(url, timeout=config.PUBCHEM_AVAILABILITY_TIMEOUT_S)
         return bool(response.status_code == 200)
     except Exception:
+        logger.debug("PubChem availability probe failed", exc_info=True)
         return False
 
 
@@ -1054,6 +1060,7 @@ def validate_smiles(smiles: str) -> Tuple[bool, str]:
         return True, f"Valid SMILES ({num_atoms} atoms)"
 
     except Exception as e:
+        logger.debug("SMILES validation raised", exc_info=True)
         return False, f"Validation error: {str(e)}"
 
 
