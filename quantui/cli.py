@@ -363,6 +363,8 @@ def _cmd_submit(args: argparse.Namespace) -> int:
                 solvent=args.solvent,
                 options=extra_options,
                 preopt=args.preopt,
+                product=Path(args.product) if args.product else None,
+                n_images=args.n_images,
             )
         except BatchInputError as exc:
             print(f"{request_path}: {exc}", file=sys.stderr)
@@ -839,6 +841,28 @@ def _build_parser() -> argparse.ArgumentParser:
         help=(
             "Optimize the geometry first (single_point, nmr, frequency, "
             "tddft, pes_scan)."
+        ),
+    )
+    input_group.add_argument(
+        "--product",
+        default=None,
+        metavar="FILE.xyz",
+        help=(
+            "transition_state only: the product structure (same atoms in the "
+            "same order as the input, the reactant). The job builds its "
+            "starting guess from the path between them (IDPP images, highest "
+            "energy) before the search. The geometry is copied into the job."
+        ),
+    )
+    input_group.add_argument(
+        "--n-images",
+        dest="n_images",
+        type=int,
+        default=None,
+        metavar="N",
+        help=(
+            "With --product: interpolated images between reactant and "
+            "product (default 7, 1-15); each costs one single point."
         ),
     )
     input_group.add_argument(

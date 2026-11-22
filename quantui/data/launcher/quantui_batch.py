@@ -85,6 +85,10 @@ quantui-batch: run QuantUI calculations as Slurm batch jobs.
         --solvent NAME     e.g. Water          --preopt       optimize first
         --no-solvent       gas phase, even if the file or --from job has one
         --option KEY=VALUE extra option, repeatable (e.g. --option nstates=10)
+        --product FILE     transition_state: the product (same atoms, same
+                           order); the search starts from the highest image
+                           of the reactant -> product path
+        --n-images N       images on that path (default {n_images})
         --job-name NAME    folder and job name (repeats get _2, _3, ...)
         --cores N  --memory-gb N  --walltime HH:MM:SS   override the estimate
         --email ADDR       get an email when the job ends
@@ -1361,6 +1365,242 @@ def check_solvent(request):
 
 
 # --------------------------------------------------------------------------
+# Transition state from reactant + product (port of batch_input.check_ts_product
+# and the checks of ts_guess.validate_endpoints / interpolate_path)
+# --------------------------------------------------------------------------
+
+TS_PRODUCT_CALC_TYPE = "transition_state"
+
+
+def product_from_xyz(path):
+    """Port of batch_input.product_from_xyz: the geometry goes into the request."""
+    try:
+        text = path.read_text()
+    except OSError as exc:
+        raise InputError(f"--product {path}: could not read file: {exc}")
+    try:
+        atoms, coords, _warnings = parse_xyz(text)
+    except InputError as exc:
+        raise InputError(f"--product {path.name}: could not read XYZ: {exc}")
+    return {"atoms": atoms, "coords": coords, "label": file_label(path)}
+
+
+def apply_product_flags(request, args):
+    """Put --product FILE / --n-images N into the request's options."""
+    if getattr(args, "product", None):
+        request["options"]["product"] = product_from_xyz(Path(args.product))
+    if getattr(args, "n_images", None) is not None:
+        request["options"]["n_images"] = args.n_images
+
+
+def _whole_number(value):
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and re.match(r"^\s*[+-]?\d+\s*$", value):
+        return int(value)
+    return None
+
+
+def hill_formula(symbols):
+    """Port of connectivity.hill_formula (C, H, then alphabetical)."""
+    counts = {}  # type: dict[str, int]
+    for s in symbols:
+        counts[s] = counts.get(s, 0) + 1
+
+    def fmt(sym):
+        return sym if counts[sym] == 1 else f"{sym}{counts[sym]}"
+
+    ordered = [fmt(s) for s in ("C", "H") if s in counts]
+    ordered += [fmt(s) for s in sorted(k for k in counts if k not in ("C", "H"))]
+    return "".join(ordered)
+
+
+def _norm_symbol(sym):
+    s = str(sym).strip()
+    return s[:1].upper() + s[1:].lower()
+
+
+def endpoints_problem(r_atoms, p_atoms, r_charge, p_charge, r_mult, p_mult):
+    """Port of ts_guess.validate_endpoints: why the two cannot be interpolated."""
+    r = [_norm_symbol(a) for a in r_atoms]
+    p = [_norm_symbol(a) for a in p_atoms]
+    if len(r) != len(p):
+        return (
+            f"Reactant has {len(r)} atoms but the product has "
+            f"{len(p)}. Both structures must contain the same atoms."
+        )
+    if sorted(r) != sorted(p):
+        return (
+            f"Reactant ({hill_formula(r_atoms)}) and product "
+            f"({hill_formula(p_atoms)}) contain different atoms. A transition "
+            "state connects two structures of the same atoms."
+        )
+    mismatched = [i + 1 for i, (a, b) in enumerate(zip(r, p)) if a != b]
+    if mismatched:
+        shown = ", ".join(str(i) for i in mismatched[:6])
+        more = "…" if len(mismatched) > 6 else ""
+        return (
+            "Reactant and product list their atoms in a different order "
+            f"(element differs at atom {shown}{more}). Atom i of the reactant "
+            "must be the same atom as atom i of the product; reorder one of "
+            "the structures."
+        )
+    if r_charge != p_charge:
+        return (
+            f"Reactant charge ({r_charge}) and product charge "
+            f"({p_charge}) differ; both must be the same."
+        )
+    if r_mult != p_mult:
+        return (
+            f"Reactant multiplicity ({r_mult}) and product "
+            f"multiplicity ({p_mult}) differ; the path is "
+            "followed on one spin surface."
+        )
+    return None
+
+
+def _largest_eigenvalue_4x4(m):
+    """Largest eigenvalue of a symmetric 4x4 matrix (cyclic Jacobi)."""
+    a = [list(row) for row in m]
+    for _sweep in range(60):
+        off = sum(a[i][j] ** 2 for i in range(4) for j in range(4) if i != j)
+        scale = sum(a[i][i] ** 2 for i in range(4))
+        if off <= 1e-30 * (1.0 + scale):
+            break
+        for p in range(3):
+            for q in range(p + 1, 4):
+                if a[p][q] == 0.0:
+                    continue
+                theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q])
+                t = (1.0 if theta >= 0 else -1.0) / (
+                    abs(theta) + math.sqrt(theta * theta + 1.0)
+                )
+                c = 1.0 / math.sqrt(t * t + 1.0)
+                s = t * c
+                for k in range(4):
+                    akp, akq = a[k][p], a[k][q]
+                    a[k][p] = c * akp - s * akq
+                    a[k][q] = s * akp + c * akq
+                for k in range(4):
+                    apk, aqk = a[p][k], a[q][k]
+                    a[p][k] = c * apk - s * aqk
+                    a[q][k] = s * apk + c * aqk
+    return max(a[i][i] for i in range(4))
+
+
+def aligned_rmsd(reference, mobile):
+    """RMSD (Å) after the best proper superposition of *mobile* on *reference*.
+
+    The same number as ts_guess.align_to_reference (Kabsch, no reflections),
+    computed with Horn's quaternion method so it needs no numpy: the RMSD
+    follows from the largest eigenvalue of a 4x4 matrix built from the
+    centred coordinates.
+    """
+    n = len(reference)
+    if n < 2:
+        return 0.0
+
+    def centred(rows):
+        c = [sum(float(r[k]) for r in rows) / n for k in range(3)]
+        return [[float(r[k]) - c[k] for k in range(3)] for r in rows]
+
+    x = centred(mobile)
+    y = centred(reference)
+    s = [[sum(x[i][a] * y[i][b] for i in range(n)) for b in range(3)] for a in range(3)]
+    (sxx, sxy, sxz), (syx, syy, syz), (szx, szy, szz) = s
+    m = [
+        [sxx + syy + szz, syz - szy, szx - sxz, sxy - syx],
+        [syz - szy, sxx - syy - szz, sxy + syx, szx + sxz],
+        [szx - sxz, sxy + syx, -sxx + syy - szz, syz + szy],
+        [sxy - syx, szx + sxz, syz + szy, -sxx - syy + szz],
+    ]
+    lam = _largest_eigenvalue_4x4(m)
+    total = sum(v * v for row in x for v in row) + sum(v * v for row in y for v in row)
+    return math.sqrt(max(total - 2.0 * lam, 0.0) / n)
+
+
+def check_ts_product(request):
+    """Port of batch_input.check_ts_product: check and normalise the product."""
+    opts = request["options"]
+    if "product" not in opts and "n_images" not in opts:
+        return
+    if request["calc_type"] != TS_PRODUCT_CALC_TYPE:
+        raise InputError(
+            "a product structure (--product, --n-images) works only with "
+            f"--calc {TS_PRODUCT_CALC_TYPE}, not {request['calc_type']}."
+        )
+    if "product" not in opts:
+        raise InputError(
+            "--n-images needs --product: the images lie between the reactant "
+            "(the input structure) and the product."
+        )
+    bounds = SITE["ts_n_images"]
+    raw_n = opts.get("n_images", bounds["default"])
+    n_images = _whole_number(raw_n)
+    if n_images is None or not bounds["min"] <= n_images <= bounds["max"]:
+        raise InputError(
+            f"--n-images must be a whole number from {bounds['min']} to "
+            f"{bounds['max']} (got {raw_n!r})."
+        )
+    opts["n_images"] = n_images
+
+    product = opts["product"]
+    if not isinstance(product, dict):
+        raise InputError(
+            'the product must be {"atoms": [...], "coords": [[x, y, z], ...]}.'
+        )
+    p_atoms = product.get("atoms")
+    p_coords = product.get("coords") or product.get("coordinates")
+    if not isinstance(p_atoms, list) or not p_atoms:
+        raise InputError("product.atoms must be a non-empty list.")
+    if not isinstance(p_coords, list) or len(p_coords) != len(p_atoms):
+        raise InputError(
+            f"product.coords must list one [x, y, z] per atom ({len(p_atoms)} atoms)."
+        )
+    for i, (atom, row) in enumerate(zip(p_atoms, p_coords)):
+        if not _valid_atom(atom):
+            raise InputError(f"product.atoms[{i}]: unknown element {atom!r}.")
+        if not _valid_coords(row):
+            raise InputError(
+                f"product.coords[{i}] must be three finite numbers, got {row!r}."
+            )
+
+    mol = request["molecule"]
+    r_charge = int(mol.get("charge", request["charge"]))
+    r_mult = int(mol.get("multiplicity", request["multiplicity"]))
+    try:
+        p_charge = int(product.get("charge", r_charge))
+        p_mult = int(product.get("multiplicity", r_mult))
+    except (TypeError, ValueError) as exc:
+        raise InputError(str(exc))
+    r_atoms = list(mol.get("atoms") or [])
+    problem = endpoints_problem(r_atoms, p_atoms, r_charge, p_charge, r_mult, p_mult)
+    if problem:
+        raise InputError(problem)
+    p_xyz = [[float(c) for c in row] for row in p_coords]
+    if not (request.get("run_context") or {}).get("geometry_from"):
+        r_xyz = mol.get("coords") or mol.get("coordinates") or []
+        rmsd = aligned_rmsd(r_xyz, p_xyz)
+        if rmsd < SITE["ts_same_structure_rmsd_ang"]:
+            raise InputError(
+                "Reactant and product are the same structure (RMSD "
+                f"{rmsd:.3f} Å after superposition). Supply two different minima."
+            )
+    clean = {"atoms": [str(a) for a in p_atoms], "coords": p_xyz}
+    if "charge" in product:
+        clean["charge"] = p_charge
+    if "multiplicity" in product:
+        clean["multiplicity"] = p_mult
+    if product.get("label"):
+        clean["label"] = str(product["label"])
+    opts["product"] = clean
+
+
+# --------------------------------------------------------------------------
 # Commands
 # --------------------------------------------------------------------------
 
@@ -1380,6 +1620,8 @@ def submit_parser(prog):
     p.add_argument("--preopt", action="store_true")
     p.add_argument("--no-preopt", dest="no_preopt", action="store_true")
     p.add_argument("--option", action="append")
+    p.add_argument("--product")
+    p.add_argument("--n-images", dest="n_images", type=int)
     p.add_argument("--job-name", dest="job_name")
     p.add_argument("--cores", type=int)
     p.add_argument("--memory-gb", dest="memory_gb", type=int)
@@ -1435,8 +1677,10 @@ def requests_from_args(args, extra, q):
         source_dir, source, dep = chain_source(args.from_job, q)
         try:
             request, warnings = chained_request(source_dir, source, args, extra)
+            apply_product_flags(request, args)
             check_solvent(request)
             check_method(request)
+            check_ts_product(request)
             warnings = warnings + check_basis(request) + check_options(request)
             out.append((f"--from {source_dir.name}", request, warnings, dep))
         except InputError as exc:
@@ -1446,8 +1690,10 @@ def requests_from_args(args, extra, q):
     for name in args.files:
         try:
             request, warnings = build_request(Path(name), args, extra)
+            apply_product_flags(request, args)
             check_solvent(request)
             check_method(request)
+            check_ts_product(request)
             warnings = warnings + check_basis(request) + check_options(request)
             out.append((name, request, warnings, None))
         except InputError as exc:
@@ -1816,6 +2062,14 @@ def summarize(result, job_dir, attempt):
             lines.append(
                 "  verdict:          " + str(ts["verdict"]).replace("cm⁻¹", "cm-1")
             )
+        guess = spectra.get("ts_guess") or {}
+        if guess:
+            lines.append(
+                f"  starting guess:   image {guess.get('guess_index', '?')} of "
+                f"{guess.get('n_images', '?')} on the reactant -> product path "
+                f"(barrier estimate {_num(guess.get('barrier_estimate_kcal'), '.1f')}"
+                " kcal/mol, an overestimate)"
+            )
     if calc == "irc":
         irc = spectra.get("irc") or {}
         lines.append(f"  path steps:       {result.get('n_steps', '?')}")
@@ -2046,7 +2300,16 @@ COMMANDS = {
 def main(argv):
     if not argv or argv[0] in ("help", "-h", "--help"):
         print(
-            HELP.format(image=image(), staging=staging_root(), limit=max_jobs()), end=""
+            HELP.format(
+                image=image(),
+                staging=staging_root(),
+                limit=max_jobs(),
+                n_images=(
+                    f"{SITE['ts_n_images']['default']}, "
+                    f"{SITE['ts_n_images']['min']}-{SITE['ts_n_images']['max']}"
+                ),
+            ),
+            end="",
         )
         return 0
     if argv[0] in ("--version", "version"):

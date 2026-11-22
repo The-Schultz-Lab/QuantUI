@@ -61,6 +61,14 @@ def summarize(result: Dict[str, Any], job_dir: Path, attempt: Path) -> List[str]
             lines.append(
                 "  verdict:          " + str(ts["verdict"]).replace("cm⁻¹", "cm-1")
             )
+        guess = spectra.get("ts_guess") or {}
+        if guess:
+            lines.append(
+                f"  starting guess:   image {guess.get('guess_index', '?')} of "
+                f"{guess.get('n_images', '?')} on the reactant -> product path "
+                f"(barrier estimate {_num(guess.get('barrier_estimate_kcal'), '.1f')}"
+                " kcal/mol, an overestimate)"
+            )
     if calc == "irc":
         irc = spectra.get("irc") or {}
         lines.append(f"  path steps:       {result.get('n_steps', '?')}")

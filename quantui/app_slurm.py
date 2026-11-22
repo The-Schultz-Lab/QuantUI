@@ -241,7 +241,14 @@ def submit_slurm_run(app: Any) -> None:
 
     ensure_job_registry(app)
     backend = slurm_backend_for_app(app)
-    request = build_calculation_request(app)
+    try:
+        request = build_calculation_request(app)
+    except ValueError as exc:
+        # E.g. a Transition State product that cannot be paired with this
+        # molecule (TS.4): refused here, before anything is queued.
+        app.run_status.value = f"Not submitted: {exc}"
+        _append_run_html(app, format_error_html(str(exc)))
+        return
 
     app._calc_running = True
     app._slurm_monitor_stop = threading.Event()

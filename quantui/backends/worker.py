@@ -16,7 +16,8 @@ step ahead of another calc type, open a
 ``~/.quantui/checkpoints``) — see :func:`_begin_worker_checkpoint`. A job
 killed by OOM or TIMEOUT resumes close to where it died on the next
 resubmission instead of restarting from nothing. ``transition_state`` saves
-its search after every step and keeps a finished search (see
+its search after every step and keeps a finished search, and a reactant +
+product guess keeps its image single points and the finished guess (see
 :func:`_run_transition_state`). ``single_point``/``tddft``/``nmr`` have no
 resume (each is one atomic library call, not a chunked loop) beyond the
 preopt step ahead of them; ``irc`` restarts by design (see :func:`_run_irc`).
@@ -120,6 +121,10 @@ _SADDLE_RETRY_START = "saddle_retry_start.json"
 # where it stopped or, once it finished, runs only the frequency check.
 _TS_PROGRESS = "ts_search_progress.json"
 _TS_SEARCH_DONE = "ts_search_result.json"
+# Transition State from reactant + product (TS.4): the image single points
+# banked so far (each keyed by its exact geometry) and the finished guess.
+_TS_GUESS_PROGRESS = "ts_guess_progress.json"
+_TS_GUESS_DONE = "ts_guess_result.json"
 _SADDLE_RETRY_GEOMETRY = "saddle_retry_geometry.json"
 
 
@@ -1028,6 +1033,196 @@ def _write_json_atomic(path: Path, data: dict) -> None:
     os.replace(tmp, path)
 
 
+def _coords_list(molecule: Any) -> list:
+    return [[float(v) for v in row] for row in molecule.coordinates]
+
+
+def _ts_product_molecule(request: CalculationRequest, reactant: Any) -> Any:
+    """The product of a reactant + product job (TS.4), or None.
+
+    ``options["product"]`` holds the geometry itself (``quantui submit
+    --product``, ``quantui-batch --product``, the app's SLURM route); charge
+    and multiplicity default to the reactant's.
+    """
+    from quantui.molecule import Molecule
+
+    block = (request.options or {}).get("product")
+    if not block:
+        return None
+    if not isinstance(block, dict):
+        raise ValueError(
+            'options["product"] must be {"atoms": [...], "coords": [...]}.'
+        )
+    coords = block.get("coords") or block.get("coordinates") or []
+    return Molecule(
+        [str(a) for a in block.get("atoms") or []],
+        [[float(c) for c in row] for row in coords],
+        charge=int(block.get("charge", reactant.charge)),
+        multiplicity=int(block.get("multiplicity", reactant.multiplicity)),
+        validate_spin=False,
+    )
+
+
+def _ts_guess_key(
+    request: CalculationRequest,
+    reactant: Any,
+    product: Any,
+    n_images: int,
+    scf_rescue: bool,
+) -> dict[str, Any]:
+    """What a saved guess must match to be reused: the same inputs exactly.
+
+    Both geometries are part of it (a ``--from`` reactant is only known at
+    run time and may differ between attempts), so a guess is never reused
+    for another geometry (the rule of audit APP-1).
+    """
+    return {
+        **_ts_state_key(request),
+        "reactant": _coords_list(reactant),
+        "product_atoms": [str(a) for a in product.atoms],
+        "product": _coords_list(product),
+        "product_charge": int(product.charge),
+        "product_multiplicity": int(product.multiplicity),
+        "n_images": int(n_images),
+        "scf_rescue": bool(scf_rescue),
+    }
+
+
+def _ts_guess_from_state(data: dict[str, Any], reactant: Any) -> Any:
+    from quantui.molecule import Molecule
+    from quantui.ts_guess import TSGuessResult
+
+    images = [
+        Molecule(
+            list(reactant.atoms),
+            coords,
+            charge=reactant.charge,
+            multiplicity=reactant.multiplicity,
+            validate_spin=False,
+        )
+        for coords in data["images"]
+    ]
+    return TSGuessResult(
+        method=str(data["method"]),
+        basis=str(data["basis"]),
+        images=images,
+        energies_hartree=[
+            float("nan") if e is None else float(e) for e in data["energies"]
+        ],
+        guess_index=int(data["guess_index"]),
+        path_fraction=[float(x) for x in data["path_fraction"]],
+        alignment_rmsd_ang=float(data["alignment_rmsd_ang"]),
+        interpolation=str(data.get("interpolation", "idpp")),
+        warnings=[str(w) for w in data.get("warnings") or []],
+    )
+
+
+def _build_ts_guess_resumable(
+    request: CalculationRequest,
+    reactant: Any,
+    product: Any,
+    staging_dir: Path,
+    log_stream,
+    *,
+    n_images: int,
+    scf_rescue: bool,
+) -> Any:
+    """``ts_guess.build_ts_guess`` with the batch job's resume points.
+
+    A finished guess (geometries, profile, choice) is kept in the job folder
+    and reused by a resubmission with the same inputs; a guess killed part
+    way keeps the image single points already done, each keyed by its exact
+    geometry, so only images whose geometry is new are computed again.
+    """
+    import math
+
+    from quantui import ts_guess as _tsg
+    from quantui.session_calc import resolve_solvent
+
+    state_dir = _job_state_dir(staging_dir)
+    done_path = state_dir / _TS_GUESS_DONE
+    progress_path = state_dir / _TS_GUESS_PROGRESS
+    key = _ts_guess_key(request, reactant, product, n_images, scf_rescue)
+
+    done = _read_ts_state(done_path, key)
+    if done is not None:
+        guess = _ts_guess_from_state(done, reactant)
+        _append_log(
+            staging_dir,
+            "[checkpoint] The transition-state guess was built in an earlier "
+            f"attempt; starting the search from its image {guess.guess_index} "
+            "again.",
+        )
+        return guess
+
+    prior = _read_ts_state(progress_path, key)
+    points: list = list(prior.get("points") or []) if prior else []
+    banked = {json.dumps(p["coords"]): p["energy"] for p in points}
+    if banked:
+        _append_log(
+            staging_dir,
+            f"[checkpoint] Resuming the transition-state guess: {len(banked)} "
+            "image single point(s) already done in an earlier attempt.",
+        )
+    total = int(n_images) + 2
+    base = _tsg._default_energy_fn(
+        request.method, request.basis, resolve_solvent(request.solvent), scf_rescue
+    )
+    counter = [0]
+
+    def _energy(mol: Any) -> float:
+        counter[0] += 1
+        coords = _coords_list(mol)
+        tag = json.dumps(coords)
+        if tag in banked:
+            saved = banked[tag]
+            log_stream.write(f"  image {counter[0] - 1}: single point reused\n")
+            return float("nan") if saved is None else float(saved)
+        _write_progress(
+            staging_dir,
+            "running",
+            f"Transition-state guess: single point {counter[0]} of {total}",
+            5.0 + 10.0 * (counter[0] - 1) / max(total, 1),
+        )
+        e = float(base(mol))
+        points.append({"coords": coords, "energy": e if math.isfinite(e) else None})
+        banked[tag] = points[-1]["energy"]
+        _write_json_atomic(progress_path, {"key": key, "points": points})
+        return e
+
+    _write_progress(staging_dir, "running", "Building the transition-state guess", 5.0)
+    guess = _tsg.build_ts_guess(
+        reactant,
+        product,
+        request.method,
+        request.basis,
+        n_images=int(n_images),
+        solvent=request.solvent,
+        scf_rescue=scf_rescue,
+        progress_stream=log_stream,
+        energy_fn=_energy,
+    )
+    _write_json_atomic(
+        done_path,
+        {
+            "key": key,
+            "method": guess.method,
+            "basis": guess.basis,
+            "images": [_coords_list(m) for m in guess.images],
+            "energies": [
+                float(e) if math.isfinite(e) else None for e in guess.energies_hartree
+            ],
+            "guess_index": int(guess.guess_index),
+            "path_fraction": [float(x) for x in guess.path_fraction],
+            "alignment_rmsd_ang": float(guess.alignment_rmsd_ang),
+            "interpolation": guess.interpolation,
+            "warnings": list(guess.warnings),
+        },
+    )
+    progress_path.unlink(missing_ok=True)
+    return guess
+
+
 def _run_transition_state(
     request: CalculationRequest, staging_dir: Path, log_stream
 ) -> Any:
@@ -1038,6 +1233,14 @@ def _run_transition_state(
     rebuilds its starting Hessian there, so the path is not bit-identical to
     an uninterrupted one), a finished search is never redone, and the
     frequency check keeps its finished displacements.
+
+    With ``options["product"]`` (TS.4) the request's molecule is the
+    reactant: the job first builds the app's reactant + product guess
+    (:func:`quantui.ts_guess.build_ts_guess`, image energies at the run's
+    method, basis and solvent) and searches from its highest image; the
+    guess is saved as ``spectra["ts_guess"]`` like the app's. A finished
+    guess is reused by a resubmission with the same inputs, and the saved
+    search is keyed by the guess geometry it started from.
     """
     from quantui.molecule import Molecule
     from quantui.ts_search import (
@@ -1058,6 +1261,34 @@ def _run_transition_state(
     progress_path = state_dir / _TS_PROGRESS
     done_path = state_dir / _TS_SEARCH_DONE
     key = _ts_state_key(request)
+
+    guess = None
+    product = _ts_product_molecule(request, molecule)
+    if product is not None:
+        from quantui.ts_guess import DEFAULT_N_IMAGES, check_search_possible
+
+        # A missing Sella or a method without gradients fails now, not
+        # after the image single points (as in the app).
+        check_search_possible(request.method)
+        source = (options.get("product") or {}).get("label") or "request.json"
+        _append_log(
+            staging_dir,
+            f"Product structure ({source}): "
+            f"{product.get_formula()}, {len(product.atoms)} atoms. "
+            "Reactant: the job's molecule.",
+        )
+        guess = _build_ts_guess_resumable(
+            request,
+            molecule,
+            product,
+            staging_dir,
+            log_stream,
+            n_images=int(options.get("n_images", DEFAULT_N_IMAGES)),
+            scf_rescue=scf_rescue,
+        )
+        molecule = guess.guess
+        # The saved search belongs to the guess it started from.
+        key = {**key, "start": _coords_list(molecule)}
 
     def _mol(coords: list) -> Molecule:
         return Molecule(
@@ -1159,6 +1390,8 @@ def _run_transition_state(
             },
         )
         progress_path.unlink(missing_ok=True)
+    # Saved as spectra["ts_guess"] (worker_payload.ts_result_payload).
+    result.guess = guess
 
     _write_progress(
         staging_dir, "running", "Frequency check at the final geometry", 60.0

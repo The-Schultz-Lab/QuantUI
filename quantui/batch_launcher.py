@@ -58,6 +58,12 @@ def site_constants() -> Dict[str, Any]:
         option_keys_for,
     )
     from quantui.freq_ir_workers import freq_parallel_opt_in
+    from quantui.ts_guess import (
+        DEFAULT_N_IMAGES,
+        MAX_N_IMAGES,
+        MIN_N_IMAGES,
+        SAME_STRUCTURE_RMSD_ANG,
+    )
 
     return {
         "atomic_numbers": dict(config.ATOMIC_NUMBERS),
@@ -91,6 +97,14 @@ def site_constants() -> Dict[str, Any]:
         "known_basis_sets": known_basis_sets(),
         "calc_option_keys": {c: sorted(option_keys_for(c)) for c in CALC_TYPES},
         "boolean_option_keys": sorted(BOOLEAN_OPTION_KEYS),
+        # transition_state --product (TS.4): image-count bounds and the RMSD
+        # below which reactant and product are the same structure.
+        "ts_n_images": {
+            "default": DEFAULT_N_IMAGES,
+            "min": MIN_N_IMAGES,
+            "max": MAX_N_IMAGES,
+        },
+        "ts_same_structure_rmsd_ang": SAME_STRUCTURE_RMSD_ANG,
     }
 
 

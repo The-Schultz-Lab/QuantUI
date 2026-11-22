@@ -195,7 +195,7 @@ def build_calculation_request(
         ):
             options["preopt_before_run"] = True
 
-    return CalculationRequest(
+    request = CalculationRequest(
         request_id=request_id or uuid4().hex[:12],
         calc_type=calc_type,
         method=app.method_dd.value,
@@ -207,6 +207,47 @@ def build_calculation_request(
         solvent=solvent,
         run_context=run_context,
     )
+    if calc_type == "transition_state":
+        add_ts_product_from_app(app, request, calc_mol)
+    return request
+
+
+def add_ts_product_from_app(app: Any, request: CalculationRequest, reactant) -> None:
+    """Transition State: carry the app's selected product into the job (TS.4).
+
+    The product geometry itself goes into ``options["product"]`` (the job
+    folder never refers back to History or the pasted text) and the image
+    count into ``options["n_images"]``; the batch worker then builds the same
+    guess as a local run. Checked as ``quantui submit`` checks it, so a bad
+    product raises ``ValueError`` here, before anything is queued.
+    """
+    from quantui.app_runflow import resolve_ts_product
+
+    product = resolve_ts_product(app, reactant)
+    if product is None:
+        return
+    from quantui.app_runflow import TS_PRODUCT_XYZ
+
+    from .batch_input import check_ts_product
+
+    block: dict[str, Any] = {
+        "atoms": list(product.atoms),
+        "coords": [[float(c) for c in row] for row in product.coordinates],
+    }
+    value = str(app._ts_product_dd.value)
+    if value == TS_PRODUCT_XYZ:
+        # Pasted coordinates take the job's charge and multiplicity.
+        block["label"] = "pasted XYZ"
+    else:
+        # A saved result keeps its own; the check refuses a mismatch.
+        block["charge"] = int(product.charge)
+        block["multiplicity"] = int(product.multiplicity)
+        block["label"] = Path(value).name
+    request.options["product"] = block
+    n_widget = getattr(app, "_ts_n_images_si", None)
+    if n_widget is not None:
+        request.options["n_images"] = int(n_widget.value)
+    check_ts_product(request)
 
 
 def slurm_backend_for_app(app: Any) -> SlurmBackend:

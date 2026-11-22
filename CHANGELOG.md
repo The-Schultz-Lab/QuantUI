@@ -15,6 +15,25 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   symmetry, e.g. 12 for benzene. Only S and G change (by −R ln(σ/σ_auto)),
   the table names both values, and the Viewer applies it to saved results
   without PySCF. A new result resets it.
+- **Transition-state guess from reactant + product in batch jobs** (M-TS
+  TS.4 follow-up). `quantui submit` and `quantui-batch submit` take
+  `--product P.xyz` and `--n-images N` for `--calc transition_state`: the
+  input file is the reactant, and the job builds the same IDPP guess as the
+  app (image energies at the job's method, basis and solvent) before its
+  search, writing the profile to `live.log` and saving it as
+  `spectra.ts_guess`, so History shows the guess row and energy profile as
+  for a local run. The product geometry is copied into the job's
+  `request.json` (`options.product`, `options.n_images`). Atom order, charge,
+  multiplicity, the image count and a product identical to the reactant are
+  checked at submit (the login-node launcher included, without PySCF or
+  numpy); a product on any other calc type is refused. A missing Sella fails
+  the job before any image single point. A resubmitted job reuses a finished
+  guess and the image energies already computed, only for the same reactant,
+  product, image count and level of theory; a saved search is reused only
+  from the same guess. With **SLURM batch** selected in the app, the selected
+  Product is now sent with a Transition State job (before, it was dropped and
+  the job searched from the reactant). `quantui results` / `quantui-batch
+  results` print the image the search started from.
 
 ### Fixed
 
