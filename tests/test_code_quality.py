@@ -27,7 +27,7 @@ SRC = Path(__file__).parent.parent / "quantui"
 # See reflections/03-error-surfacing.md Rule 1 for the categorization rubric
 # and BARE-EXCEPT-AUDIT-2026-05-25.md for the originating audit.
 _SILENT_BROAD_EXCEPT_BASELINE = {
-    "app.py": 51,
+    "app.py": 39,
     "app_analysis.py": 9,
     "app_builders.py": 1,
     "app_exports.py": 7,

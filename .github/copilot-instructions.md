@@ -32,9 +32,10 @@ with transparent and extensible open tooling).
 ```
 QuantUI/
 ├── quantui/                  ← Main Python package (imports as `quantui`)
-│   ├── app.py                ← QuantUIApp — orchestration, _do_run, panel registry (_PANEL_META/_PANEL_REGISTRY)
+│   ├── app.py                ← QuantUIApp — orchestration, _do_run (run lifecycle), panel registry (_PANEL_META/_PANEL_REGISTRY)
 │   ├── app_analysis.py       ← Analysis-tab _pop_* methods, apply_analysis_context, panel switcher
 │   ├── app_builders.py       ← _build_* widget construction
+│   ├── app_calcs.py          ← per-calc-type run bodies for _do_run (RunContext, CALC_RUNNERS)
 │   ├── app_runflow.py        ← run / calc-type / seed / calibration UI handlers
 │   ├── app_launcher.py       ← `quantui run app` / `quantui view` Voilà launch
 │   ├── app_viewer.py         ← read-only viewer mode (History + Analysis only)
@@ -100,13 +101,16 @@ QuantUI/
 ```
 
 **Modular UI note.** `QuantUIApp` lives in `app.py`, but most of its logic is
-implemented as module-level functions in the 14 `app_*.py` companion modules
+implemented as module-level functions in the 15 `app_*.py` companion modules
 listed above. `app.py` keeps thin instance-method wrappers that pass
 `self` through (e.g. `def _pop_energies(self, ctx): return _ana_pop_energies(self, ctx)`).
 When working on UI changes, prefer editing the relevant companion module
 rather than growing `app.py`. The conservative refactor close (DEC-014)
 intentionally leaves `_do_run` and a small molecule/theme/pubchem callback
-cluster in `app.py`.
+cluster in `app.py`. `_do_run` itself now keeps only the run lifecycle (inputs
+read once into a `RunContext`, live log, checkpoint, run lock, teardown); the
+per-calc-type bodies and the success/failure reporting live in `app_calcs.py`
+(audit LEAD-2) — add a new calc type there, as a runner in `CALC_RUNNERS`.
 
 ---
 
@@ -142,7 +146,7 @@ notebooks/molecule_computations.ipynb
       │    _wire_callbacks()                                               │
       │    _assemble_tabs()            → root_tab (7, or 8 with Cluster Jobs) │
       └─────────────────────────────────────────────────────────────────────┘
-                │  _do_run() dispatches by calc_type_dd.value:
+                │  _do_run() dispatches by calc_type_dd.value (app_calcs.CALC_RUNNERS):
                 ▼
     ┌──────────────────────────────────────────────────────────────┐
     │  Single Point  → engines.run_calc(EngineRequest)            │
@@ -254,7 +258,8 @@ returns `True` becomes the default panel, and `_pop_energies` must run before
    and accordion attribute lookup; `_build_ana_switcher()` reads it at init time)
 4. Write `_pop_xxx(self, ctx: _AnalysisContext) -> bool`
 5. Add the entry to `_PANEL_REGISTRY`
-6. If history replay needs data: ensure `save_spectra` in `_do_run` saves it
+6. If history replay needs data: ensure the calc type's runner in `app_calcs.py`
+   puts it in `rc.save_spectra`
 
 ### Live run vs history replay — same code path
 

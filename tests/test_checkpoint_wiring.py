@@ -104,17 +104,27 @@ class TestCalcModuleSignatures:
         )
 
     def test_app_passes_the_checkpoint_to_every_long_calc(self):
-        """The calc types that can be interrupted must all receive one."""
-        import quantui.app as A
+        """The calc types that can be interrupted must all receive one.
 
-        src = Path(A.__file__).read_text(encoding="utf-8")
-        assert src.count("checkpoint=_ckpt") >= 4
+        ``_do_run`` (app.py) opens the checkpoint and hands it to the
+        per-calc-type runners in app_calcs on the run context (audit LEAD-2).
+        """
+        import quantui.app as A
+        import quantui.app_calcs as AC
+
+        app_src = Path(A.__file__).read_text(encoding="utf-8")
+        assert "rc.ckpt, rc.resume = _ckpt, _resume" in app_src
+        src = Path(AC.__file__).read_text(encoding="utf-8")
+        assert src.count("checkpoint=rc.ckpt") >= 4
 
     def test_app_passes_resume_to_the_resumable_calc_types(self):
         import quantui.app as A
+        import quantui.app_calcs as AC
 
-        src = Path(A.__file__).read_text(encoding="utf-8")
-        assert src.count("resume=_resume") >= 3
+        app_src = Path(A.__file__).read_text(encoding="utf-8")
+        assert "rc.ckpt, rc.resume = _ckpt, _resume" in app_src
+        src = Path(AC.__file__).read_text(encoding="utf-8")
+        assert src.count("resume=rc.resume") >= 3
 
     def test_frequency_run_receives_the_actual_checkpoint_and_resume(self):
         """AUDIT F16 — a source-text occurrence count can pass even if
@@ -675,10 +685,20 @@ class TestFailureCardPointsAtTheResume:
         assert self._hint(ckpt) == ""
 
     def test_the_failure_card_includes_the_hint(self):
+        # The failure card is built by app_calcs.report_failure, which
+        # _do_run's ``except Exception`` handler calls (audit LEAD-2).
         import quantui.app as A
+        import quantui.app_calcs as AC
 
-        src = Path(A.__file__).read_text(encoding="utf-8")
-        assert "_resume_hint_html(_ckpt)" in src
+        app_src = Path(A.__file__).read_text(encoding="utf-8")
+        do_run = app_src[app_src.index("    def _do_run") :]
+        do_run = do_run[: do_run.index("\n    def ", 1)]
+        handler = do_run[do_run.index("except Exception as exc:") :]
+        assert handler.split("\n")[1].strip() == "_calc_report_failure(rc, exc)"
+        src = Path(AC.__file__).read_text(encoding="utf-8")
+        body = src[src.index("def report_failure") :]
+        body = body[: body.index("\ndef ", 1)] if "\ndef " in body[1:] else body
+        assert "_resume_hint_html(rc.ckpt)" in body
 
 
 class TestHelpTopic:
