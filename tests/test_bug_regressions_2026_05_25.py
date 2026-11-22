@@ -163,9 +163,11 @@ class TestBugC_PreoptFailureFallback:
         #
         # POLISH.9 (2026-05-25) renamed user-facing "Pre-optimisation"
         # → "Geometry optimization"; update the guard string to match.
-        from quantui import app as _app_mod
+        # The pre-opt sites moved from app._do_run into the per-calc-type
+        # runners in app_calcs (audit LEAD-2).
+        from quantui import app_calcs as _calcs_mod
 
-        src = inspect.getsource(_app_mod)
+        src = inspect.getsource(_calcs_mod)
         assert "Geometry optimization failed" in src
         # The exception variable name (_pre_exc) is unique to the new
         # try/except wrapping all three pre-opt sites.
@@ -175,7 +177,7 @@ class TestBugC_PreoptFailureFallback:
         # The fallback message should make it clear the calc continues
         # with the user-provided geometry — that's the contract the bug
         # report asked for.
-        from quantui import app as _app_mod
+        from quantui import app_calcs as _calcs_mod
 
-        src = inspect.getsource(_app_mod)
+        src = inspect.getsource(_calcs_mod)
         assert "user-provided geometry" in src or "seed geometry as-is" in src

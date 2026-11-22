@@ -586,7 +586,8 @@ quantui/                  Main package
   app.py                  QuantUIApp — widget orchestration, run dispatch, panel registry
   app_analysis.py         Analysis-tab _pop_* methods + panel switcher
   app_builders.py         _build_* widget construction
-  app_runflow.py          _do_run + run/orchestration UI handlers
+  app_calcs.py            Per-calc-type run bodies for _do_run
+  app_runflow.py          Run/orchestration UI handlers
   app_visualization.py    Trajectory / vib / IR / orbital / PES rendering
   app_history.py          History tab loaders, replay context
   app_formatters.py       Result-card and text formatters

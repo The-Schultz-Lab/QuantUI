@@ -294,19 +294,29 @@ class TestDashboardPredictionSection:
 
 
 class TestDoRunWiring:
-    def test_do_run_captures_predicted_run_s(self):
-        from quantui import app as _app_mod
+    # The capture and the logging moved from app._do_run into app_calcs
+    # (audit LEAD-2); _do_run calls capture_run_prediction before the run.
 
-        src = inspect.getsource(_app_mod)
-        # The capture variable name is unique to EST.6.
-        assert "_predicted_run_s" in src
-        # And the call to log_prediction happens after log_calculation.
-        assert "log_prediction(" in src
+    def test_do_run_captures_predicted_run_s(self):
+        from quantui import app_calcs as _calcs_mod
+        from quantui.app import QuantUIApp
+
+        assert "_calc_capture_run_prediction(rc)" in inspect.getsource(
+            QuantUIApp._do_run
+        )
+        capture = inspect.getsource(_calcs_mod.capture_run_prediction)
+        # The capture field name is unique to EST.6.
+        assert "rc.predicted_run_s = " in capture
+        # And the call to log_prediction happens after log_calculation,
+        # passing the captured prediction.
+        perf = inspect.getsource(_calcs_mod._log_performance)
+        assert perf.index("log_calculation(") < perf.index("log_prediction(")
+        assert "predicted_s=rc.predicted_run_s" in perf
 
     def test_do_run_passes_gpu_used_to_estimator(self):
         # The pre-run estimate must honour the device prediction so the
         # logged predicted_s matches what the user saw in the UI.
-        from quantui import app as _app_mod
+        from quantui import app_calcs as _calcs_mod
 
-        src = inspect.getsource(_app_mod)
-        assert "_predicted_gpu_used" in src
+        src = inspect.getsource(_calcs_mod.capture_run_prediction)
+        assert "gpu_used=_predicted_gpu_used" in src
