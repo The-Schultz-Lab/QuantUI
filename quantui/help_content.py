@@ -836,9 +836,12 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "<p><b>Long searches on a cluster</b> can run as a batch job "
             "instead: <code>quantui-batch submit guess.xyz --calc "
             "transition_state --method B3LYP --basis def2-SVP</code>. A killed "
-            "job resumes the search where it stopped when it is run again. A "
-            "batch job starts from the single geometry it is given; the "
-            "reactant + product option is in the app only.</p>"
+            "job resumes the search where it stopped when it is run again. To "
+            "start from reactant + product there, add <code>--product "
+            "product.xyz</code> (and optionally <code>--n-images N</code>); the "
+            "input file is the reactant. With <b>SLURM batch</b> selected here, "
+            "the Product you pick is sent with the job. The job builds the same "
+            "guess before its search, and History shows its energy profile.</p>"
         ),
     },
     "surfaces": {
@@ -1079,7 +1082,8 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "UV-Vis, NMR</b></td>"
             "  <td style='padding:3px 12px;'>Nothing to resume in the app; the "
             "run starts over. (A Transition State submitted as a cluster batch "
-            "job does resume its search.)</td></tr>"
+            "job does resume its search, and keeps a finished reactant + "
+            "product guess.)</td></tr>"
             "</table>"
             "<p><b>Warm starts happen automatically.</b> Separately from resuming, "
             "QuantUI reuses the converged electron density from an earlier run of "

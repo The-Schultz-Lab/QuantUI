@@ -82,6 +82,15 @@ unfinished ones.
   job resumes the search from its last step, never redoes a finished search,
   and keeps the frequency check's finished displacements; `results` prints
   the verdict (transition state, minimum, or higher-order saddle point).
+  `--product P.xyz` (same atoms in the same order as the input, which is the
+  reactant) starts the search from the app's reactant + product guess: the
+  highest-energy of `--n-images N` (default 7, 1–15) IDPP images. The
+  product's coordinates are copied into `request.json`; mismatched atoms, a
+  product identical to the reactant, or `--product` on another calc type is
+  refused before anything is queued. A rerun reuses a finished guess (and the
+  image energies already done) when the inputs are unchanged; `results`
+  prints which image the search started from. Works with `--from` (e.g. a
+  reactant `geometry_opt` job).
 - **IRC** (`--calc irc`, `--option max_steps=150` per direction) follows the
   reaction path both ways from a transition state, usually `--from` a
   Transition State job. A killed IRC starts over (each direction begins

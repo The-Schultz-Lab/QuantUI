@@ -45,7 +45,7 @@ GRADIENT_CALC_TYPES = frozenset({"transition_state", "irc"})
 CALC_OPTION_KEYS: Dict[str, frozenset] = {
     "single_point": frozenset(),
     "geometry_opt": frozenset({"fmax", "max_steps", "frozen_atoms"}),
-    "transition_state": frozenset({"fmax", "max_steps"}),
+    "transition_state": frozenset({"fmax", "max_steps", "product", "n_images"}),
     "irc": frozenset({"max_steps", "dx", "fmax"}),
     "frequency": frozenset(),
     "tddft": frozenset({"nstates"}),
@@ -64,6 +64,14 @@ CALC_OPTION_KEYS: Dict[str, frozenset] = {
     ),
     "reorganization_energy": frozenset({"mode", "fmax", "max_steps"}),
 }
+# Transition State from reactant + product (M-TS TS.4): the request's
+# molecule is the reactant; ``options["product"]`` holds the product geometry
+# itself ({"atoms", "coords"}, optional "charge", "multiplicity", "label"), so
+# the job folder never refers back to the user's file at run time, and
+# ``options["n_images"]`` the number of interpolated images. Only a
+# transition_state job reads them; any other calc type refuses them.
+TS_PRODUCT_CALC_TYPE = "transition_state"
+TS_PRODUCT_OPTION_KEYS = frozenset({"product", "n_images"})
 # Options the worker reads with bool(): the string "no" would be True.
 BOOLEAN_OPTION_KEYS = frozenset({"scf_rescue", "preopt_before_run"})
 _TRUE_WORDS = frozenset({"true", "yes", "on", "1"})
@@ -316,6 +324,177 @@ def check_options(request: CalculationRequest) -> List[str]:
     ]
 
 
+def product_from_xyz(path: Path) -> Dict[str, Any]:
+    """The ``options["product"]`` block for a product ``.xyz`` file.
+
+    The geometry itself goes into the request (and so into the job folder's
+    ``request.json``); the file is never read again. Charge and multiplicity
+    are the reactant's (as for a pasted product in the app).
+    """
+    from quantui.molecule import parse_xyz_input
+
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise BatchInputError(f"--product {path}: could not read file — {exc}") from exc
+    try:
+        atoms, coords = parse_xyz_input(text)
+    except ValueError as exc:
+        raise BatchInputError(
+            f"--product {path.name}: could not read XYZ — {exc}"
+        ) from exc
+    declared = xyz_header_atom_count(text)
+    if declared is not None and declared != len(atoms):
+        raise BatchInputError(
+            "--product " + xyz_count_mismatch_message(path.name, declared, len(atoms))
+        )
+    return {
+        "atoms": list(atoms),
+        "coords": [[float(c) for c in row] for row in coords],
+        "label": _file_label(path),
+    }
+
+
+def apply_product_flags(
+    request: CalculationRequest,
+    product: Optional[Path] = None,
+    n_images: Optional[int] = None,
+) -> None:
+    """Put ``--product FILE`` / ``--n-images N`` into the request's options."""
+    if product is not None:
+        request.options["product"] = product_from_xyz(Path(product))
+    if n_images is not None:
+        request.options["n_images"] = n_images
+
+
+def _whole_number(value: Any) -> Optional[int]:
+    """*value* as an int if it is a whole number (not a bool), else None."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and re.fullmatch(r"\s*[+-]?\d+\s*", value):
+        return int(value)
+    return None
+
+
+def same_structure_message(rmsd: float) -> str:
+    """Refusal for a product that is the reactant (as ``ts_guess`` says it)."""
+    return (
+        "Reactant and product are the same structure (RMSD "
+        f"{rmsd:.3f} Å after superposition). Supply two different minima."
+    )
+
+
+def check_ts_product(request: CalculationRequest) -> None:
+    """Check and normalise a Transition State job's product, or refuse it.
+
+    The checks the app's guess builder makes before any single point
+    (``ts_guess.validate_endpoints`` and the same-structure test), made at
+    submit so a bad product never waits in the queue: same atoms in the same
+    order as the reactant, same charge and multiplicity, not the same
+    structure. A product or image count on any other calc type is refused.
+    For a ``--from`` job the reactant's coordinates are only known when the
+    job starts, so the same-structure test is left to the worker.
+    No PySCF is imported (numpy only, for the superposition).
+    """
+    from quantui.molecule import Molecule
+    from quantui.ts_guess import (
+        DEFAULT_N_IMAGES,
+        MAX_N_IMAGES,
+        MIN_N_IMAGES,
+        SAME_STRUCTURE_RMSD_ANG,
+        align_to_reference,
+        validate_endpoints,
+    )
+
+    opts = request.options
+    if not any(k in opts for k in TS_PRODUCT_OPTION_KEYS):
+        return
+    if request.calc_type != TS_PRODUCT_CALC_TYPE:
+        raise BatchInputError(
+            "a product structure (--product, --n-images) works only with "
+            f"--calc {TS_PRODUCT_CALC_TYPE}, not {request.calc_type}."
+        )
+    if "product" not in opts:
+        raise BatchInputError(
+            "--n-images needs --product: the images lie between the reactant "
+            "(the input structure) and the product."
+        )
+    raw_n = opts.get("n_images", DEFAULT_N_IMAGES)
+    n_images = _whole_number(raw_n)
+    if n_images is None or not MIN_N_IMAGES <= n_images <= MAX_N_IMAGES:
+        raise BatchInputError(
+            f"--n-images must be a whole number from {MIN_N_IMAGES} to "
+            f"{MAX_N_IMAGES} (got {raw_n!r})."
+        )
+    opts["n_images"] = n_images
+
+    product = opts["product"]
+    if not isinstance(product, dict):
+        raise BatchInputError(
+            'the product must be {"atoms": [...], "coords": [[x, y, z], ...]}.'
+        )
+    from quantui.utils import validate_atom_symbol, validate_coordinates
+
+    p_atoms = product.get("atoms")
+    p_coords = product.get("coords") or product.get("coordinates")
+    if not isinstance(p_atoms, list) or not p_atoms:
+        raise BatchInputError("product.atoms must be a non-empty list.")
+    if not isinstance(p_coords, list) or len(p_coords) != len(p_atoms):
+        raise BatchInputError(
+            f"product.coords must list one [x, y, z] per atom ({len(p_atoms)} atoms)."
+        )
+    for i, (atom, row) in enumerate(zip(p_atoms, p_coords)):
+        if not isinstance(atom, str) or not validate_atom_symbol(atom):
+            raise BatchInputError(f"product.atoms[{i}]: unknown element {atom!r}.")
+        if not validate_coordinates(row):
+            raise BatchInputError(
+                f"product.coords[{i}] must be three finite numbers, got {row!r}."
+            )
+
+    mol = request.molecule
+    r_charge = int(mol.get("charge", request.charge))
+    r_mult = int(mol.get("multiplicity", request.multiplicity))
+    r_coords = mol.get("coords") or mol.get("coordinates") or []
+    try:
+        reactant = Molecule(
+            list(mol.get("atoms") or []),
+            [[float(c) for c in row] for row in r_coords],
+            charge=r_charge,
+            multiplicity=r_mult,
+            validate_spin=False,
+        )
+        prod = Molecule(
+            [str(a) for a in p_atoms],
+            [[float(c) for c in row] for row in p_coords],
+            charge=int(product.get("charge", r_charge)),
+            multiplicity=int(product.get("multiplicity", r_mult)),
+            validate_spin=False,
+        )
+        validate_endpoints(reactant, prod)
+    except (TypeError, ValueError) as exc:
+        raise BatchInputError(str(exc)) from exc
+    if not (request.run_context or {}).get("geometry_from"):
+        _moved, rmsd = align_to_reference(reactant.coordinates, prod.coordinates)
+        if rmsd < SAME_STRUCTURE_RMSD_ANG:
+            raise BatchInputError(same_structure_message(rmsd))
+
+    clean: Dict[str, Any] = {
+        "atoms": list(prod.atoms),
+        "coords": [list(row) for row in prod.coordinates],
+    }
+    if "charge" in product:
+        clean["charge"] = prod.charge
+    if "multiplicity" in product:
+        clean["multiplicity"] = prod.multiplicity
+    if product.get("label"):
+        clean["label"] = str(product["label"])
+    opts["product"] = clean
+
+
 def known_basis_sets() -> List[str]:
     """QuantUI's basis sets, plus the parenthesis spelling of starred Pople sets."""
     from quantui import config
@@ -409,12 +588,16 @@ def load_request(
     solvent: Optional[str] = None,
     options: Optional[Dict[str, Any]] = None,
     preopt: bool = False,
+    product: Optional[Path] = None,
+    n_images: Optional[int] = None,
 ) -> Tuple[CalculationRequest, List[str]]:
     """Read *path* (``.xyz`` or request JSON) into a request.
 
     For JSON, flags left as ``None`` keep the file's values; flags that are
     given override them. For XYZ, unset method/basis fall back to the app's
-    defaults and charge/multiplicity to a neutral singlet.
+    defaults and charge/multiplicity to a neutral singlet. *product* (an
+    ``.xyz`` file) and *n_images* make a transition_state job start from the
+    reactant + product guess (see :func:`check_ts_product`).
     """
     if path.suffix.lower() == ".xyz":
         from quantui import config
@@ -430,8 +613,10 @@ def load_request(
             options=options,
             preopt=preopt,
         )
+        apply_product_flags(request, product, n_images)
         check_solvent(request)
         check_method(request)
+        check_ts_product(request)
         warnings += check_basis(request)
         warnings += check_options(request)
         return request, warnings
@@ -461,9 +646,11 @@ def load_request(
         request.options.update(options)
     if preopt and request.calc_type in PREOPT_CALC_TYPES:
         request.options["preopt_before_run"] = True
+    apply_product_flags(request, product, n_images)
     check_json_request(request)
     check_solvent(request)
     check_method(request)
+    check_ts_product(request)
     warnings += check_basis(request)
     warnings += check_options(request)
     return request, warnings

@@ -404,12 +404,32 @@ quantui submit water.xyz --calc frequency --depends-on <request id>
 
 # Write the job folder (request.json + submit.slurm) but do not call sbatch
 quantui submit water.xyz --calc geometry_opt --prepare-only
+
+# Transition state from reactant + product: the input file is the reactant
+quantui submit hcn.xyz --calc transition_state --method B3LYP --basis def2-SVP \
+    --product hnc.xyz --n-images 9
 ```
 
 Useful flags: `--charge`, `--mult`, `--solvent`, `--preopt`,
 `--option KEY=VALUE` (repeatable), `--cores`, `--memory-gb`, `--walltime`,
 `--email`, `--mail-events`, `--job-name`, `--partition`, `--no-apptainer`,
 `--apptainer-image`. `quantui submit --help` lists them all.
+
+**Transition state from reactant + product** (`--calc transition_state` only):
+`--product FILE.xyz` is the product, with the same atoms in the same order as
+the input (the reactant) and the same charge and multiplicity. The job builds
+the app's starting guess before the search: it superimposes the product on the
+reactant, places `--n-images N` geometries between them (IDPP; default 7,
+1–15), computes each one's energy at the job's method, basis and solvent, and
+starts the search from the highest-energy image. The product's coordinates are
+copied into the job's `request.json` (`options.product`, with
+`options.n_images`); the file is not read again. The result keeps the guess's
+energy profile (`spectra.ts_guess`), which History shows as for a run in the
+app. A product whose atoms do not correspond, a product that is the reactant
+itself (RMSD below 0.05 Å after superposition), an image count out of range,
+or `--product`/`--n-images` on any other calc type is refused before anything
+is queued. A resubmitted job reuses a finished guess, and the image energies
+already done, when its inputs are unchanged.
 
 A method QuantUI does not support (e.g. `HF`: use `RHF` or `UHF`), an unknown
 solvent, or a solvent on a calc type the batch worker runs gas-phase only
