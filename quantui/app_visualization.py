@@ -4329,7 +4329,13 @@ def show_thermo_box(
         if box is not None:
             box.layout.display = "none"
         return
-    app._thermo_source = (molecule, float(energy_hartree), list(frequencies_cm1))
+    new_source = (molecule, float(energy_hartree), list(frequencies_cm1))
+    sigma_w = getattr(app, "_thermo_sigma", None)
+    if sigma_w is not None and new_source != getattr(app, "_thermo_source", None):
+        # A sigma chosen for one molecule must not carry over to the next.
+        app._thermo_source = None  # the reset below must not recompute
+        sigma_w.value = 0
+    app._thermo_source = new_source
     if box is not None:
         box.layout.display = ""
     if not _pyscf_available():
@@ -4391,6 +4397,7 @@ def _thermo_from_saved(saved: Any) -> Any:
         "Cp_jmolk",
         "symmetry_number",
         "symmetry_group",
+        "symmetry_number_auto",
         "temperature_k",
     )
     ns = SimpleNamespace(**{f: saved.get(f) for f in fields})
@@ -4423,8 +4430,20 @@ def on_thermo_inputs_changed(app: Any, change: Any = None) -> None:
         return
     molecule, energy, freqs = src
     warning = _not_minimum_warning(app)
+    sigma_w = getattr(app, "_thermo_sigma", None)
+    sigma = int(sigma_w.value) if sigma_w is not None and sigma_w.value else None
     if not _pyscf_available():
         saved = getattr(app, "_thermo_saved", None)
+        if saved is not None and sigma is not None:
+            from quantui.freq_calc import with_symmetry_number
+
+            try:
+                saved = with_symmetry_number(saved, sigma)
+            except ValueError as exc:
+                warning += (
+                    f'<div style="color:{_theme.css.ACCENT_WARNING};font-size:12px">'
+                    f"σ not applied: {html.escape(str(exc))}</div>"
+                )
         if saved is None:
             out.value = warning + (
                 f'<div style="color:{_theme.css.TEXT_MUTED};font-size:12px">'
@@ -4455,6 +4474,7 @@ def on_thermo_inputs_changed(app: Any, change: Any = None) -> None:
             multiplicity=int(getattr(molecule, "multiplicity", 1)),
             temperature_k=temp,
             pressure_atm=pres,
+            symmetry_number=sigma,
         )
     except Exception as exc:  # noqa: BLE001 — show, never raise from an input
         out.value = warning + (
@@ -4512,6 +4532,10 @@ def thermo_table_html(td: Any, energy_hartree: float) -> str:
             from quantui.symmetry import html_group
 
             _sigma_note = f"point group {html_group(_sigma_group)}"
+        _sigma_auto = getattr(td, "symmetry_number_auto", None)
+        if _sigma_auto is not None:
+            _from = f"{_sigma_note} gives" if _sigma_note else "detected:"
+            _sigma_note = f"set by you ({_from} {_sigma_auto})"
         rows.append(
             _row("Rotational symmetry number σ", str(td.symmetry_number), _sigma_note)
         )

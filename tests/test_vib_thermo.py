@@ -167,3 +167,111 @@ class TestThermochemistry:
         app = QuantUIApp()
         show_thermo_box(app, None, None, [])
         assert app._thermo_box.layout.display == "none"
+
+
+class TestSymmetryNumberOverride:
+    """Editable rotational symmetry number (audit SCF-4)."""
+
+    def _water(self):
+        from quantui.freq_calc import run_freq_calc
+        from quantui.molecule import Molecule
+
+        mol = Molecule(atoms=WATER[0], coordinates=WATER[1])
+        return mol, run_freq_calc(mol, "RHF", "STO-3G", progress_stream=io.StringIO())
+
+    def test_only_s_and_g_shift_by_r_ln_ratio(self):
+        from quantui.freq_calc import compute_thermochemistry
+
+        mol, fr = self._water()
+        kw = dict(energy_hartree=fr.energy_hartree, frequencies_cm1=fr.frequencies_cm1)
+        auto = compute_thermochemistry(mol.atoms, mol.coordinates, **kw)
+        assert auto.symmetry_number == 2 and auto.symmetry_number_auto is None
+        one = compute_thermochemistry(
+            mol.atoms, mol.coordinates, symmetry_number=1, **kw
+        )
+        assert one.symmetry_number == 1 and one.symmetry_number_auto == 2
+        assert one.S_jmol - auto.S_jmol == pytest.approx(R * math.log(2), rel=1e-9)
+        d_g = -auto.temperature_k * (one.S_jmol - auto.S_jmol) / 2625499.6
+        assert one.G_hartree - auto.G_hartree == pytest.approx(d_g, abs=1e-12)
+        assert one.H_hartree == auto.H_hartree
+        assert one.Cp_jmolk == auto.Cp_jmolk
+        # Choosing the detected value is the same as leaving it automatic.
+        same = compute_thermochemistry(
+            mol.atoms, mol.coordinates, symmetry_number=2, **kw
+        )
+        assert same.symmetry_number_auto is None
+        assert same.S_jmol == pytest.approx(auto.S_jmol, abs=1e-12)
+
+    def test_override_ignored_for_an_atom(self):
+        from quantui.freq_calc import compute_thermochemistry
+
+        kw = dict(energy_hartree=-0.5, frequencies_cm1=[], multiplicity=2)
+        auto = compute_thermochemistry(["H"], [[0.0, 0.0, 0.0]], **kw)
+        set12 = compute_thermochemistry(
+            ["H"], [[0.0, 0.0, 0.0]], symmetry_number=12, **kw
+        )
+        assert set12.S_jmol == auto.S_jmol
+
+    def test_saved_values_without_pyscf(self):
+        from quantui.freq_calc import with_symmetry_number
+
+        saved = SimpleNamespace(
+            S_jmol=270.0,
+            G_hartree=-232.0,
+            H_hartree=-231.9,
+            temperature_k=298.15,
+            symmetry_number=4,
+        )
+        out = with_symmetry_number(saved, 12)
+        assert out.S_jmol == pytest.approx(270.0 - R * math.log(3))
+        assert out.G_hartree > saved.G_hartree  # higher sigma -> lower S -> higher G
+        assert out.symmetry_number_auto == 4
+        assert saved.S_jmol == 270.0  # copy, not in place
+        with pytest.raises(ValueError):
+            with_symmetry_number(saved, 0)
+        with pytest.raises(ValueError):
+            with_symmetry_number(SimpleNamespace(symmetry_number=None), 2)
+
+    def test_app_sigma_box_recomputes_and_resets_per_molecule(self):
+        from quantui.app import QuantUIApp
+        from quantui.app_visualization import show_thermo_box
+
+        mol, fr = self._water()
+        app = QuantUIApp()
+        show_thermo_box(app, mol, fr.energy_hartree, fr.frequencies_cm1)
+        assert "set by you" not in app._thermo_html.value
+        app._thermo_sigma.value = 1
+        assert "set by you" in app._thermo_html.value
+        assert "gives 2" in app._thermo_html.value
+        # Same result shown again keeps the user's sigma ...
+        show_thermo_box(app, mol, fr.energy_hartree, fr.frequencies_cm1)
+        assert app._thermo_sigma.value == 1
+        # ... a different result resets it.
+        show_thermo_box(app, mol, fr.energy_hartree + 1.0, fr.frequencies_cm1)
+        assert app._thermo_sigma.value == 0
+        assert "set by you" not in app._thermo_html.value
+
+    def test_viewer_applies_sigma_to_saved_values(self, monkeypatch):
+        from quantui import app_visualization as av
+        from quantui.app import QuantUIApp
+
+        mol, fr = self._water()
+        app = QuantUIApp()
+        monkeypatch.setattr(av, "_pyscf_available", lambda: False)
+        saved = {
+            "zpve_hartree": fr.thermo.zpve_hartree,
+            "H_hartree": fr.thermo.H_hartree,
+            "S_jmol": fr.thermo.S_jmol,
+            "G_hartree": fr.thermo.G_hartree,
+            "symmetry_number": 2,
+            "temperature_k": 298.15,
+        }
+        av.show_thermo_box(
+            app, mol, fr.energy_hartree, fr.frequencies_cm1, saved_thermo=saved
+        )
+        before = app._thermo_html.value
+        app._thermo_sigma.value = 1
+        assert app._thermo_html.value != before
+        assert "set by you" in app._thermo_html.value
+        expected = fr.thermo.S_jmol + R * math.log(2)
+        assert f"{expected:.2f} J/(mol·K)" in app._thermo_html.value

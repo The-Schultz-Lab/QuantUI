@@ -2572,6 +2572,22 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
         style={"description_width": "55px"},
         layout=layout_fn(width="170px"),
     )
+    # Rotational symmetry number override (audit SCF-4); 0 = from the
+    # detected point group.
+    app._thermo_sigma = widgets.BoundedIntText(
+        value=0,
+        min=0,
+        max=60,
+        step=1,
+        description="σ:",
+        tooltip=(
+            "Rotational symmetry number used for the entropy. 0 takes it "
+            "from the detected point group; set it when the geometry is "
+            "slightly off its real symmetry (e.g. 12 for benzene)."
+        ),
+        style={"description_width": "25px"},
+        layout=layout_fn(width="110px"),
+    )
     app._thermo_html = widgets.HTML(value="")
     app._thermo_box = widgets.VBox(
         [
@@ -2579,7 +2595,7 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
                 f'<div style="font-size:15px;color:{_theme.css.TEXT_STRONG};'
                 'font-weight:600;margin:4px 0 4px">Thermochemistry</div>'
             ),
-            widgets.HBox([app._thermo_T, app._thermo_P]),
+            widgets.HBox([app._thermo_T, app._thermo_P, app._thermo_sigma]),
             app._thermo_html,
         ],
         layout=layout_fn(display="none", margin="8px 0 0 0"),

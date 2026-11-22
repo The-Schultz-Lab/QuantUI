@@ -90,6 +90,50 @@ class ThermoData:
     # Point group sigma was taken from (PySCF name, e.g. "D6h"); None when
     # PySCF's own detection was used.
     symmetry_group: Optional[str] = None
+    # Set only when the user overrode sigma (audit SCF-4): the sigma the
+    # point group gave, so the UI can show both.
+    symmetry_number_auto: Optional[int] = None
+
+
+#: Largest rotational symmetry number of any point group (I/Ih).
+MAX_SYMMETRY_NUMBER = 60
+
+_GAS_CONSTANT_JMOLK = 8.314462618
+
+
+def with_symmetry_number(td: Any, sigma: int) -> Any:
+    """*td* recomputed for a user-chosen rotational symmetry number.
+
+    Only the rotational entropy depends on sigma, S_rot = R[... - ln sigma],
+    so S and G = H - TS shift by -R ln(sigma / sigma_old) and nothing else
+    changes (audit SCF-4: an editable override for geometries whose detected
+    group is lower than the molecule's real one). Works on a
+    :class:`ThermoData` or a saved-result namespace and needs no PySCF, so
+    the Viewer can apply it to stored values. Returns a copy; *td* is not
+    modified.
+    """
+    import copy
+    import math
+
+    sigma = int(sigma)
+    if not 1 <= sigma <= MAX_SYMMETRY_NUMBER:
+        raise ValueError(
+            f"symmetry number must be between 1 and {MAX_SYMMETRY_NUMBER}, got {sigma}"
+        )
+    old = getattr(td, "symmetry_number", None)
+    if old is None:
+        raise ValueError("this result has no symmetry number to change")
+    auto = getattr(td, "symmetry_number_auto", None)
+    auto = int(old) if auto is None else int(auto)
+    out = copy.copy(td)
+    d_s = -_GAS_CONSTANT_JMOLK * math.log(sigma / int(old))
+    out.S_jmol = float(td.S_jmol) + d_s
+    out.G_hartree = float(td.G_hartree) - float(td.temperature_k) * (
+        d_s / _HARTREE_TO_JMOL
+    )
+    out.symmetry_number = sigma
+    out.symmetry_number_auto = None if sigma == auto else auto
+    return out
 
 
 def _cm1_to_thermo_au(frequencies_cm1: Any) -> Any:
@@ -220,6 +264,7 @@ def compute_thermochemistry(
     multiplicity: int = 1,
     temperature_k: float = 298.15,
     pressure_atm: float = 1.0,
+    symmetry_number: Optional[int] = None,
 ) -> ThermoData:
     """Thermochemistry at any temperature and pressure from stored results.
 
@@ -227,6 +272,10 @@ def compute_thermochemistry(
     frequencies — no new SCF or Hessian — so the UI can recompute it as the
     user changes T or P. Imaginary modes (negative entries) are left out of
     the vibrational partition function, as in the original calculation.
+
+    *symmetry_number* overrides the rotational symmetry number taken from
+    the detected point group (see :func:`with_symmetry_number`); ignored for
+    a single atom, which has no rotational entropy.
     """
     from pyscf import gto
     from pyscf.hessian import thermo as pyscf_thermo
@@ -241,7 +290,10 @@ def compute_thermochemistry(
         mol = gto.M(atom=atom_spec, basis={}, charge=charge, spin=spin, verbose=0)
     freq_au = _cm1_to_thermo_au(frequencies_cm1)
     model = SimpleNamespace(mol=mol, e_tot=float(energy_hartree))
-    return _run_thermo(pyscf_thermo, model, freq_au, temperature_k, pressure_atm)
+    td = _run_thermo(pyscf_thermo, model, freq_au, temperature_k, pressure_atm)
+    if symmetry_number is not None and len(atoms) > 1:
+        td = cast(ThermoData, with_symmetry_number(td, symmetry_number))
+    return td
 
 
 @dataclass

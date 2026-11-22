@@ -1796,6 +1796,7 @@ class QuantUIApp:
         _vib_mode_table: Any
         _thermo_T: Any
         _thermo_P: Any
+        _thermo_sigma: Any
         _thermo_html: Any
         _thermo_box: Any
         _iso_esp_range_slider: Any
@@ -3413,7 +3414,7 @@ class QuantUIApp:
             self._safe_cb(lambda c: _viz_on_vib_arrows_changed(self, c)),
             names="value",
         )
-        for _w in (self._thermo_T, self._thermo_P):
+        for _w in (self._thermo_T, self._thermo_P, self._thermo_sigma):
             _w.observe(
                 self._safe_cb(lambda c: _viz_on_thermo_inputs_changed(self, c)),
                 names="value",

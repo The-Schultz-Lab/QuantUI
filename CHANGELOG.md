@@ -7,6 +7,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- **Editable rotational symmetry number σ** in the Thermochemistry box
+  (audit SCF-4). σ still comes from the detected point group by default
+  (0 in the box); set it when a geometry sits slightly off its real
+  symmetry, e.g. 12 for benzene. Only S and G change (by −R ln(σ/σ_auto)),
+  the table names both values, and the Viewer applies it to saved results
+  without PySCF. A new result resets it.
+
 ## [0.12.0] - 2026-11-12
 
 This release also includes the fixes from a full codebase audit
