@@ -26,6 +26,7 @@ Public API
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 import threading
@@ -33,6 +34,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator, Optional
+
+logger = logging.getLogger(__name__)
 
 _LOCK = threading.Lock()
 
@@ -134,7 +137,8 @@ def log_issue(
             session_id=session_id,
         )
     except Exception:
-        pass
+        # The issue is already stored in SQLite; only the event-log mirror is lost.
+        logger.debug("issue_filed event not written", exc_info=True)
 
     return issue_id
 

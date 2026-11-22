@@ -763,7 +763,7 @@ def infer_charge_and_spin(
             import pyscf.gto as _gto_mod
 
             _gto = _gto_mod
-        except Exception:
+        except (ImportError, OSError):
             # Match the pre-refactor behavior: any failure to even import
             # pyscf.gto (not just a load_ecp lookup failure) falls back to
             # the all-electron count rather than raising out of this
@@ -781,6 +781,8 @@ def infer_charge_and_spin(
             _ecp_data = _gto.basis.load_ecp(basis, sym)
             core_electrons = int(_ecp_data[0]) if _ecp_data else 0
         except Exception:
+            # e.g. a basis name PySCF does not know: count all electrons.
+            logger.debug("No ECP data for %s/%s", basis, sym, exc_info=True)
             core_electrons = 0
         _ecp_core_electrons[sym] = core_electrons
         return core_electrons

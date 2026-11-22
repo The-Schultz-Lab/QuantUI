@@ -44,7 +44,7 @@ def basis_unsupported_elements(basis: str, elements: Iterable[str]) -> List[str]
         seen.add(el)
         try:
             gto.basis.load(basis, el)
-        except Exception:
+        except Exception:  # noqa: BLE001 — optional probe; failure means unsupported
             bad.append(el)
     return bad
 

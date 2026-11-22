@@ -106,8 +106,8 @@ def suggest_charge_multiplicity_from_atoms(
                 "Transition-metal complexes: use the Spin-state helper below for "
                 "oxidation-state-based multiplicity suggestions."
             )
-    except Exception:
-        pass
+    except ImportError:
+        pass  # spin-state helper unavailable: skip the metal caveat
 
     return ChargeMultSuggestion(
         charge=assume_charge,
