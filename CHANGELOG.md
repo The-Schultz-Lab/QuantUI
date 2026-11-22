@@ -42,6 +42,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   kernel's main thread from the Cancel and Cluster Jobs → Cancel buttons;
   they now run in the background, the button shows "Cancelling…", and a
   second click on the same job is ignored until the first finishes.
+- **`quantui-batch` on an ASCII login node** (C/POSIX locale, Python 3.6):
+  output that a terminal cannot show (Å, …, cm⁻¹) is spelled in ASCII
+  instead of raising `UnicodeEncodeError` on stdout or printing `\xc5`
+  escapes on stderr.
 
 ### Changed
 

@@ -800,3 +800,39 @@ def test_real_job_hcn_to_hnc(tmp_path, monkeypatch):
     saved = ingest_staging_success(record, "", attempt_dir=attempt)
     data = load_result(saved)
     assert data["spectra"]["ts_guess"] == block
+
+
+class TestLauncherAsciiTerminal:
+    """The login-node launcher may run under a C locale (ASCII stdio)."""
+
+    def test_unencodable_text_is_folded_on_stdout_and_stderr(self, launcher):
+        import io
+
+        for errors in ("strict", "backslashreplace"):
+            raw = io.BytesIO()
+            stream = io.TextIOWrapper(raw, encoding="ascii", errors=errors)
+            safe = launcher._EncodeSafeStream(stream)
+            safe.write("RMSD 0.001 Å after superposition … ν 1248 cm⁻¹\n")
+            stream.flush()
+            assert raw.getvalue() == (
+                b"RMSD 0.001 A after superposition ... ? 1248 cm-1\n"
+            )
+
+    def test_utf8_stream_is_untouched(self, launcher):
+        import io
+
+        raw = io.BytesIO()
+        stream = io.TextIOWrapper(raw, encoding="utf-8")
+        launcher._EncodeSafeStream(stream).write("1.000 Å …")
+        stream.flush()
+        assert raw.getvalue().decode("utf-8") == "1.000 Å …"
+
+    def test_install_is_idempotent(self, launcher, monkeypatch):
+        import sys as _sys
+
+        monkeypatch.setattr(_sys, "stdout", _sys.stdout)
+        monkeypatch.setattr(_sys, "stderr", _sys.stderr)
+        launcher.make_output_encode_safe()
+        launcher.make_output_encode_safe()
+        assert isinstance(_sys.stdout, launcher._EncodeSafeStream)
+        assert not isinstance(_sys.stdout._stream, launcher._EncodeSafeStream)

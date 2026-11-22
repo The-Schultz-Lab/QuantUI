@@ -130,6 +130,60 @@ class InputError(Exception):
     """An input file or option that cannot become a job."""
 
 
+# Login nodes may run Python 3.6 under a C/POSIX locale, where stdout and
+# stderr are ASCII: printing "Å" or "…" raises UnicodeEncodeError on stdout
+# and shows "\xc5" on stderr (backslashreplace). The messages stay identical
+# to the package's (tests compare them); only what reaches a terminal that
+# cannot show them is folded to ASCII.
+_ASCII_FOLD = {
+    "Å": "A",
+    "…": "...",
+    "⁻¹": "-1",
+    "−": "-",
+    "σ": "sigma",
+    "≥": ">=",
+    "≤": "<=",
+    "—": "-",
+    "–": "-",
+    "→": "->",
+    "×": "x",
+    "°": " deg",
+}
+
+
+def ascii_fold(text):
+    """*text* with the launcher's non-ASCII glyphs spelled in ASCII."""
+    for glyph, plain in _ASCII_FOLD.items():
+        text = text.replace(glyph, plain)
+    return text.encode("ascii", "replace").decode("ascii")
+
+
+class _EncodeSafeStream:
+    """Wrap a text stream so an unencodable write is folded, not fatal."""
+
+    def __init__(self, stream):
+        self._stream = stream
+
+    def write(self, text):
+        encoding = getattr(self._stream, "encoding", None) or "ascii"
+        try:
+            text.encode(encoding)
+        except (UnicodeEncodeError, LookupError):
+            text = ascii_fold(text)
+        return self._stream.write(text)
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+def make_output_encode_safe():
+    """Install :class:`_EncodeSafeStream` on stdout/stderr (idempotent)."""
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name)
+        if stream is not None and not isinstance(stream, _EncodeSafeStream):
+            setattr(sys, name, _EncodeSafeStream(stream))
+
+
 def die(msg, code=1):
     sys.stderr.write("quantui-batch: " + msg + "\n")
     sys.exit(code)
@@ -298,7 +352,9 @@ def parse_xyz(text):
         try:
             xyz = [float(parts[1]), float(parts[2]), float(parts[3])]
         except ValueError:
-            raise InputError(f"line {line_num}: coordinates must be numbers: {line!r}")
+            raise InputError(
+                f"line {line_num}: coordinates must be numbers: {line!r}"
+            ) from None
         atoms.append(symbol)
         coords.append(xyz)
     if not atoms:
@@ -481,7 +537,7 @@ def build_request(path, args, extra_options):
         try:
             text = path.read_text()
         except OSError as exc:
-            raise InputError(f"could not read file: {exc}")
+            raise InputError(f"could not read file: {exc}") from exc
         atoms, coords, xyz_warnings = parse_xyz(text)
         warnings.extend(xyz_warnings)
         charge = 0 if args.charge is None else args.charge
@@ -539,7 +595,7 @@ def build_request(path, args, extra_options):
             "run_context": dict(data.get("run_context") or {}),
         }
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise InputError(f"could not read/parse request: {exc}")
+        raise InputError(f"could not read/parse request: {exc}") from exc
     if args.calc is not None:
         request["calc_type"] = args.calc
     if args.method is not None:
@@ -1377,11 +1433,11 @@ def product_from_xyz(path):
     try:
         text = path.read_text()
     except OSError as exc:
-        raise InputError(f"--product {path}: could not read file: {exc}")
+        raise InputError(f"--product {path}: could not read file: {exc}") from exc
     try:
         atoms, coords, _warnings = parse_xyz(text)
     except InputError as exc:
-        raise InputError(f"--product {path.name}: could not read XYZ: {exc}")
+        raise InputError(f"--product {path.name}: could not read XYZ: {exc}") from exc
     return {"atoms": atoms, "coords": coords, "label": file_label(path)}
 
 
@@ -1576,7 +1632,7 @@ def check_ts_product(request):
         p_charge = int(product.get("charge", r_charge))
         p_mult = int(product.get("multiplicity", r_mult))
     except (TypeError, ValueError) as exc:
-        raise InputError(str(exc))
+        raise InputError(str(exc)) from exc
     r_atoms = list(mol.get("atoms") or [])
     problem = endpoints_problem(r_atoms, p_atoms, r_charge, p_charge, r_mult, p_mult)
     if problem:
@@ -2298,6 +2354,7 @@ COMMANDS = {
 
 
 def main(argv):
+    make_output_encode_safe()
     if not argv or argv[0] in ("help", "-h", "--help"):
         print(
             HELP.format(
