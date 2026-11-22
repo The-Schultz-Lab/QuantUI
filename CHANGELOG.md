@@ -24,6 +24,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   they now run in the background, the button shows "Cancelling…", and a
   second click on the same job is ignored until the first finishes.
 
+### Changed
+
+- **GitHub Actions pinned to commit SHAs** (audit INFRA-7), with the
+  release in a trailing comment that Dependabot keeps in step; a test
+  fails on any tag- or branch-referenced action. Affects CI, release,
+  Pages, Viewer builds and the network-test workflow; no user-visible
+  change.
+
 ## [0.12.0] - 2026-11-12
 
 This release also includes the fixes from a full codebase audit

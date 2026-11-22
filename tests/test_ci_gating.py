@@ -90,3 +90,34 @@ def test_conftest_caps_omp_threads_for_xdist_workers():
     text = _read(_ROOT / "tests" / "conftest.py")
     assert 'os.environ.get("PYTEST_XDIST_WORKER")' in text
     assert 'os.environ.setdefault("OMP_NUM_THREADS", "1")' in text
+
+
+_USES = re.compile(r"^\s*-?\s*uses:\s*(\S+)(.*)$")
+
+
+def test_actions_are_pinned_to_commit_shas():
+    """Audit INFRA-7: every third-party action is pinned to a full commit
+    SHA, with the version it corresponds to in a trailing comment (the
+    format Dependabot's github-actions updater keeps in sync). A tag or
+    branch (``@v7``, ``@release/v1``) can be moved to different code after
+    review, in jobs that hold ``id-token: write``."""
+    unpinned = []
+    for wf in sorted(_WORKFLOWS.glob("*.y*ml")):
+        for n, line in enumerate(_read(wf).splitlines(), 1):
+            m = _USES.match(line)
+            if not m or m.group(1).startswith("./"):
+                continue
+            ref = m.group(1).rpartition("@")[2]
+            comment = m.group(2).strip()
+            if not re.fullmatch(r"[0-9a-f]{40}", ref) or not re.fullmatch(
+                r"#\s*v\d+(\.\d+)*", comment
+            ):
+                unpinned.append(f"{wf.name}:{n}: {line.strip()}")
+    assert not unpinned, "Actions not pinned to a SHA + '# vX.Y.Z':\n" + "\n".join(
+        unpinned
+    )
+
+
+def test_dependabot_comment_matches_the_pinning():
+    text = _read(_ROOT / ".github" / "dependabot.yml")
+    assert "NOT pinned to commit SHAs" not in text
