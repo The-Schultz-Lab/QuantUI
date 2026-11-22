@@ -12,6 +12,8 @@ from . import theme as _theme
 from .downloads import offer_download, saved_with_download_html
 from .results_storage import _safe_name
 
+logger = logging.getLogger(__name__)
+
 
 def general_figures_dir() -> Path:
     """Folder for viewer/plot PNGs that are not tied to a calculation run."""
@@ -143,6 +145,7 @@ def on_export(app: Any, btn: Any) -> None:
         app.export_status.value = status
         offer_download(app, dest)
     except Exception as exc:
+        logger.warning("Calculation script export failed", exc_info=True)
         app.export_status.value = f"Error: {exc}"
 
 
@@ -173,6 +176,7 @@ def on_export_xyz(app: Any, btn: Any) -> None:
         app.struct_export_status.value = f"Saved: {dest}"
         offer_download(app, dest)
     except Exception as exc:
+        logger.warning("Structure export failed", exc_info=True)
         app.struct_export_status.value = f"Error: {exc}"
 
 
@@ -196,6 +200,7 @@ def on_export_mol(app: Any, btn: Any) -> None:
         app.struct_export_status.value = _saved_status(dest, rdmol)
         offer_download(app, dest)
     except Exception as exc:
+        logger.warning("Structure export failed", exc_info=True)
         app.struct_export_status.value = f"Error: {exc}"
 
 
@@ -219,6 +224,7 @@ def on_export_pdb(app: Any, btn: Any) -> None:
         app.struct_export_status.value = _saved_status(dest, rdmol)
         offer_download(app, dest)
     except Exception as exc:
+        logger.warning("Structure export failed", exc_info=True)
         app.struct_export_status.value = f"Error: {exc}"
 
 
@@ -282,7 +288,8 @@ def on_export_reorg_geometries(app: Any, btn: Any) -> None:
             dest.write_text(full_xyz, encoding="utf-8")
             saved.append(dest.name)
     except Exception as exc:
-        _set_status(f"Error: {exc}")
+        logger.warning("Reorganization geometry export failed", exc_info=True)
+        _set_status(f"Error: {_html.escape(str(exc))}")  # HTML widget (APP-12)
         return
     _set_status(f"Saved {len(saved)} file(s): " + ", ".join(saved))
 
@@ -366,8 +373,6 @@ def export_molecule_and_label(app: Any) -> tuple[Any, str, str]:
 # arrives from the browser, and while it is the user's own page rather than an
 # untrusted party, decoding whatever lands in a widget traitlet without
 # checking its shape is not a habit worth having.
-logger = logging.getLogger(__name__)
-
 _PNG_URI_PREFIX = "data:image/png;base64,"
 _MAX_PNG_BYTES = 64 * 1024 * 1024
 
@@ -1032,4 +1037,6 @@ def molecule_to_rdkit(mol: Any) -> Any:
             rdmol.SetProp(_BOND_NOTE_PROP, note)
         return rdmol
     except Exception:
+        # Callers report "RDKit could not parse the structure"; keep the cause.
+        logger.warning("RDKit conversion failed", exc_info=True)
         return None

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import json as _json
+import logging
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -13,6 +14,8 @@ import ipywidgets as widgets
 from IPython.display import HTML, display
 
 from . import theme as _theme
+
+logger = logging.getLogger(__name__)
 
 # ══ HISTORY SEARCH / FACETED FILTER ═════════════════════════════════════
 #
@@ -149,7 +152,7 @@ def resolve_query_formulas(query: str) -> set[str]:
             if q in name:
                 formulas.add(formula)
     except Exception:
-        pass
+        logger.debug("History search: curated name map unavailable", exc_info=True)
     try:
         from quantui import molecule_library as _ml
 
@@ -160,7 +163,7 @@ def resolve_query_formulas(query: str) -> set[str]:
             if r.get("formula") and str(r.get("name", "")).lower() == q:
                 formulas.add(r["formula"])
     except Exception:
-        pass
+        logger.debug("History search: molecule-library lookup failed", exc_info=True)
     return formulas
 
 
@@ -278,7 +281,7 @@ class _LoadTimer:
                 **{f"{k}_ms": v for k, v in self._stages.items()},
             )
         except Exception:
-            pass
+            logger.debug("history_load_timing event not written", exc_info=True)
 
 
 def on_past_dd_changed(app: Any, change: dict[str, Any], *, layout_fn: Any) -> None:
@@ -337,6 +340,7 @@ def on_past_dd_changed(app: Any, change: dict[str, Any], *, layout_fn: Any) -> N
                 )
             )
         except Exception as exc:
+            logger.warning("Could not load history result %s", path_str, exc_info=True)
             print(f"Could not load result: {exc}")
 
 
@@ -349,8 +353,8 @@ def on_view_log(app: Any, btn: Any) -> None:
     app._last_result_dir = result_dir
     try:
         app._export_bundle_btn.disabled = False
-    except Exception:
-        pass
+    except AttributeError:
+        pass  # stub / partially-built app without the Export accordion
     try:
         import quantui.calc_log as _calc_log
 
@@ -361,7 +365,7 @@ def on_view_log(app: Any, btn: Any) -> None:
             session_id=app._session_id,
         )
     except Exception:
-        pass
+        logger.debug("history_view event not written", exc_info=True)
 
     # Read log text and populate log panel
     log_path = result_dir / "pyscf.log"
@@ -385,7 +389,9 @@ def on_view_log(app: Any, btn: Any) -> None:
             else:
                 app._analysis_mol_output.clear_output()
         except Exception:
-            pass
+            logger.warning(
+                "Could not render structure for %s", result_dir.name, exc_info=True
+            )
         app._apply_analysis_context(ctx)
 
     app._goto_output_tab()
@@ -425,7 +431,7 @@ def mol_from_result_dir(result_dir: Path, data: dict[str, Any]) -> Any:
         try:
             return molecule_from_geometry_payload(geom)
         except Exception:
-            pass
+            logger.debug("result.json geometry unusable", exc_info=True)
 
     # Frequency: geometry stored inside spectra.molecule
     if calc_type == "frequency":
@@ -439,7 +445,7 @@ def mol_from_result_dir(result_dir: Path, data: dict[str, Any]) -> Any:
                     multiplicity=mol_data.get("multiplicity", 1),
                 )
             except Exception:
-                pass
+                logger.debug("frequency spectra geometry unusable", exc_info=True)
 
     # Single point / Geo opt: atom list from orbitals_meta.json
     meta_path = result_dir / "orbitals_meta.json"
@@ -452,7 +458,7 @@ def mol_from_result_dir(result_dir: Path, data: dict[str, Any]) -> Any:
                 coords = [coords for _, coords in mol_atom]
                 return Molecule(atoms=atoms, coordinates=coords)
         except Exception:
-            pass
+            logger.debug("orbitals_meta.json geometry unusable", exc_info=True)
 
     # Geo opt fallback: last step of trajectory.json
     if calc_type == "geometry_opt":
@@ -469,7 +475,7 @@ def mol_from_result_dir(result_dir: Path, data: dict[str, Any]) -> Any:
                         multiplicity=traj_data.get("multiplicity", 1),
                     )
             except Exception:
-                pass
+                logger.debug("trajectory.json geometry unusable", exc_info=True)
 
     return None
 
@@ -485,12 +491,12 @@ def _begin_history_load(app: Any, message: str, source_btns: tuple) -> None:
     for btn in source_btns:
         try:
             btn.disabled = True
-        except Exception:
+        except Exception:  # noqa: BLE001 — widget may already be closed; cosmetic
             pass
     try:
         app._activity_begin(message, kind="ui")
     except Exception:
-        pass
+        logger.debug("activity indicator begin failed", exc_info=True)
 
 
 def _end_history_load(app: Any, source_btns: tuple) -> None:
@@ -503,11 +509,11 @@ def _end_history_load(app: Any, source_btns: tuple) -> None:
     try:
         app._activity_end(kind="ui")
     except Exception:
-        pass
+        logger.debug("activity indicator end failed", exc_info=True)
     for btn in source_btns:
         try:
             btn.disabled = False
-        except Exception:
+        except Exception:  # noqa: BLE001 — widget may already be closed; cosmetic
             pass
 
 
@@ -534,8 +540,8 @@ def history_load_results(
         app._last_result_dir = result_dir
         try:
             app._export_bundle_btn.disabled = False
-        except Exception:
-            pass
+        except AttributeError:
+            pass  # stub / partially-built app without the Export accordion
         with timer.stage("format_result_html"):
             app.result_output.clear_output()
             with app.result_output:
@@ -560,7 +566,11 @@ def history_load_results(
                     else:
                         app._analysis_mol_output.clear_output()
                 except Exception:
-                    pass
+                    logger.warning(
+                        "Could not render structure for %s",
+                        result_dir.name,
+                        exc_info=True,
+                    )
             with timer.stage("apply_analysis_context"):
                 app._apply_analysis_context(ctx)
         with timer.stage("nav_tab"):
@@ -597,8 +607,8 @@ def history_load_analysis(
         app._last_result_dir = result_dir
         try:
             app._export_bundle_btn.disabled = False
-        except Exception:
-            pass
+        except AttributeError:
+            pass  # stub / partially-built app without the Export accordion
         with timer.stage("read_pyscf_log"):
             log_path = result_dir / "pyscf.log"
             text = (
@@ -618,6 +628,11 @@ def history_load_analysis(
                 try:
                     mol = app._mol_from_result_dir(result_dir, data_stub)
                 except Exception:
+                    logger.warning(
+                        "Could not rebuild molecule for %s",
+                        result_dir.name,
+                        exc_info=True,
+                    )
                     mol = None
             with timer.stage("show_result_3d"):
                 try:
@@ -626,7 +641,11 @@ def history_load_analysis(
                     else:
                         app._analysis_mol_output.clear_output()
                 except Exception:
-                    pass
+                    logger.warning(
+                        "Could not render structure for %s",
+                        result_dir.name,
+                        exc_info=True,
+                    )
             with timer.stage("apply_analysis_context"):
                 app._apply_analysis_context(ctx)
 
@@ -647,6 +666,9 @@ def build_history_context(result_dir: Path, *, context_cls: Any) -> Optional[Any
 
         data = load_result(result_dir)
     except Exception:
+        logger.warning(
+            "Could not load %s for analysis", result_dir / "result.json", exc_info=True
+        )
         return None
     molecule = mol_from_result_dir(result_dir, data)
     return context_cls(

@@ -2100,8 +2100,8 @@ def build_molecule_section(
     build_xyz_interactive_widgets(app, layout_fn=layout_fn)
     try:
         sync_textarea_from_table(app)
-    except Exception:
-        pass
+    except ValueError:
+        pass  # empty atom table ("Add at least one atom") — nothing to sync yet
 
     app.pubchem_txt = widgets.Text(
         placeholder="name, SMILES, CID, or InChI  (e.g. aspirin, CC(=O)O, 2244)",

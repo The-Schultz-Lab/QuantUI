@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import logging
 from typing import Any, List, Tuple
 
 import ipywidgets as widgets
@@ -14,6 +15,8 @@ from quantui.xyz_input import (
     load_molecule_from_xyz_text,
     propose_xyz_cleanup,
 )
+
+logger = logging.getLogger(__name__)
 
 # Atom-table column widths, shared by the header and every row.
 _SYM_W = "52px"
@@ -187,7 +190,10 @@ def on_xyz_apply_table(app: Any, _btn: Any = None) -> None:
     try:
         sync_textarea_from_table(app)
         app.xyz_msg.value = "Updated coordinate text from the atom table."
+    except ValueError as exc:
+        app.xyz_msg.value = f"Table error: {exc}"
     except Exception as exc:
+        logger.warning("Atom table -> text sync failed", exc_info=True)
         app.xyz_msg.value = f"Table error: {exc}"
 
 
@@ -195,7 +201,10 @@ def on_xyz_fill_table(app: Any, _btn: Any = None) -> None:
     try:
         sync_table_from_textarea(app, layout_fn=app._layout_fn)
         app.xyz_msg.value = "Filled atom table from coordinate text."
+    except ValueError as exc:
+        app.xyz_msg.value = f"Parse error: {exc}"
     except Exception as exc:
+        logger.warning("Text -> atom table sync failed", exc_info=True)
         app.xyz_msg.value = f"Parse error: {exc}"
 
 
@@ -207,6 +216,7 @@ def on_xyz_cleanup(app: Any, _btn: Any = None) -> None:
     try:
         cleaned, notes = propose_xyz_cleanup(text)
     except Exception as exc:
+        logger.warning("XYZ cleanup proposal failed", exc_info=True)
         app.xyz_msg.value = f"Cleanup error: {exc}"
         return
 
@@ -231,8 +241,10 @@ def on_xyz_cleanup_accept(app: Any, _btn: Any = None) -> None:
     app.xyz_msg.value = "Accepted cleanup — coordinate text updated."
     try:
         sync_table_from_textarea(app, layout_fn=app._layout_fn)
+    except ValueError:
+        pass  # cleaned text still not parseable: the table keeps its rows
     except Exception:
-        pass
+        logger.warning("Atom table not refreshed after cleanup", exc_info=True)
 
 
 def on_xyz_cleanup_reject(app: Any, _btn: Any = None) -> None:
@@ -266,7 +278,10 @@ def on_load_xyz(app: Any, _btn: Any = None) -> None:
             app.xyz_msg.value = f"Loaded {mol.get_formula()} ({len(mol.atoms)} atoms)."
         if has_isotope_labels(text):
             app.xyz_msg.value += f" {ISOTOPE_NOTE}"
+    except ValueError as exc:
+        app.xyz_msg.value = f"Parse error: {exc}"
     except Exception as exc:
+        logger.warning("Loading molecule from XYZ text failed", exc_info=True)
         app.xyz_msg.value = f"Parse error: {exc}"
 
 
