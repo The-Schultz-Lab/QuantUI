@@ -49,6 +49,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **NMR spin-spin couplings** (opt-in): J in Hz for H–H, C–H and C–C pairs
   with the FC/SD/PSO/DSO breakdown and nJ labels, and an optional
   first-order splitting of the ¹H spectrum.
+- **Compare tab tools:** overlay IR, Raman, UV-Vis or ¹H/¹³C NMR spectra
+  from 2–6 saved results (shared broadening, optional normalisation, HTML/PNG
+  export, Copy data); overlay two structures with the same atoms after
+  alignment, with all-atom and heavy-atom RMSD and the largest
+  displacements; and a reaction-energy calculator (ΔE, and ΔH/ΔG when every
+  species has thermochemistry at the same T and P) in kcal/mol, kJ/mol or
+  eV, which refuses an unbalanced reaction.
+- **Keep symmetry** option for Geometry Opt: the starting structure is
+  symmetrized to its detected point group and every step keeps it; the
+  result card shows the group kept (batch option `keep_symmetry`).
 - **Gaussian-format input export (`.gjf`)** from Results → Export and from
   each saved result in History (built in memory as a download).
 - **6-311G\*\*** basis set.
