@@ -52,6 +52,9 @@ SHELL_CLASS = "quantui-ws-shell"
 PANE_CLASS = "quantui-ws-pane"
 MAIN_CLASS = "quantui-ws-main"
 TOOLBAR_CLASS = "quantui-ws-toolbar"
+BLOCK_CLASS = "quantui-ws-block"
+HEAD_CLASS = "quantui-ws-head"
+BODY_CLASS = "quantui-ws-body"
 ATOM_LIST_CLASS = "quantui-ws-atoms"
 FOOTER_CLASS = "quantui-ws-footer"
 
@@ -98,18 +101,36 @@ WORKSPACE_CSS = f"""
     position: sticky;
     top: 0;
     align-self: flex-start;
-    /* Leaves room for the sticky footer; taller content scrolls inside. */
-    max-height: calc(100vh - 48px);
-    overflow-y: auto;
-    overflow-x: hidden;
+    /* Fits between the app header and the sticky footer when the page is
+       at the top. The toolbar + caption head never scrolls; only the body
+       (viewer, measurement, atom list) scrolls inside when it is taller. */
+    max-height: calc(100vh - 140px);
+    overflow: hidden;
     z-index: 2;
     background: var(--q-page-bg);
     padding-right: 4px;
 }}
-/* Inside the height-capped pane no block may shrink: widget boxes are
-   overflow:auto, so a shrunk one clips its own content. */
-.{PANE_CLASS} > *,
-.{PANE_CLASS} .widget-vbox > * {{
+.{PANE_CLASS} > .{BLOCK_CLASS} {{
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden !important;
+    margin-bottom: 0;
+}}
+.{PANE_CLASS} .{HEAD_CLASS} {{
+    flex: 0 0 auto;
+    overflow: visible !important;
+}}
+.{PANE_CLASS} .{BODY_CLASS} {{
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+}}
+/* Inside the body nothing may shrink: widget boxes are overflow:auto, so
+   a shrunk one would clip its own content instead of the body scrolling. */
+.{PANE_CLASS} .{HEAD_CLASS} > *,
+.{PANE_CLASS} .{BODY_CLASS} > *,
+.{PANE_CLASS} .{BODY_CLASS} .widget-vbox > * {{
     flex-shrink: 0;
 }}
 .{MAIN_CLASS} {{
@@ -127,7 +148,11 @@ WORKSPACE_CSS = f"""
         flex: 0 0 auto;
         width: 100%;
         max-height: none;
-        overflow-y: visible;
+        overflow: visible;
+    }}
+    .{PANE_CLASS} > .{BLOCK_CLASS},
+    .{PANE_CLASS} .{BODY_CLASS} {{
+        overflow: visible !important;
     }}
     .{MAIN_CLASS} {{
         /* flex-basis 0 in a column would collapse the tabs to zero height. */
@@ -549,10 +574,16 @@ def build_workspace(app: Any, *, layout_fn: Any, enabled: bool = True) -> None:
     )
 
     # The block that moves between the pane and the Analysis tab.
+    # Head (toolbar + caption) stays put in the pane; the body scrolls.
+    app._ws_head = widgets.VBox([app._ws_toolbar, app._ws_caption])
+    app._ws_head.add_class(HEAD_CLASS)
+    app._ws_body = widgets.VBox([app._ana_viewer_row, app._ws_atom_box])
+    app._ws_body.add_class(BODY_CLASS)
     app._ws_viewer_block = widgets.VBox(
-        [app._ws_toolbar, app._ws_caption, app._ana_viewer_row, app._ws_atom_box],
+        [app._ws_head, app._ws_body],
         layout=layout_fn(margin="0 0 8px"),
     )
+    app._ws_viewer_block.add_class(BLOCK_CLASS)
 
     # ── Footer + shell ────────────────────────────────────────────────────
     app._ws_footer = widgets.HTML(value=footer_html(app))
