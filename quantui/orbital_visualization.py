@@ -676,7 +676,7 @@ def orbital_summary_html(info: OrbitalInfo) -> str:
     """
     a = " (α)" if _is_unrestricted(info) else ""  # counts below are alpha-only
     return (
-        '<div style="background:#f8f9fa; padding:12px; border-radius:6px; '
+        '<div style="background:var(--q-bg-panel,#f8f9fa); padding:12px; border-radius:6px; '
         'border-left:4px solid #2171b5; margin:8px 0; font-family:monospace;">'
         f"<b>Orbital Summary — {_html_escape(info.formula)}</b><br>"
         f"Occupied MOs{a}: {info.n_occupied} &nbsp;|&nbsp; "
@@ -1827,7 +1827,7 @@ def esp_legend_html(esp_range: float) -> str:
         "border:1px solid #999;border-radius:3px;"
         'background:linear-gradient(to right,#ff0000,#ffffff,#0000ff)"></span>'
         f"<span>+{esp_range:.3f} a.u.<br><small>(+{kcal:.0f} kcal/mol)</small></span>"
-        '<span style="color:#666">red: electron-rich (attracts a + charge) · '
+        '<span style="color:var(--q-text-secondary,#666)">red: electron-rich (attracts a + charge) · '
         "blue: electron-poor</span></div>"
     )
 
@@ -1935,7 +1935,7 @@ def _build_iso_viewer(
     m = re.search(r"3dmolviewer_(\w+)", view_html)
     if m is None:
         logger.error("could not find py3Dmol viewer id; isosurface unavailable")
-        return '<p style="color:#b91c1c;padding:8px">Viewer could not be built.</p>'
+        return '<p style="color:var(--q-accent-error,#b91c1c);padding:8px">Viewer could not be built.</p>'
     uid = m.group(1)
 
     js = (
@@ -1962,8 +1962,8 @@ def _build_iso_viewer(
     busy = (
         f'<div id="orb_busy_{uid}" style="display:none;position:absolute;'
         "top:50%;left:0;right:0;transform:translateY(-50%);text-align:center;"
-        'font-size:13px;color:#334155;font-style:italic;pointer-events:none">'
-        "⏳ Generating…</div>"
+        'font-size:13px;color:var(--q-text-body,#334155);font-style:italic;pointer-events:none">'
+        '<i class="fa fa-spinner fa-spin" aria-hidden="true"></i> Generating…</div>'
     )
     # position:relative on the wrapper so the overlay is placed against the
     # viewer rather than the page.
@@ -1983,7 +1983,7 @@ def _build_iso_viewer(
 # this module, and importing back would close the cycle.
 _ORB_BTN_STYLE = (
     f"padding:2px 9px;border:1px solid {_theme.css.BORDER};border-radius:4px;"
-    "background:#f8fafc;color:#334155;cursor:pointer;font-size:13px;line-height:1.4;"
+    "background:var(--q-bg-panel,#f8fafc);color:var(--q-text-body,#334155);cursor:pointer;font-size:13px;line-height:1.4;"
 )
 
 # JS->kernel bridge for "save what I am looking at".

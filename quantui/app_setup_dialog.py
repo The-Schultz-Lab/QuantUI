@@ -21,13 +21,13 @@ Closed by its Close / Done buttons, Esc, or a click on the backdrop
 
 from __future__ import annotations
 
-import html as _html
 import logging
 from typing import Any, Optional, Tuple
 
 import ipywidgets as widgets
 
 from quantui import theme as _theme
+from quantui.app_formatters import formula_html
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +116,7 @@ def _title_html(app: Any) -> str:
     mol = getattr(app, "_molecule", None)
     what = (
         f' — <span style="color:{_theme.css.TEXT_SECONDARY};font-weight:400">'
-        f"{_html.escape(mol.get_formula())}</span>"
+        f"{formula_html(mol.get_formula())}</span>"
         if mol is not None
         else ""
     )

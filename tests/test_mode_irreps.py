@@ -237,7 +237,7 @@ class TestUi:
         mol = Molecule([a for a, _ in m["atoms"]], [xyz for _, xyz in m["atoms"]])
         app._show_vib_animation(self._nh3_result(), mol)
         labels = [lbl for lbl, _ in app.vib_mode_dd.options]
-        assert labels[0] == "Mode 1: 1090.5 cm⁻¹ · a1"
+        assert labels[0] == "Mode 1: 1090.5 cm⁻¹ · a₁"  # as in the table
         assert labels[1].endswith("· e")
 
     def test_history_stub_carries_modes_and_geometry(self):

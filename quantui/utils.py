@@ -217,6 +217,49 @@ def format_file_size(size_bytes: int) -> str:
     return f"{size:.1f} TB"
 
 
+def short_path(path: "os.PathLike[str] | str") -> str:
+    """A short, readable form of *path* for student-facing text.
+
+    Relative to the working folder when inside it, ``~/…`` when inside the
+    home folder, otherwise ``…/<parent>/<name>``. Show the full path in a
+    tooltip (:func:`path_html`): absolute paths such as
+    ``/tmp/…/results-a/2026-…_H2O_RHF_STO-3G`` were noise for students
+    (UI/UX review 2026-12-05, UX-28).
+    """
+    p = Path(path)
+    try:
+        full = p.resolve()
+    except (OSError, RuntimeError):
+        full = p
+    for base, prefix in ((Path.cwd(), ""), (Path.home(), "~/")):
+        try:
+            root = base.resolve()
+            if len(root.parts) <= 1:
+                continue  # "/" as the base would shorten nothing
+            rel = full.relative_to(root)
+        except (ValueError, OSError, RuntimeError):
+            continue
+        text = rel.as_posix()
+        if text in ("", "."):
+            return prefix.rstrip("/") or "."
+        return f"{prefix}{text}"
+    parts = full.parts
+    if len(parts) <= 3:
+        return full.as_posix()
+    return "…/" + "/".join(parts[-2:])
+
+
+def path_html(path: "os.PathLike[str] | str") -> str:
+    """:func:`short_path` as HTML, with the full path as its tooltip."""
+    import html as _html
+
+    full = str(path)
+    return (
+        f'<span title="{_html.escape(full, quote=True)}">'
+        f"{_html.escape(short_path(path))}</span>"
+    )
+
+
 def get_timestamp() -> str:
     """
     Get current timestamp in ISO format.

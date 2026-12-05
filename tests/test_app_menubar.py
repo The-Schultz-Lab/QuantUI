@@ -192,7 +192,9 @@ class TestItemState:
         mb.open_menu(app, "Results")
         name = app._ana_panel_names[0]
         btn = _item(app, "panel_0")
-        assert btn.disabled and "Needs a" in btn.tooltip
+        assert btn.disabled and "Available after:" in btn.tooltip
+        # Menu items carry the panel's own title (UX-29).
+        assert btn.description == "Energy-level Diagram"
         app._ana_available.add(name)
         mb.open_menu(app, "Results")
         assert not _item(app, "panel_0").disabled
@@ -431,7 +433,7 @@ class TestSetupDialog:
     def test_title_names_the_molecule(self, app):
         app._set_molecule(Molecule(["O", "H", "H"], WATER), "water")
         open_setup_dialog(app)
-        assert "H2O" in app._sd_title.value
+        assert "H<sub>2</sub>O" in app._sd_title.value
 
     def test_close_button_is_the_esc_target(self, app):
         assert DIALOG_CLOSE_CLASS in app._sd_close_btn._dom_classes

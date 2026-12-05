@@ -115,8 +115,14 @@ def _run_first_text(when: str) -> str:
 def _analysis_heading_label(ctx: Any) -> str:
     """Return the analysis heading text aligned with history dropdown labels."""
     badge = _CALC_TYPE_BADGES.get(ctx.calc_type, str(ctx.calc_type or "Unknown"))
-    core = f"[{badge}] {ctx.label}"
-    from quantui.app_formatters import friendly_timestamp
+    from quantui.app_formatters import formula_unicode, friendly_timestamp
+
+    label = str(ctx.label)
+    formula = str(getattr(ctx, "formula", "") or "")
+    if formula and label.startswith(formula):
+        # H₂O, as in the point group and irrep labels beside it (UX-30).
+        label = formula_unicode(formula) + label[len(formula) :]
+    core = f"[{badge}] {label}"
 
     ts = friendly_timestamp(str(getattr(ctx, "timestamp", "") or "").strip())
     return f"{ts}  ·  {core}" if ts else core

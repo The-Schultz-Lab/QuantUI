@@ -48,6 +48,7 @@ from typing import Any, Dict, Optional, Sequence
 import ipywidgets as widgets
 
 from quantui import theme as _theme
+from quantui.app_formatters import formula_html
 from quantui.app_measurement import MEASURE_INBOX_CLASS
 from quantui.app_pick_mode import (
     PICK_BANNER_CSS,
@@ -501,7 +502,7 @@ def footer_html(app: Any) -> str:
         tag = {"result": "result", "input": "input"}.get(str(source), "")
         parts.append(
             f'<span><b style="color:{_theme.css.TEXT_STRONG}">'
-            f"{_html.escape(mol.get_formula())}</b> · {n} atom"
+            f"{formula_html(mol.get_formula())}</b> · {n} atom"
             f"{'s' if n != 1 else ''} · charge {int(getattr(mol, 'charge', 0))} · "
             f"mult {int(getattr(mol, 'multiplicity', 1))}"
             + (
@@ -539,12 +540,12 @@ def caption_html(app: Any) -> str:
         text = "No structure yet — load a molecule on the Calculate tab."
     elif pick_mode_active(app):
         text = (
-            f"Input structure <b>{_html.escape(mol.get_formula())}</b>, as set up "
+            f"Input structure <b>{formula_html(mol.get_formula())}</b>, as set up "
             "on the Calculate tab."
         )
     elif source == "input":
         text = (
-            f"Input structure <b>{_html.escape(mol.get_formula())}</b> — run a "
+            f"Input structure <b>{formula_html(mol.get_formula())}</b> — run a "
             "calculation to analyse it."
         )
     else:

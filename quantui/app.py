@@ -244,6 +244,7 @@ from quantui.app_formatters import (
 from quantui.app_formatters import (
     format_ts_result as _fmt_ts_result,
 )
+from quantui.app_formatters import formula_html as _formula_html
 from quantui.app_history import (
     build_history_context as _hist_build_history_context,
 )
@@ -3726,10 +3727,12 @@ class QuantUIApp:
         except OSError:
             pass
 
+        from quantui.utils import short_path as _short_path
+
         for prefix, known_root in labels:
             if root == known_root:
-                return f"{prefix} ({root})"
-        return str(root)
+                return f"{prefix} ({_short_path(root)})"
+        return _short_path(root)
 
     def _refresh_file_browser(self) -> None:
         """Refresh root options and the current directory listing."""
@@ -3817,9 +3820,11 @@ class QuantUIApp:
             current = Path(self._files_root_dd.value)
 
         self._files_current_dir = current
+        from quantui.utils import path_html as _path_html
+
         self._files_path_html.value = (
             f'<span style="font-size:12px;color:{_theme.css.TEXT_SLATE_DARK}">Current folder: '
-            f"{_html.escape(str(current))}</span>"
+            f"{_path_html(current)}</span>"
         )
 
         try:
@@ -3853,7 +3858,8 @@ class QuantUIApp:
         options: list[tuple[str, str]] = []
         for child in children:
             if child.is_dir():
-                options.append((f"📁 {child.name}", str(child)))
+                # A trailing slash marks a folder (no emoji; UX-31).
+                options.append((f"{child.name}/", str(child)))
                 continue
             try:
                 size_label = self._format_file_size(child.stat().st_size)
@@ -6300,7 +6306,7 @@ class QuantUIApp:
             except Exception:  # noqa: BLE001 — informational only
                 _frag_str = ""
         _summary = (
-            f'<b style="font-size:15px">{mol.get_formula()}</b>'
+            f'<b style="font-size:15px">{_formula_html(mol.get_formula())}</b>'
             f'&ensp;<span style="color:{_theme.css.TEXT_SECONDARY};font-size:13px">'
             f"{len(mol.atoms)} atoms"
             + (f" &bull; {e_str}" if e_str else "")
@@ -6547,9 +6553,14 @@ class QuantUIApp:
         Safe to call from a background thread.
         """
         # Path label
+        # No absolute path in the student view (UX-28): where to find it, and
+        # the short path with the full one as its tooltip.
+        from quantui.utils import path_html as _path_html
+
         self._result_dir_label.value = (
-            f'<span style="font-size:12px;color:{_theme.css.TEXT_SECONDARY};font-family:monospace">'
-            f"Saved to: {saved_dir}</span>"
+            f'<span style="font-size:12px;color:{_theme.css.TEXT_SECONDARY}">'
+            f'<i class="fa fa-check" aria-hidden="true"></i> Saved &mdash; find it '
+            f"in History ({_path_html(saved_dir)})</span>"
         )
         self._result_dir_label.layout.display = ""
 

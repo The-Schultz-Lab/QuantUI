@@ -322,7 +322,7 @@ def submit_slurm_run(app: Any) -> None:
     app.run_status.value = f"Submitted to SLURM (job {slurm_id}). Monitoring…"
     _append_run_stdout(
         app,
-        f"\n📤 Submitted batch job {slurm_id} (request {request_id})\n"
+        f"\nSubmitted batch job {slurm_id} (request {request_id})\n"
         f"Job directory: {(record.job_dir or record.staging_dir) if record else '?'}\n",
     )
     threading.Thread(
@@ -1019,7 +1019,7 @@ def _ingest_success(app: Any, record: Any) -> None:
         app.run_status.value = (
             f"SLURM {calc_type.replace('_', ' ')} complete — saved to {saved_dir.name}."
         )
-        _append_run_stdout(app, f"\n✅ Result saved to {saved_dir}\n")
+        _append_run_stdout(app, f"\nResult saved to {saved_dir}\n")
         app.result_output.append_display_data(
             HTML(completion_summary_html(saved_dir, payload))
         )

@@ -456,8 +456,8 @@ def _widget_chrome_css() -> str:
         ".quantui-info-box "
         f"{{ background: {surface} !important; "
         "color: var(--q-text-body) !important; "
-        "border: 1px solid var(--q-border) !important; "
-        "border-left: 4px solid var(--q-accent-info) !important; "
+        # One thin accent border, no 4 px side stripe (UX-33).
+        "border: 1px solid var(--q-accent-info) !important; "
         "padding: 10px; border-radius: 5px; margin-bottom: 10px; }\n"
         ".quantui-info-box small "
         "{ color: var(--q-text-muted) !important; }\n"
@@ -736,6 +736,24 @@ def get_palette(palette_id: str) -> ThemePalette:
     return PALETTES.get(palette_id, PALETTES[DEFAULT_PALETTE_ID])
 
 
+LOGO_CLASS = "quantui-logo"
+
+
+def logo_css(palette: ThemePalette) -> str:
+    """Header logo backdrop: a soft light disc on dark palettes (UX-35).
+
+    The logo's blue core is drawn for light backgrounds; on navy it was a dim
+    dot. Light palettes need nothing.
+    """
+    if not palette.is_dark:
+        return f".{LOGO_CLASS} {{ background: none !important; }}\n"
+    return (
+        f".{LOGO_CLASS} {{ border-radius: 50% !important; background: "
+        "radial-gradient(circle at center, rgba(241,245,249,0.92) 0, "
+        "rgba(241,245,249,0.92) 30%, rgba(241,245,249,0) 62%) !important; }\n"
+    )
+
+
 def theme_css_block(palette_id: str) -> str:
     """Inject CSS custom properties for *palette_id*."""
     palette = get_palette(palette_id)
@@ -744,7 +762,7 @@ def theme_css_block(palette_id: str) -> str:
     merged.update(palette.jupyterlab_variables())
     lines = [f"  {k}: {v};" for k, v in merged.items()]
     vars_block = "\n".join(lines)
-    chrome = _widget_chrome_css()
+    chrome = _widget_chrome_css() + logo_css(palette)
     css_text = ":root {\n" f"{vars_block}\n" "}\n" f"{chrome}"
     return theme_injection_html(css_text)
 
@@ -879,6 +897,8 @@ __all__ = [
     "disabled_button_css",
     "focus_ring_css",
     "frame_viewer_html",
+    "LOGO_CLASS",
+    "logo_css",
     "get_palette",
     "plotly_colors",
     "theme_css_block",

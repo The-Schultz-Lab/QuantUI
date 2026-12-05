@@ -292,7 +292,8 @@ class TestMoleculeInputCollapse:
     def test_mol_info_html_updated(self):
         app = QuantUIApp()
         app._set_molecule(_water())
-        assert "H2O" in app.mol_info_html.value
+        # Counts are subscripted (UX-30).
+        assert "H<sub>2</sub>O" in app.mol_info_html.value
 
     def test_expand_restores_expanded_view(self):
         app = QuantUIApp()
@@ -1607,7 +1608,7 @@ class TestFormatNMRResult:
     def test_contains_formula(self):
         app = QuantUIApp()
         html = app._format_nmr_result(self._make_nmr())
-        assert "H2O" in html
+        assert "H<sub>2</sub>O" in html
 
     def test_contains_method_and_basis(self):
         app = QuantUIApp()
@@ -3553,7 +3554,8 @@ class TestAnalysisTab:
         # Same readable timestamp as the History label (audit D16).
         assert "2026-05-14 10:11" in heading
         assert "[Frequency Analysis]" in heading
-        assert "H2O  B3LYP/6-31G" in heading
+        # Unicode subscripts, as in the History labels (UX-30).
+        assert "H₂O  B3LYP/6-31G" in heading
         assert "(from History)" in heading
 
 

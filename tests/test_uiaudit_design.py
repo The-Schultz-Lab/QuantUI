@@ -155,7 +155,7 @@ class TestD6FrequencyCard:
         from quantui.app_formatters import format_freq_result
 
         html = format_freq_result(self._result())
-        assert "H2O &middot; B3LYP/6-31G* (RKS)</b>" in html
+        assert "H<sub>2</sub>O &middot; B3LYP/6-31G* (RKS)</b>" in html
         assert "(B3LYP/6-31G* (RKS))" not in html
 
     def test_thermo_shows_corrections_not_absolute_kj(self):

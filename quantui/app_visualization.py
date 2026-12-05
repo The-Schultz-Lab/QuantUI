@@ -28,7 +28,11 @@ from quantui.app_workspace import (
     viewer_render_kwargs,
 )
 from quantui.downloads import download_link_html as _download_link_html
-from quantui.orbital_visualization import _GENERIC_CAPTURE_JS, _png_capture_controls
+from quantui.orbital_visualization import (
+    _GENERIC_CAPTURE_JS,
+    _png_capture_controls,
+    pretty_irrep,
+)
 from quantui.plotly_embed import figure_html as _plotly_figure_html
 from quantui.symmetry import html_irrep
 from quantui.viz_assets import fit_zoom, fit_zoom_js, orient_js, orient_view
@@ -65,7 +69,7 @@ def _show_plot_error(app: Any, out: Any, what: str, exc: BaseException) -> None:
     try:
         app._set_html_output(
             out,
-            f'<p style="color:#b91c1c;padding:8px">⚠ {html.escape(what)} could '
+            f'<p style="color:var(--q-accent-error,#b91c1c);padding:8px">⚠ {html.escape(what)} could '
             f"not be plotted: {detail}</p>",
         )
     except Exception:  # noqa: BLE001 — error display must never raise
@@ -275,7 +279,7 @@ def on_traj_expand(app: Any, change: dict[str, Any]) -> None:
     app.traj_output.children = (
         widgets.HTML(
             value=(
-                '<p style="color:#555;font-style:italic;padding:8px">'
+                '<p style="color:var(--q-text-secondary,#555);font-style:italic;padding:8px">'
                 "Loading trajectory viewer…</p>"
             )
         ),
@@ -298,7 +302,7 @@ def on_traj_expand(app: Any, change: dict[str, Any]) -> None:
         app.traj_output.children = (
             widgets.HTML(
                 value=(
-                    f'<p style="color:#b91c1c;padding:8px">'
+                    f'<p style="color:var(--q-accent-error,#b91c1c);padding:8px">'
                     f"⚠ Trajectory rendering failed: {html.escape(str(exc))}</p>"
                 )
             ),
@@ -340,7 +344,7 @@ def show_opt_trajectory(
         app.traj_output.children = (
             widgets.HTML(
                 value=(
-                    '<p style="color:#666;padding:8px">'
+                    '<p style="color:var(--q-text-secondary,#666);padding:8px">'
                     "No trajectory data available (single-frame result).</p>"
                 )
             ),
@@ -435,7 +439,7 @@ def show_opt_trajectory(
                 "output_type": "display_data",
                 "data": {
                     "text/html": (
-                        '<p style="color:#b91c1c;padding:8px">'
+                        '<p style="color:var(--q-accent-error,#b91c1c);padding:8px">'
                         f"Trajectory viewer failed: {_escape(str(exc))}</p>"
                     )
                 },
@@ -455,7 +459,7 @@ def show_opt_trajectory(
     def _on_export(_btn) -> None:
         _btn.disabled = True
         export_status.value = (
-            f'<span style="color:#555;font-style:italic">'
+            f'<span style="color:var(--q-text-secondary,#555);font-style:italic">'
             f"Generating {n}-frame animation, please wait…</span>"
         )
 
@@ -492,7 +496,7 @@ def show_opt_trajectory(
                     export_status,
                     "value",
                     (
-                        f'<span style="color:#16a34a;font-size:12px">'
+                        f'<span style="color:var(--q-accent-success,#16a34a);font-size:12px">'
                         f"✓ Saved: {_escape(str(out_path))}</span> "
                         + _download_link_html(out_path)
                     ),
@@ -502,7 +506,7 @@ def show_opt_trajectory(
                     setattr,
                     export_status,
                     "value",
-                    '<span style="color:#b91c1c">Export failed: '
+                    '<span style="color:var(--q-accent-error,#b91c1c)">Export failed: '
                     f"{_escape(str(exc))}</span>",
                 )
             finally:
@@ -720,7 +724,8 @@ def show_vib_animation(app: Any, freq_result: Any, molecule: Any) -> bool:
             else f"Mode {i}: {freq_val:.1f} cm⁻¹ (imaginary, TS?)"
         )
         sym = irreps.labels[i - 1] if irreps is not None else None
-        options.append((f"{label} · {sym}" if sym else label, i))
+        # a₁, not a1: the mode table beside it subscripts the irreps (UX-30).
+        options.append((f"{label} · {pretty_irrep(sym)}" if sym else label, i))
 
     if not options:
         return False
@@ -768,8 +773,10 @@ def show_vib_animation(app: Any, freq_result: Any, molecule: Any) -> bool:
     token = app._vib_render_token
     _swap_vib_output(
         app,
-        _VIB_CAMERA_RESET_JS + f'<p style="color:#555;font-style:italic;padding:8px">'
-        f"⏳ Rendering vibrational animation ({first_label})…</p>",
+        _VIB_CAMERA_RESET_JS
+        + f'<p style="color:var(--q-text-secondary,#555);font-style:italic;padding:8px">'
+        f'<i class="fa fa-spinner fa-spin" aria-hidden="true"></i> '
+        f"Rendering vibrational animation ({first_label})…</p>",
     )
     _start_daemon(
         app._render_vib_mode, vib_data, molecule, first_mode, render_token=token
@@ -2132,7 +2139,7 @@ def on_iso_generate(app: Any, btn: Any) -> None:
             btn.description = "Generate Isosurface"
             app._set_html_output(
                 app._orb_iso_output,
-                '<p style="color:#b91c1c;padding:8px">'
+                '<p style="color:var(--q-accent-error,#b91c1c);padding:8px">'
                 "⚠ Orbital isosurface timed out after 180 s. "
                 "Try a smaller basis set or a smaller molecule.</p>",
             )
@@ -2316,7 +2323,7 @@ def render_orbital_isosurface(
                 return
             app._set_html_output(
                 app._orb_iso_output,
-                '<p style="color:#b91c1c;padding:8px">'
+                '<p style="color:var(--q-accent-error,#b91c1c);padding:8px">'
                 f"⚠ Orbital number out of range. This calculation has "
                 f"{n_total} molecular orbitals (valid MO numbers 1–"
                 f"{n_total}; HOMO = MO {n_occ}).</p>",
@@ -2508,7 +2515,7 @@ def render_orbital_isosurface(
         def _show_err(msg: str = err_msg) -> None:
             app._set_html_output(
                 app._orb_iso_output,
-                f'<p style="color:#b91c1c;padding:8px">'
+                f'<p style="color:var(--q-accent-error,#b91c1c);padding:8px">'
                 f"⚠ Orbital isosurface failed: {html.escape(msg)}</p>",
             )
 
@@ -2583,7 +2590,7 @@ def render_density_surface(
             app._set_html_output,
             app._orb_iso_output,
             # Plain text: messages carry exception text (audit VIZ-12).
-            f'<p style="color:#b91c1c;padding:8px">⚠ {html.escape(msg)}</p>',
+            f'<p style="color:var(--q-accent-error,#b91c1c);padding:8px">⚠ {html.escape(msg)}</p>',
         )
 
     mo_coeff = getattr(app, "_last_orb_mo_coeff", None)
@@ -2702,7 +2709,7 @@ def render_density_surface(
                 html_str = _plotly_figure_html(fig, full_html=False)
                 if mode == "esp":
                     html_str = (
-                        '<p style="color:#92400e;padding:4px 8px">ESP colouring '
+                        '<p style="color:var(--q-accent-warning,#92400e);padding:4px 8px">ESP colouring '
                         "needs the py3Dmol backend; showing the density surface "
                         "only.</p>" + html_str
                     )
@@ -2757,7 +2764,8 @@ def _vib_err(app: Any, msg: str) -> None:
 
     Escaped: callers pass exception text (audit VIZ-12)."""
     _swap_vib_output(
-        app, f'<p style="color:#b91c1c;padding:8px">⚠ {html.escape(msg)}</p>'
+        app,
+        f'<p style="color:var(--q-accent-error,#b91c1c);padding:8px">⚠ {html.escape(msg)}</p>',
     )
 
 
@@ -3372,7 +3380,9 @@ def on_iso_cancel(app: Any, btn: Any = None) -> None:
             pass
     status = getattr(app, "_iso_export_status", None)
     if status is not None:
-        status.value = '<span style="color:#555">Cancelled.</span>'
+        status.value = (
+            '<span style="color:var(--q-text-secondary,#555)">Cancelled.</span>'
+        )
 
 
 def iso_bridge_update(app: Any, **opts: Any) -> None:
@@ -3437,7 +3447,7 @@ def update_iso_enclosed_label(app: Any) -> None:
         ""
         if frac is None
         else (
-            f'<span style="font-size:12px;color:#555">encloses '
+            f'<span style="font-size:12px;color:var(--q-text-secondary,#555)">encloses '
             f"<b>{frac * 100:.1f}%</b> {what}</span>"
         )
     )
@@ -3616,8 +3626,9 @@ def on_vib_mode_changed(app: Any, change: dict[str, Any]) -> None:
     token = app._vib_render_token
     _swap_vib_output(
         app,
-        f'<p style="color:#555;font-style:italic;padding:8px">'
-        f"⏳ Rendering vibrational animation ({label})…</p>",
+        f'<p style="color:var(--q-text-secondary,#555);font-style:italic;padding:8px">'
+        f'<i class="fa fa-spinner fa-spin" aria-hidden="true"></i> '
+        f"Rendering vibrational animation ({label})…</p>",
     )
     _start_daemon(
         app._render_vib_mode, vib_data, molecule, mode_number, render_token=token
@@ -3626,7 +3637,7 @@ def on_vib_mode_changed(app: Any, change: dict[str, Any]) -> None:
 
 _STEPPER_BTN_STYLE = (
     f"padding:2px 9px;border:1px solid {_theme.css.BORDER};border-radius:4px;"
-    "background:#f8fafc;color:#334155;cursor:pointer;font-size:13px;line-height:1.4;"
+    "background:var(--q-bg-panel,#f8fafc);color:var(--q-text-body,#334155);cursor:pointer;font-size:13px;line-height:1.4;"
 )
 
 # Reorg geometry Save-PNG bridge: appends the active stepper slug after the URI
@@ -3769,7 +3780,7 @@ def _frame_stepper_controls(
         f"{ab_html}"
         "</div>"
         f'<div id="st_lbl_{uid}" '
-        'style="font-size:12px;color:#64748b;margin:0 0 4px 2px;">'
+        'style="font-size:12px;color:var(--q-text-secondary,#64748b);margin:0 0 4px 2px;">'
         f"{initial_label}</div>"
     )
     js = (
@@ -3828,7 +3839,7 @@ def build_reorg_geometry_viewer_html(
     from quantui.viz_assets import make_view
 
     if not geometries:
-        return '<p style="color:#555;padding:8px">No geometries available.</p>'
+        return '<p style="color:var(--q-text-secondary,#555);padding:8px">No geometries available.</p>'
 
     blocks = []
     for g in geometries:
@@ -3896,7 +3907,7 @@ def build_reorg_geometry_viewer_html(
         1000,  # unused: loop=False and Play is not the point here
         label_js=(
             'var s="<b>"+LBL[i]+"</b>";'
-            'if(NOTE[i]) s+="<br><span style=\'color:#555\'>"+NOTE[i]+"</span>";'
+            'if(NOTE[i]) s+="<br><span style=\'color:var(--q-text-secondary,#555)\'>"+NOTE[i]+"</span>";'
             "return s;"
         ),
         initial_label=geometries[0].get("label", "Geometry 1"),
@@ -4008,13 +4019,13 @@ def build_reorg_overlay_html(
     )
     legend = (
         '<div style="margin:4px 0 2px;font-size:12px;padding:0 2px;line-height:1.5">'
-        '<span style="color:#94a3b8;font-weight:700">&#9473;</span> '
+        '<span style="color:var(--q-text-muted,#94a3b8);font-weight:700">&#9473;</span> '
         f'{reference.get("label", "reference").split(" — ")[0]}'
         '&ensp;<span style="color:#2166ac;font-weight:700">&#9473;</span> '
         f'{other.get("label", "other").split(" — ")[0]}'
         '&ensp;<span style="color:#b2182b;font-weight:700">&#10230;</span> '
         f"displacement ({moved}){scale_note}"
-        '<br><span style="color:#555">Shown as computed, not superimposed &mdash; '
+        '<br><span style="color:var(--q-text-secondary,#555)">Shown as computed, not superimposed &mdash; '
         "the displacement is the quantity of interest.</span>"
         "</div>"
     )
@@ -5201,7 +5212,7 @@ def on_orbital_gallery(app: Any, btn: Any = None) -> None:
         button.description = "Building gallery…"
     app._set_html_output(
         app._orb_gallery_output,
-        f'<p style="padding:8px;font-style:italic">⏳ Computing {2 * each_side} '
+        f'<p style="padding:8px;font-style:italic"><i class="fa fa-spinner fa-spin" aria-hidden="true"></i> Computing {2 * each_side} '
         "orbitals…</p>",
     )
 
@@ -5210,7 +5221,7 @@ def on_orbital_gallery(app: Any, btn: Any = None) -> None:
             html_str = build_gallery_for_app(app, each_side)
         except Exception as exc:  # noqa: BLE001 — shown in the panel
             html_str = (
-                '<p style="color:#b91c1c;padding:8px">⚠ Orbital gallery failed: '
+                '<p style="color:var(--q-accent-error,#b91c1c);padding:8px">⚠ Orbital gallery failed: '
                 f"{html.escape(f'{type(exc).__name__}: {exc}')}</p>"
             )
 

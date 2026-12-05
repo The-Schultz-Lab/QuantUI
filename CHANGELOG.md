@@ -43,6 +43,31 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   dialog, and the footer note is one line.
 - **Small molecules fill the viewer** when they open (water was a dot in the
   middle of the viewer).
+- **Formulas are subscripted** (H₂O) in the molecule summary, the workspace
+  pane, the Results cards, the setup dialog title, the Analysis heading and
+  History; vibrational-mode labels use a₁ like the mode table.
+- **No absolute paths in student views:** "Saved — find it in History"
+  with a short path (`results/…`, `~/…`); the full path is in its tooltip and
+  Copy path still copies it. History and the Files tab do the same.
+- **System Settings:** optional parts that are not installed (GPU offload,
+  PyFock, online search) show a neutral "Not installed (optional)" chip
+  instead of a red cross, with install hints under "Details for
+  instructors"; labels no longer wrap.
+- **Menu wording:** Results → Analysis panels use the panel titles
+  ("Energy-level Diagram", "Orbital Isosurface"); unavailable items say
+  "Available after: Single Point, Geometry Opt" (no more "a NMR").
+- **Icons, not emoji,** for status in the UI (GPU badge, loading and
+  rendering messages, Export Animation, History markers `[SLURM …]` and
+  `[calibration]`, folders in Files shown as `name/`).
+- **Theme colours** replace hard-coded light-theme text colours in the 3D
+  viewer and orbital modules (rendering and error messages, frame-stepper
+  buttons).
+- **Cards** (descriptor cards, result cards, info boxes, System Settings)
+  have a thin full border instead of a 4 px side stripe.
+- **Logo** sits on a soft light disc in dark palettes, so it no longer
+  reads as a dim dot.
+- **Help → Using the menus** describes keyboard use (focus ring, skip link,
+  arrow keys in menus).
 
 ### Accessibility
 

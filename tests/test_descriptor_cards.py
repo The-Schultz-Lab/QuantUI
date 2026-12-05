@@ -72,9 +72,11 @@ class TestMethodCard:
 
 
 class TestCardStructure:
-    def test_card_uses_left_border_accent_like_result_cards(self):
+    def test_card_uses_a_full_thin_border_not_a_side_stripe(self):
+        # UI/UX review 2026-12-05, UX-33.
         html = method_card_html("RHF")
-        assert "border-left:4px solid" in html
+        assert "border:1px solid" in html
+        assert "border-left:4px" not in html
 
     def test_no_cdn_or_external_asset(self):
         # Offline-safe: inline SVG only, never an <img src=http...> / CDN link.
