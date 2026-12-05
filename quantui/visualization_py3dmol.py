@@ -217,9 +217,11 @@ def visualize_molecule_py3dmol(
     # Zoom to fit — includes the (now bonded) metal, so it is never off-screen.
     view.zoomTo()
     # Face the camera (a planar molecule in the xz/yz plane was seen edge-on).
-    from quantui.viz_assets import orient_view
+    from quantui.viz_assets import fit_zoom, orient_view
 
     orient_view(view, molecule.coordinates)
+    # Small molecules open filling the viewer, not as a dot (UX-14).
+    fit_zoom(view, molecule.coordinates)
 
     return view
 
@@ -551,7 +553,8 @@ def _info_box_html(molecule, backend: str) -> str:
     selected = backend if backend != "auto" else (backends[0] if backends else "")
     return (
         '<div class="quantui-info-box">'
-        "<strong>📊 Molecule Information</strong><br>"
+        '<strong><i class="fa fa-info-circle" aria-hidden="true"></i> '
+        "Molecule Information</strong><br>"
         f"<strong>Formula:</strong> {molecule.get_formula()} | "
         f"<strong>Atoms:</strong> {len(molecule.atoms)} | "
         f"<strong>Electrons:</strong> {molecule.get_electron_count()} | "
@@ -566,7 +569,7 @@ def _info_box_html(molecule, backend: str) -> str:
 def _unavailable_html(molecule) -> str:
     """HTML fallback when no 3D visualization backend is installed."""
     return (
-        '<div style="padding:10px;font-family:sans-serif;color:#444;">'
+        '<div style="padding:10px;font-family:sans-serif;color:var(--q-text-secondary,#444);">'
         "<p>⚠️ 3D visualization not available.</p>"
         "<p>To enable visualization, install one of:</p>"
         "<ul><li><code>pip install py3dmol</code> (recommended)</li>"
@@ -678,8 +681,9 @@ def render_molecule_html(
     except Exception as e:
         logger.error(f"Render failed for {molecule.get_formula()}: {e}")
         parts.append(
-            '<div style="color:#b91c1c;padding:8px;">'
-            f"❌ Visualization failed: {_html.escape(str(e))}</div>"
+            '<div style="color:var(--q-accent-error,#b91c1c);padding:8px;">'
+            '<i class="fa fa-exclamation-triangle" aria-hidden="true"></i> '
+            f"Visualization failed: {_html.escape(str(e))}</div>"
         )
     # Frame the fragment at the viewer's own width — see theme.frame_viewer_html
     # for why the border cannot live on the hosting Output widget's CSS class.
@@ -742,7 +746,8 @@ def display_molecule(
 
         info_html = (
             '<div class="quantui-info-box">'
-            "<strong>📊 Molecule Information</strong><br>"
+            '<strong><i class="fa fa-info-circle" aria-hidden="true"></i> '
+            "Molecule Information</strong><br>"
             f"<strong>Formula:</strong> {molecule.get_formula()} | "
             f"<strong>Atoms:</strong> {len(molecule.atoms)} | "
             f"<strong>Electrons:</strong> {molecule.get_electron_count()} | "
@@ -774,7 +779,7 @@ def display_molecule(
 
         logger.info(f"Successfully displayed {molecule.get_formula()}")
     except Exception as e:
-        print(f"❌ Visualization failed: {e}")
+        print(f"Visualization failed: {e}")
         logger.error(f"Display failed for {molecule.get_formula()}: {e}")
 
 

@@ -126,6 +126,11 @@ button.jupyter-button.{MENU_ITEM_CLASS}{_NEUTRAL}:hover:not(:disabled) {{
     background: var(--q-surface-muted-bg) !important;
     color: var(--q-text-strong) !important;
 }}
+/* The theme's focus ring, drawn inside the item so the list does not
+   clip it (theme.focus_ring_css). */
+button.jupyter-button.{MENU_ITEM_CLASS}:focus-visible {{
+    outline-offset: -2px !important;
+}}
 button.jupyter-button.{MENU_ITEM_CLASS}{_NEUTRAL}:disabled {{
     color: var(--q-text-subtle) !important;
     opacity: 0.6 !important;
@@ -377,9 +382,32 @@ def _panel_reason(name: str) -> Callable[[Any], Optional[str]]:
         if name in getattr(app, "_ana_available", set()):
             return None
         when = getattr(app, "_ana_when_map", {}).get(name, "")
-        return f"Needs a {when} result" if when else "No data for this result"
+        # "Available after: Single Point, Geometry Opt" — no article to get
+        # wrong ("a NMR"), and the list reads as a list (UX-29).
+        return (
+            "Available after: " + when.replace(" / ", ", ")
+            if when
+            else "No data for this result"
+        )
 
     return _reason
+
+
+def panel_title(app: Any, name: str) -> str:
+    """The panel's own title ("Energy-level Diagram"), for menu items.
+
+    The menu used the short internal names (Energies, Isosurface), which did
+    not match the panels they open (UX-29).
+    """
+    from quantui.app_analysis import _base_title
+
+    names = list(getattr(app, "_ana_panel_names", []) or [])
+    accs = list(getattr(app, "_ana_accordions", []) or [])
+    if name in names:
+        title = _base_title(accs[names.index(name)]).strip()
+        if title:
+            return title
+    return name
 
 
 # ---------------------------------------------------------------------------
@@ -723,10 +751,10 @@ def menu_definitions(app: Any) -> List[Tuple[str, List[MenuEntry]]]:
     panel_items: List[MenuEntry] = [
         MenuItem(
             f"panel_{i}",
-            name,
+            panel_title(app, name),
             "angle-right",
             _jump(name),
-            tip=f"Open the {name} panel on the Analysis tab",
+            tip=f"Open the {panel_title(app, name)} panel on the Analysis tab",
             reason=_panel_reason(name),
         )
         for i, name in enumerate(getattr(app, "_ana_panel_names", []))

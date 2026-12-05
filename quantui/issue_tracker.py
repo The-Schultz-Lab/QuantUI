@@ -11,6 +11,13 @@ Database location
 ``<log_dir>/issues.db``  where ``<log_dir>`` is the same directory used by
 ``calc_log`` (``~/.quantui/logs`` by default, or ``$QUANTUI_LOG_DIR``).
 
+Instructor collection (DEC-035 item 8)
+--------------------------------------
+When ``$QUANTUI_ISSUE_DIR`` names a folder (a course deployment sets it, for
+example on NCShare), every report is also written there as one JSON file,
+so the instructor collects them in one place; the Report Issue dialog then
+says "your instructor" sees it. Without it reports stay on this computer.
+
 Public API
 ----------
 ``log_issue(description, context, session_id)``
@@ -21,6 +28,9 @@ Public API
 
 ``clear_issues()``
     Delete all issue records (drops and recreates the table).
+
+``report_issue(description, context, session_id)``
+    :func:`log_issue`, then a copy to the instructor's folder when set.
 """
 
 from __future__ import annotations
@@ -30,6 +40,7 @@ import os
 import sqlite3
 import threading
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator, Optional
@@ -168,6 +179,102 @@ def get_issues(n: int = 50) -> list[dict]:
         }
         for row in rows
     ]
+
+
+# ---------------------------------------------------------------------------
+# Instructor collection (DEC-035 item 8)
+# ---------------------------------------------------------------------------
+
+#: Folder where a course deployment collects reports (one JSON file each).
+ISSUE_DIR_ENV = "QUANTUI_ISSUE_DIR"
+
+#: Who sees a report: the instructor (collection folder set), nobody else
+#: yet on an NCShare-style cluster session without one, or this computer.
+AUDIENCE_INSTRUCTOR = "instructor"
+AUDIENCE_CLUSTER_LOCAL = "cluster-local"
+AUDIENCE_LOCAL = "local"
+
+
+def instructor_issue_dir() -> Optional[Path]:
+    """The instructor's collection folder from ``$QUANTUI_ISSUE_DIR``, or None."""
+    raw = os.environ.get(ISSUE_DIR_ENV, "").strip()
+    return Path(raw).expanduser() if raw else None
+
+
+def issue_audience() -> str:
+    """Who will see a report filed now (see the ``AUDIENCE_*`` constants)."""
+    if instructor_issue_dir() is not None:
+        return AUDIENCE_INSTRUCTOR
+    try:
+        from quantui.app_launcher import is_hpc_jupyterlab_session
+
+        if is_hpc_jupyterlab_session():
+            return AUDIENCE_CLUSTER_LOCAL
+    except ImportError:
+        pass
+    return AUDIENCE_LOCAL
+
+
+def _reporter() -> str:
+    """The login name, made safe for a file name ("unknown" if unavailable)."""
+    import getpass
+    import re
+
+    try:
+        name = getpass.getuser()
+    except (KeyError, OSError):  # no passwd entry / no login name
+        name = "unknown"
+    return re.sub(r"[^A-Za-z0-9._-]", "_", name)[:40] or "unknown"
+
+
+@dataclass(frozen=True)
+class IssueReceipt:
+    """What :func:`report_issue` did with a report."""
+
+    issue_id: int
+    #: The file written to the instructor's folder, or None.
+    sent_to: Optional[Path] = None
+    #: Why sending to the instructor's folder failed, or None.
+    send_error: Optional[str] = None
+
+
+def report_issue(
+    description: str,
+    context: Optional[dict] = None,
+    session_id: Optional[str] = None,
+) -> IssueReceipt:
+    """Save a report locally and, when configured, send it to the instructor.
+
+    The local save (:func:`log_issue`) always happens first. With
+    ``$QUANTUI_ISSUE_DIR`` set, the report is also written to that folder as
+    ``<UTC time>-<login>-<id>.json``; a failure there is returned (not
+    raised), since the report is already saved on this computer.
+    """
+    issue_id = log_issue(description, context=context, session_id=session_id)
+    folder = instructor_issue_dir()
+    if folder is None:
+        return IssueReceipt(issue_id)
+    now = datetime.now(timezone.utc)
+    user = _reporter()
+    payload = {
+        "issue_id": issue_id,
+        "timestamp": now.isoformat(),
+        "user": user,
+        "host": os.uname().nodename if hasattr(os, "uname") else "",
+        "session_id": session_id,
+        "description": description,
+        "context": context or {},
+    }
+    dest = folder / f"{now:%Y%m%dT%H%M%SZ}-{user}-{issue_id}.json"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        dest.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2, default=str),
+            encoding="utf-8",
+        )
+    except OSError as exc:
+        return IssueReceipt(issue_id, send_error=f"{type(exc).__name__}: {exc}")
+    return IssueReceipt(issue_id, sent_to=dest)
 
 
 def clear_issues() -> None:

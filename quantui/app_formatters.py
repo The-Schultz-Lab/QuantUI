@@ -9,9 +9,31 @@ from typing import Any, Optional
 
 from quantui import theme as _theme
 
+# Font Awesome icon (as the app's buttons use), not an emoji (UX-31).
+_GPU_BADGE = (
+    f'<span style="color:{_theme.css.ACCENT_SUCCESS}">'
+    '<i class="fa fa-bolt" aria-hidden="true"></i> GPU</span>'
+)
 
-def _converged_color(converged: bool) -> str:
-    return _theme.css.ACCENT_SUCCESS if converged else _theme.css.ACCENT_ERROR_ALT
+
+def _converged_color(converged: bool, *, usable: bool = True) -> str:
+    """Colour of a "Converged" value.
+
+    Converged but not *usable* (e.g. a Frequency result at a geometry that is
+    not a stationary point) is shown in the neutral heading colour: the value
+    stays factual, but it must not be the green signal next to a warning that
+    the numbers are not meaningful (UX-2).
+    """
+    if not converged:
+        return _theme.css.ACCENT_ERROR_ALT
+    return _theme.css.ACCENT_SUCCESS if usable else _theme.css.TEXT_HEADING
+
+
+def _stationary_ok(max_force: Any) -> bool:
+    """False only when the stationary-point check ran and failed."""
+    from quantui.freq_calc import is_stationary
+
+    return is_stationary(max_force) is not False
 
 
 def signed(x: Any, ndigits: int) -> str:
@@ -52,9 +74,31 @@ def _esc(value: Any) -> str:
     return html.escape(str(value))
 
 
+# Digits that follow an element symbol (or a closing bracket) are counts.
+_FORMULA_COUNT = re.compile(r"(?<=[A-Za-z)\]])(\d+)")
+_SUBSCRIPT_DIGITS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
+
+def formula_html(formula: Any) -> str:
+    """:func:`display_formula` for HTML, counts as ``<sub>``: H<sub>2</sub>O.
+
+    One notation everywhere a formula is shown, matching the subscripted
+    point groups (C₂ᵥ) and irreps (a₁) beside it (UX-30).
+    """
+    return _FORMULA_COUNT.sub(r"<sub>\1</sub>", _esc(display_formula(formula)))
+
+
+def formula_unicode(formula: Any) -> str:
+    """:func:`display_formula` with Unicode subscripts (H₂O), for plain text
+    such as dropdown options, which cannot hold markup."""
+    return _FORMULA_COUNT.sub(
+        lambda m: m.group(1).translate(_SUBSCRIPT_DIGITS), display_formula(formula)
+    )
+
+
 def _formula_html(formula: Any) -> str:
-    """:func:`display_formula`, escaped for HTML."""
-    return _esc(display_formula(formula))
+    """:func:`display_formula`, escaped for HTML, counts subscripted."""
+    return formula_html(formula)
 
 
 def friendly_timestamp(ts: Any) -> str:
@@ -116,8 +160,10 @@ def _homo_lumo_gap_label(scf_variant: str | None) -> str:
 def _result_card_open(*, accent: str | None = None, extra_style: str = "") -> str:
     border = accent or _theme.css.ACCENT_SUCCESS_ALT
     style = (
-        f"background:{_theme.css.BG_PANEL};border:1px solid {_theme.css.BORDER};"
-        f"border-left:4px solid {border};padding:10px 14px;border-radius:4px;"
+        # A full 1 px border in the card's status colour, not a 4 px side
+        # stripe (UX-33).
+        f"background:{_theme.css.BG_PANEL};border:1px solid {border};"
+        f"padding:10px 14px;border-radius:4px;"
         f"margin:6px 0"
     )
     if extra_style:
@@ -272,10 +318,10 @@ def _result_extra_rows(get: Any) -> str:
     if bool(get("gpu_used", False)):
         _name = get("gpu_name")
         _device = (
-            f'<span style="color:{_theme.css.ACCENT_SUCCESS}">🚀 GPU</span>'
+            f"{_GPU_BADGE}"
             f' &mdash; <span style="font-family:monospace">{_esc(_name)}</span>'
             if _name
-            else f'<span style="color:{_theme.css.ACCENT_SUCCESS}">🚀 GPU</span>'
+            else _GPU_BADGE
         )
     else:
         _device = f'<span style="color:{_theme.css.TEXT_SECONDARY}">CPU</span>'
@@ -855,7 +901,9 @@ def format_freq_result(r: Any) -> str:
     # analysis step to have completed, not just the reference SCF, so the
     # row is labeled/colored on overall status rather than "SCF converged".
     _conv = "Yes" if r.converged else "No (treat with caution)"
-    _cc = _converged_color(r.converged)
+    _cc = _converged_color(
+        r.converged, usable=_stationary_ok(getattr(r, "max_force_ev_per_ang", None))
+    )
 
     def get(k: str, d: Any = None) -> Any:
         return getattr(r, k, d)
@@ -1077,7 +1125,9 @@ def format_tddft_result(r: Any) -> str:
     # r.converged now folds in per-root TD convergence, so the
     # row is labeled/colored on overall status, not just the ground SCF.
     _conv = "Yes" if r.converged else "No (treat with caution)"
-    _cc = _converged_color(r.converged)
+    _cc = _converged_color(
+        r.converged, usable=_stationary_ok(getattr(r, "max_force_ev_per_ang", None))
+    )
     _n_converged = getattr(r, "n_converged_states", None)
     _states_detail = str(len(r.excitation_energies_ev))
     if _n_converged is not None and _n_converged != len(r.excitation_energies_ev):
@@ -1135,7 +1185,9 @@ def format_tddft_result(r: Any) -> str:
 def format_nmr_result(r: Any) -> str:
     """Format an NMR shielding result card."""
     _conv = "Yes" if r.converged else "No (treat with caution)"
-    _cc = _converged_color(r.converged)
+    _cc = _converged_color(
+        r.converged, usable=_stationary_ok(getattr(r, "max_force_ev_per_ang", None))
+    )
     header_rows = (
         f'<tr><td style="padding:3px 18px 3px 0;color:{_theme.css.TEXT_LABEL}">SCF converged</td>'
         f'<td style="color:{_cc}">{_conv}</td></tr>'
@@ -1635,7 +1687,7 @@ def format_reorg_result(r: Any) -> str:
 
 
 def slurm_history_marker(data: dict[str, Any]) -> str:
-    """Short History-list marker for a SLURM result, e.g. ``🖥 SLURM 812345·a2 ``.
+    """Short History-list marker for a SLURM result, e.g. ``[SLURM 812345·a2] ``.
 
     Empty for local results and for results saved before SLURM provenance
     was recorded.
@@ -1645,12 +1697,14 @@ def slurm_history_marker(data: dict[str, Any]) -> str:
     info = data.get("slurm") or {}
     job_id = info.get("job_id")
     attempt = info.get("attempt")
-    text = "🖥 SLURM"
+    # Plain text in brackets, like the calibration marker: dropdown options
+    # cannot hold icons, and the emoji read as decoration (UX-31).
+    text = "SLURM"
     if job_id:
         text += f" {job_id}"
         if attempt:
             text += f"·a{attempt}"
-    return text + " "
+    return f"[{text}] "
 
 
 def _slurm_provenance_row(data: dict[str, Any]) -> str:
@@ -1754,6 +1808,13 @@ def format_past_result(data: dict[str, Any], result_dir: Optional[Path] = None) 
             _conv = "No (some steps did not converge)"
     elif ct in ("frequency", "transition_state", "irc"):
         _conv_label = "Converged"
+        if ct == "frequency":
+            _mf = ((data.get("spectra") or {}).get("ir") or {}).get(
+                "max_force_ev_per_ang"
+            )
+            _cc = _converged_color(
+                bool(data.get("converged")), usable=_stationary_ok(_mf)
+            )
     elif ct == "tddft":
         _conv_label = "Converged"
     elif data.get("cc_converged") is not None:

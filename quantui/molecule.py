@@ -672,6 +672,86 @@ def parse_xyz_input(xyz_text: str) -> Tuple[List[str], List[List[float]]]:
     return atoms, coordinates
 
 
+def _symbol_hint(symbol: str) -> str:
+    """ " — did you mean 'Cl'?" for a mis-capitalised symbol, else ""."""
+    for guess in (symbol.capitalize(), symbol.upper()):
+        if guess != symbol and guess in config.VALID_ATOMS:
+            return f" — did you mean '{guess}'?"
+    return ""
+
+
+def xyz_line_problems(xyz_text: str) -> List[str]:
+    """Every problem in *xyz_text*, one short sentence per bad line.
+
+    :func:`parse_xyz_input` stops at the first error; this lists them all
+    (UI/UX review 2026-12-05, UX-16), with the same header handling (count
+    line, optional title, comments). Returns ``[]`` when every atom line
+    reads, or when the problem is not about individual lines (empty input,
+    a multi-frame file) — :func:`parse_xyz_input` explains those.
+    """
+    if not xyz_text or not xyz_text.strip():
+        return []
+    lines = normalize_xyz_text(xyz_text).strip().split("\n")
+    expected = None
+    body_start = 0
+    for idx, raw in enumerate(lines):
+        stripped = raw.strip()
+        if not stripped or stripped.startswith(("#", "!")):
+            continue
+        try:
+            expected = int(stripped)
+        except ValueError:
+            break
+        body_start = idx + 2 if _has_title_line(lines, idx, expected) else idx + 1
+        if _count_xyz_frames(lines, idx, expected) > 1:
+            return []
+        break
+
+    problems: List[str] = []
+    n_rows = 0
+    for offset, raw in enumerate(lines[body_start:]):
+        num = body_start + offset + 1
+        line = raw.strip()
+        if not line or line.startswith(("#", "!")):
+            continue
+        for comment_char in ("#", "!"):
+            line = line.split(comment_char)[0].strip()
+        if not line:
+            continue
+        n_rows += 1
+        parts = line.split()
+        if len(parts) < 4:
+            problems.append(
+                f"Line {num}: needs an element symbol and x, y, z "
+                f"(found {len(parts)} value{'s' if len(parts) != 1 else ''}: "
+                f"{line})"
+            )
+            continue
+        symbol = _xyz_symbol(parts[0])
+        if not utils.validate_atom_symbol(symbol):
+            problems.append(
+                f"Line {num}: '{parts[0]}' is not an element symbol"
+                + _symbol_hint(parts[0])
+            )
+            continue
+        try:
+            xyz = [_xyz_float(t) for t in parts[1:4]]
+        except ValueError:
+            problems.append(
+                f"Line {num}: x, y and z must be numbers (got "
+                f"{' '.join(parts[1:4])})"
+            )
+            continue
+        if not all(math.isfinite(v) for v in xyz):
+            problems.append(f"Line {num}: x, y and z must be finite numbers")
+    if expected is not None and n_rows and n_rows != expected:
+        problems.append(
+            f"The count line says {expected} atom{'s' if expected != 1 else ''}, "
+            f"but {n_rows} atom line{'s were' if n_rows != 1 else ' was'} found"
+        )
+    return problems
+
+
 def suggest_multiplicity(atoms: List[str], charge: int) -> int:
     """
     Suggest default spin multiplicity based on molecule composition.

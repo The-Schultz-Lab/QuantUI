@@ -518,7 +518,7 @@ class TestHistoryProvenance:
                 "attempt_dir": "/scratch/u/run/attempt-02_job812345",
             },
         }
-        assert slurm_history_marker(data) == "🖥 SLURM 812345·a2 "
+        assert slurm_history_marker(data) == "[SLURM 812345·a2] "
         card = format_past_result(data)
         assert "Ran on" in card
         assert "job 812345 &middot; attempt 2" in card

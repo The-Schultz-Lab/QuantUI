@@ -146,8 +146,8 @@ Real output from QuantUI, straight from the app:
 - **Timing calibration** — one-click benchmark suite populates the time
   estimator with real machine data so predictions are accurate from the first run
 - **Voilà app mode** — serve the notebook as a polished widget-only UI (no
-  code visible), with six colour themes (Light, Dark, Midnight, Dark Blue,
-  Hot Pink, Dark Maroon), a dedicated output log, and an
+  code visible), with seven colour themes (Warm, the default; Bright, Dark,
+  Midnight, Dark Blue, Hot Pink, Dark Maroon), a dedicated output log, and an
   in-app bug-report form
 
 ---

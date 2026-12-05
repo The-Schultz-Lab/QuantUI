@@ -180,6 +180,50 @@ def orient_view(view: Any, coords: Any) -> None:
         view.rotate(angle, {"x": x, "y": y, "z": z})
 
 
+# 3Dmol's zoomTo() frames a radius of at least 5 Å around the centre, so a
+# small molecule (water: atoms within 0.8 Å) filled about 60 px of a 440 px
+# viewer (UI/UX review 2026-12-05, UX-14).
+_ZOOMTO_MIN_RADIUS = 5.0
+# Room around the atom centres for the drawn spheres, labels and vibration
+# arrows, in Å.
+_FIT_PAD = 1.6
+_FIT_MAX_FACTOR = 3.0
+
+
+def fit_zoom_factor(coords: Any, *, pad: float = _FIT_PAD) -> float:
+    """Extra zoom after ``zoomTo()`` so a small molecule fills the viewer.
+
+    1.0 (no change) for anything whose atoms plus *pad* already reach
+    3Dmol's 5 Å minimum framing radius; at most 3x.
+    """
+    import numpy as np
+
+    try:
+        xyz = np.asarray(coords, dtype=float).reshape(-1, 3)
+    except (TypeError, ValueError):
+        return 1.0
+    if xyz.size == 0:
+        return 1.0
+    centre = xyz.mean(axis=0)
+    radius = float(np.sqrt(((xyz - centre) ** 2).sum(axis=1).max())) + pad
+    if radius >= _ZOOMTO_MIN_RADIUS:
+        return 1.0
+    return min(_FIT_MAX_FACTOR, _ZOOMTO_MIN_RADIUS / radius)
+
+
+def fit_zoom(view: Any, coords: Any, *, pad: float = _FIT_PAD) -> None:
+    """Apply :func:`fit_zoom_factor` to a ``py3Dmol`` view (after zoomTo)."""
+    factor = fit_zoom_factor(coords, pad=pad)
+    if factor > 1.01:
+        view.zoom(factor)
+
+
+def fit_zoom_js(var: str, coords: Any, *, pad: float = _FIT_PAD) -> str:
+    """Same as :func:`fit_zoom`, as a JS statement for hand-built viewers."""
+    factor = fit_zoom_factor(coords, pad=pad)
+    return f"{var}.zoom({factor:.3f});" if factor > 1.01 else ""
+
+
 def orient_js(var: str, coords: Any) -> str:
     """Same as :func:`orient_view`, as a JS statement for hand-built viewers."""
     rot = principal_view_rotation(coords)

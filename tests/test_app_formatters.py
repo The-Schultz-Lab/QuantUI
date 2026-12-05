@@ -155,7 +155,8 @@ def test_live_and_history_cards_share_the_same_extra_rows():
         "MP2 correlation",
         "Solvent (PCM)",
         "Compute device",
-        "🚀 GPU",
+        "fa-bolt",
+        "GPU</span>",
         "NVIDIA A100",
         "Dipole moment",
         "1.8500 D",
@@ -185,7 +186,7 @@ def test_history_card_graceful_on_pre_parity_result():
     )
     assert "Compute device" in html
     assert "CPU" in html
-    assert "🚀 GPU" not in html
+    assert "fa-bolt" not in html
     assert "Dipole moment" not in html
     assert "Mulliken charges" not in html
 
@@ -301,7 +302,7 @@ def test_format_past_result_contains_calc_type_badge():
     }
     html = format_past_result(data)
     assert "Single Point" in html
-    assert "H2O" in html
+    assert "H<sub>2</sub>O" in html
 
 
 def test_format_past_result_renders_ccsd_breakdown():

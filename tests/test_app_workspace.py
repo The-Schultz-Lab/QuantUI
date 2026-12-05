@@ -154,7 +154,9 @@ class TestSetting:
 class TestLayout:
     def test_default_is_two_panes(self, app):
         assert app._ws_enabled is True
-        assert app._ws_row.children == (app._ws_pane, app._ws_main)
+        # Tabs first in the DOM (keyboard order, UX-26); CSS draws the pane
+        # on the left (order: -1).
+        assert app._ws_row.children == (app._ws_main, app._ws_pane)
         assert app.root_tab in app._ws_main.children
         assert app._ws_viewer_block in app._ws_pane.children
         # Moved, not copied: one Analysis viewer, now outside the tab.

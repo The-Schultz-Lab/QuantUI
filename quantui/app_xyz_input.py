@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import logging
 from typing import Any, List, Tuple
 
 import ipywidgets as widgets
@@ -14,6 +15,8 @@ from quantui.xyz_input import (
     load_molecule_from_xyz_text,
     propose_xyz_cleanup,
 )
+
+logger = logging.getLogger(__name__)
 
 # Atom-table column widths, shared by the header and every row.
 _SYM_W = "52px"
@@ -46,6 +49,8 @@ def build_xyz_interactive_widgets(app: Any, *, layout_fn: Any) -> None:
     app.xyz_table_box = widgets.VBox(
         layout=layout_fn(gap="4px", width="440px"),
     )
+    # Says when the table does not show what the text above holds (UX-16).
+    app.xyz_table_note = widgets.HTML(value="", layout=layout_fn(display="none"))
     app.xyz_add_atom_btn = widgets.Button(
         description="Add atom",
         icon="plus",
@@ -152,6 +157,86 @@ def _add_xyz_table_row(
     remove_btn.on_click(_remove)
 
 
+# Bad lines listed under the XYZ box; the rest are summarised as "N more".
+_MAX_LISTED_PROBLEMS = 8
+
+# Above this many atoms "Load XYZ" does not rebuild the atom table (five
+# widgets per row); the note says so and "Fill table from text" does it.
+_AUTO_TABLE_MAX_ATOMS = 60
+
+_STALE_CLASS = "quantui-xyz-stale"
+
+
+def set_xyz_msg(app: Any, text: str, kind: str = "info") -> None:
+    """Show *text* (plain, escaped here) under the XYZ buttons.
+
+    ``kind="error"`` uses the error colour and an icon.
+    """
+    if not text:
+        app.xyz_msg.value = ""
+        return
+    color = _theme.css.ACCENT_ERROR if kind == "error" else _theme.css.TEXT_BODY
+    icon = "&#9888; " if kind == "error" else ""
+    app.xyz_msg.value = (
+        f'<div style="font-size:13px;color:{color};white-space:pre-wrap;'
+        f'word-break:break-word;margin:4px 0">{icon}{html.escape(text)}</div>'
+    )
+
+
+def xyz_error_html(text: str, exc: BaseException) -> str:
+    """The parse error for *text*: every bad line, wrapped, in the error colour.
+
+    Falls back to the parser's own message when the problem is not about
+    individual lines (empty input, a multi-frame file).
+    """
+    from quantui.molecule import xyz_line_problems
+
+    problems = xyz_line_problems(text)
+    color = _theme.css.ACCENT_ERROR
+    if not problems:
+        return (
+            f'<div style="font-size:13px;color:{color};white-space:pre-wrap;'
+            f'word-break:break-word;margin:4px 0">&#9888; '
+            f"{html.escape(str(exc).replace('❌ ', ''))}</div>"
+        )
+    shown = problems[:_MAX_LISTED_PROBLEMS]
+    more = len(problems) - len(shown)
+    items = "".join(
+        f'<li style="margin:1px 0">{html.escape(p)}</li>' for p in shown
+    ) + (
+        f'<li style="margin:1px 0;list-style:none">… and {more} more</li>'
+        if more > 0
+        else ""
+    )
+    n = len(problems)
+    return (
+        f'<div style="font-size:13px;color:{color};margin:4px 0;'
+        f'word-break:break-word">&#9888; The coordinates could not be read '
+        f"({n} problem{'s' if n != 1 else ''}):"
+        f'<ul style="margin:2px 0 4px;padding-left:20px">{items}</ul>'
+        f'<span style="color:{_theme.css.TEXT_SECONDARY}">'
+        "Each line needs an element symbol and x, y, z in Å, for example:"
+        f'</span><br><code style="color:{_theme.css.TEXT_BODY}">'
+        "H  0.000  0.757  0.587</code></div>"
+    )
+
+
+def mark_table_stale(app: Any, reason: str) -> None:
+    """Dim the atom table and say why it differs from the text above."""
+    app.xyz_table_box.add_class(_STALE_CLASS)
+    app.xyz_table_note.value = (
+        f'<span style="font-size:12px;color:{_theme.css.TEXT_SECONDARY}">'
+        f"{html.escape(reason)}</span>"
+    )
+    app.xyz_table_note.layout.display = ""
+
+
+def mark_table_current(app: Any) -> None:
+    app.xyz_table_box.remove_class(_STALE_CLASS)
+    app.xyz_table_note.value = ""
+    app.xyz_table_note.layout.display = "none"
+
+
 def on_xyz_add_atom(app: Any, _btn: Any = None) -> None:
     _add_xyz_table_row(app, app._layout_fn)
 
@@ -186,32 +271,38 @@ def sync_table_from_textarea(app: Any, *, layout_fn: Any) -> None:
 def on_xyz_apply_table(app: Any, _btn: Any = None) -> None:
     try:
         sync_textarea_from_table(app)
-        app.xyz_msg.value = "Updated coordinate text from the atom table."
+        mark_table_current(app)
+        set_xyz_msg(app, "Updated coordinate text from the atom table.")
     except Exception as exc:
-        app.xyz_msg.value = f"Table error: {exc}"
+        set_xyz_msg(app, f"Table error: {exc}", "error")
 
 
 def on_xyz_fill_table(app: Any, _btn: Any = None) -> None:
+    text = app.xyz_area.value.strip()
     try:
         sync_table_from_textarea(app, layout_fn=app._layout_fn)
-        app.xyz_msg.value = "Filled atom table from coordinate text."
+        mark_table_current(app)
+        set_xyz_msg(app, "Filled atom table from coordinate text.")
     except Exception as exc:
-        app.xyz_msg.value = f"Parse error: {exc}"
+        app.xyz_msg.value = xyz_error_html(text, exc)
+        mark_table_stale(
+            app, "The atom table was not updated: the text above has errors."
+        )
 
 
 def on_xyz_cleanup(app: Any, _btn: Any = None) -> None:
     text = app.xyz_area.value.strip()
     if not text:
-        app.xyz_msg.value = "Paste or enter coordinates before cleaning up."
+        set_xyz_msg(app, "Paste or enter coordinates before cleaning up.")
         return
     try:
         cleaned, notes = propose_xyz_cleanup(text)
     except Exception as exc:
-        app.xyz_msg.value = f"Cleanup error: {exc}"
+        set_xyz_msg(app, f"Cleanup error: {exc}", "error")
         return
 
     if cleaned.strip() == text.strip():
-        app.xyz_msg.value = "Coordinates are already in standard format."
+        set_xyz_msg(app, "Coordinates are already in standard format.")
         app.xyz_cleanup_preview_box.layout.display = "none"
         return
 
@@ -222,29 +313,30 @@ def on_xyz_cleanup(app: Any, _btn: Any = None) -> None:
     )
     app.xyz_cleanup_preview.value = cleaned
     app.xyz_cleanup_preview_box.layout.display = ""
-    app.xyz_msg.value = "Review the proposed cleanup, then accept or reject."
+    set_xyz_msg(app, "Review the proposed cleanup, then accept or reject.")
 
 
 def on_xyz_cleanup_accept(app: Any, _btn: Any = None) -> None:
     app.xyz_area.value = app.xyz_cleanup_preview.value
     app.xyz_cleanup_preview_box.layout.display = "none"
-    app.xyz_msg.value = "Accepted cleanup — coordinate text updated."
+    set_xyz_msg(app, "Accepted cleanup — coordinate text updated.")
     try:
         sync_table_from_textarea(app, layout_fn=app._layout_fn)
+        mark_table_current(app)
     except Exception:
         pass
 
 
 def on_xyz_cleanup_reject(app: Any, _btn: Any = None) -> None:
     app.xyz_cleanup_preview_box.layout.display = "none"
-    app.xyz_msg.value = "Cleanup rejected — original text unchanged."
+    set_xyz_msg(app, "Cleanup rejected — original text unchanged.")
 
 
 def on_load_xyz(app: Any, _btn: Any = None) -> None:
     """Load geometry from the textarea using calc-setup charge/multiplicity."""
     text = app.xyz_area.value.strip()
     if not text:
-        app.xyz_msg.value = "Enter or paste coordinates first."
+        set_xyz_msg(app, "Enter or paste coordinates first.")
         return
     try:
         mol, spin_note = load_molecule_from_xyz_text(
@@ -252,22 +344,41 @@ def on_load_xyz(app: Any, _btn: Any = None) -> None:
             charge=int(app.charge_si.value),
             multiplicity=int(app.mult_si.value),
         )
-        app._set_molecule(
-            mol,
-            "Loaded from XYZ input",
-            sync_charge_mult=False,
-        )
-        if spin_note:
-            app.xyz_msg.value = (
-                f"Loaded {mol.get_formula()}. Note: {spin_note} "
-                "Adjust charge or multiplicity in Calculation Setup before running."
-            )
-        else:
-            app.xyz_msg.value = f"Loaded {mol.get_formula()} ({len(mol.atoms)} atoms)."
-        if has_isotope_labels(text):
-            app.xyz_msg.value += f" {ISOTOPE_NOTE}"
     except Exception as exc:
-        app.xyz_msg.value = f"Parse error: {exc}"
+        app.xyz_msg.value = xyz_error_html(text, exc)
+        mark_table_stale(
+            app,
+            "The atom table below was not updated: the text above has errors.",
+        )
+        return
+    app._set_molecule(
+        mol,
+        "Loaded from XYZ input",
+        sync_charge_mult=False,
+    )
+    if spin_note:
+        msg = (
+            f"Loaded {mol.get_formula()}. Note: {spin_note} "
+            "Adjust charge or multiplicity in Calculation Setup before running."
+        )
+    else:
+        msg = f"Loaded {mol.get_formula()} ({len(mol.atoms)} atoms)."
+    if has_isotope_labels(text):
+        msg += f" {ISOTOPE_NOTE}"
+    set_xyz_msg(app, msg)
+    # The table shows what was just loaded, not the previous structure.
+    if len(mol.atoms) <= _AUTO_TABLE_MAX_ATOMS:
+        try:
+            sync_table_from_textarea(app, layout_fn=app._layout_fn)
+            mark_table_current(app)
+        except ValueError as exc:
+            logger.debug("atom table sync after load failed: %s", exc)
+    else:
+        mark_table_stale(
+            app,
+            f"The atom table is not filled automatically for {len(mol.atoms)} "
+            "atoms; press Fill table from text to edit them here.",
+        )
 
 
 def load_structure_bytes(app: Any, filename: str, content: bytes) -> str:

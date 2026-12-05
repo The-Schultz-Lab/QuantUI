@@ -105,7 +105,12 @@ def build_pes_2d_figure(result: Any, *, link_hint: bool = True) -> go.Figure:
                 mode="markers",
                 name="Minimum",
                 marker=dict(
-                    size=16, color="#ca8a04", symbol="star", line=dict(width=1)
+                    # Dark outline: the gold star alone is lost on the
+                    # light end of the colour scale.
+                    size=16,
+                    color="#ca8a04",
+                    symbol="star",
+                    line=dict(width=1.5, color="#1c1915"),
                 ),
                 hovertext=[ok_hover[best] + "<br><b>Minimum energy</b>"],
                 hoverinfo="text",

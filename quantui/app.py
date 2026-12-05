@@ -35,6 +35,10 @@ import quantui.calc_log as _calc_log
 import quantui.issue_tracker as _issue_tracker
 from quantui import molecule_library as _ml
 from quantui import theme as _theme
+from quantui.app_a11y import A11Y_CSS as _A11Y_CSS
+from quantui.app_a11y import a11y_js as _a11y_js
+from quantui.app_a11y import build_live_region as _a11y_build_live_region
+from quantui.app_a11y import skip_link_html as _a11y_skip_link_html
 from quantui.app_analysis import (
     activate_ana_panel as _ana_activate_ana_panel,
 )
@@ -136,6 +140,9 @@ from quantui.app_builders import (
     build_output_tab as _bld_build_output_tab,
 )
 from quantui.app_builders import (
+    build_results_empty_state as _bld_build_results_empty_state,
+)
+from quantui.app_builders import (
     build_results_section as _bld_build_results_section,
 )
 from quantui.app_builders import (
@@ -161,6 +168,9 @@ from quantui.app_builders import (
 )
 from quantui.app_builders import (
     mol_input_children as _bld_mol_input_children,
+)
+from quantui.app_builders import (
+    refresh_results_empty_state as _bld_refresh_results_empty_state,
 )
 from quantui.app_exports import (
     export_molecule_and_label as _exp_export_molecule_and_label,
@@ -240,6 +250,7 @@ from quantui.app_formatters import (
 from quantui.app_formatters import (
     format_ts_result as _fmt_ts_result,
 )
+from quantui.app_formatters import formula_html as _formula_html
 from quantui.app_history import (
     build_history_context as _hist_build_history_context,
 )
@@ -284,6 +295,9 @@ from quantui.app_runflow import (
 )
 from quantui.app_runflow import (
     do_calibration as _run_do_calibration,
+)
+from quantui.app_runflow import (
+    find_same_level_optimization as _run_find_same_level_optimization,
 )
 from quantui.app_runflow import (
     frozen_atom_indices as _run_frozen_atoms,
@@ -430,6 +444,9 @@ from quantui.app_runflow import (
     refresh_ts_product_options as _run_refresh_ts_product_options,
 )
 from quantui.app_runflow import (
+    rerender_compare_for_theme as _run_rerender_compare_for_theme,
+)
+from quantui.app_runflow import (
     resolve_seed_geometry as _run_resolve_seed_geometry,
 )
 from quantui.app_runflow import (
@@ -437,6 +454,12 @@ from quantui.app_runflow import (
 )
 from quantui.app_runflow import (
     seed_with_run_charge as _run_seed_with_run_charge,
+)
+from quantui.app_runflow import (
+    show_completion_banner as _show_completion_banner,
+)
+from quantui.app_runflow import (
+    show_run_summary as _show_run_summary,
 )
 from quantui.app_runflow import (
     update_estimate as _run_update_estimate,
@@ -641,6 +664,7 @@ from quantui.app_workspace import WORKSPACE_CSS as _WS_CSS
 from quantui.app_workspace import build_workspace as _ws_build_workspace
 from quantui.app_workspace import finalize_viewer_html as _ws_finalize_viewer_html
 from quantui.app_workspace import labels_enabled as _ws_labels_enabled
+from quantui.app_workspace import refresh_status as _ws_refresh_status
 from quantui.app_workspace import render_viewer as _ws_render_viewer
 from quantui.app_workspace import show_input_preview as _ws_show_input_preview
 from quantui.app_workspace import viewer_render_kwargs as _ws_viewer_render_kwargs
@@ -688,6 +712,10 @@ from quantui.config import (
     SUPPORTED_BASIS_SETS,
     SUPPORTED_METHODS,
 )
+from quantui.course_preset import CoursePreset as _CoursePreset
+from quantui.course_preset import limit as _course_limit
+from quantui.course_preset import load_course_preset as _load_course_preset
+from quantui.course_preset import note_html as _course_note_html
 from quantui.downloads import download_link_html as _download_link_html
 from quantui.engines import is_pyfock_available as _is_pyfock_available
 from quantui.engines import is_pyscf_available as _is_pyscf_available
@@ -696,6 +724,7 @@ from quantui.freq_ir_workers import (
     freq_parallel_opt_in,
 )
 from quantui.help_content import HELP_TOPICS, VIEWER_HELP_TOPICS
+from quantui.log_utils import has_serious_warnings as _has_serious_warnings
 from quantui.molecule import Molecule
 from quantui.progress import StepProgress
 from quantui.user_settings import UserSettings
@@ -1019,9 +1048,8 @@ button.jupyter-button.quantui-history-recent:not(.mod-info):not(.mod-success):no
     height: auto !important;
 }
 .quantui-history-recent:hover { text-decoration: underline !important; }
-/* Activity indicator: a status chip, not a button. */
+/* Job status: a chip, not a button (UX-4). Hover still shows its tooltip. */
 .quantui-status-chip {
-    pointer-events: none !important;
     cursor: default !important;
     border-radius: 14px !important;
     box-shadow: none !important;
@@ -1032,6 +1060,8 @@ button.jupyter-button.quantui-history-recent:not(.mod-info):not(.mod-success):no
 }
 """
     + _theme.slider_chrome_css()
+    + _theme.focus_ring_css()
+    + _theme.disabled_button_css()
     + """
 .quantui-completion-banner {
     padding: 10px 12px;
@@ -1039,6 +1069,26 @@ button.jupyter-button.quantui-history-recent:not(.mod-info):not(.mod-success):no
     border-radius: 6px;
     background: var(--q-accent-success-bg);
     margin: 8px 0;
+}
+/* Finished, but the result carries a warning (UX-2): amber, not green. */
+.quantui-completion-banner.is-warning {
+    border-color: var(--q-accent-warning);
+    background: var(--q-surface-warning-bg);
+}
+/* XYZ atom table that does not match the text above it (UX-16). */
+.quantui-xyz-stale {
+    opacity: 0.45;
+}
+/* The run status line wraps instead of being cut off at the panel edge
+   (UX-6): long progress lines ("IR intensities: 9/24 ... remaining"). */
+.quantui-run-status,
+.quantui-run-status .widget-label,
+.quantui-run-status.widget-label {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    height: auto !important;
+    line-height: 1.35 !important;
 }
 
 /* Suppress Jupyter stderr pink in dark palettes */
@@ -1128,9 +1178,28 @@ _RE_CYCLE = re.compile(
 _RE_CONV = re.compile(r"converged SCF energy\s*=\s*([\-\d\.]+)")
 _RE_Q_STATUS = re.compile(r"\[QuantUI_STATUS\]\s*(.+)")
 # Internal bookkeeping lines hidden from the on-screen log (the saved
-# pyscf.log keeps every line): checkpoint saves are noise to a student, and
-# the status marker reads better as an arrow.
-_RE_LOG_HIDDEN = re.compile(r"^\[checkpoint\] saved.*(?:\n|$)", re.MULTILINE)
+# pyscf.log keeps every line): checkpoint bookkeeping, PySCF's machine/version
+# header and its [CONFIG]/[INPUT] echo are noise to a student, and the status
+# marker reads better as an arrow. M-UIPOLISH L5 hid only "[checkpoint] saved";
+# later checkpoint lines ("opened — /root/.quantui/...", "discarded") and the
+# PySCF header came back (UI/UX review 2026-12-05, UX-5).
+_RE_LOG_HIDDEN = re.compile(
+    r"^(?:"
+    r"\[checkpoint\] (?!RESUMED|  ).*"  # opened / saved / discarded
+    r"|\[CONFIG\].*"
+    r"|\[INPUT\].*"
+    r"|System: uname_result\(.*"
+    r"|Python \d+\.\d+\.\d+.*"
+    r"|numpy \d\S*\s+scipy .*"
+    r"|Date: \w{3} \w{3} .*"
+    r"|PySCF version .*"
+    r"|PySCF path .*"
+    r")(?:\n|$)",
+    re.MULTILINE,
+)
+# A resumed run keeps its announcement, without the checkpoint folder path.
+_RE_LOG_RESUMED = re.compile(r"^\[checkpoint\] RESUMED from .*$", re.MULTILINE)
+_RE_LOG_CKPT_DETAIL = re.compile(r"^\[checkpoint\] (  .*)$", re.MULTILINE)
 
 
 def _dependency_hint(platform: Optional[str] = None) -> str:
@@ -1151,7 +1220,10 @@ def _dependency_hint(platform: Optional[str] = None) -> str:
 
 def _friendly_log_text(text: str) -> str:
     """Text as shown in the live log: internal markers hidden or softened."""
-    return _RE_LOG_HIDDEN.sub("", text).replace("[QuantUI_STATUS] ", "→ ")
+    text = _RE_LOG_HIDDEN.sub("", text)
+    text = _RE_LOG_RESUMED.sub("→ Resumed from a saved checkpoint", text)
+    text = _RE_LOG_CKPT_DETAIL.sub(r"\1", text)
+    return text.replace("[QuantUI_STATUS] ", "→ ")
 
 
 # TD-DFT root convergence. PySCF's Davidson solver prints
@@ -1625,6 +1697,9 @@ class _RunContext:
     # is shown on the result card, not only in the log: the run otherwise
     # ends "Done" at a geometry the student did not ask for (audit APP-11).
     preopt_warning: Optional[str] = None
+    # Set when the optimization was skipped because the geometry already is
+    # a QuantUI optimization at this level (DEC-035 item 1): what it was.
+    preopt_skipped: Optional[str] = None
 
 
 # ══ APP CLASS ════════════════════════════════════════════════════════════════
@@ -1655,6 +1730,7 @@ class QuantUIApp:
         _issue_cancel_btn: Any
         _issue_overlay: Any
         _issue_status_html: Any
+        _issue_intro_html: Any
         _issue_submit_btn: Any
         _issue_textarea: Any
         _cal_accordion: Any
@@ -2053,6 +2129,7 @@ class QuantUIApp:
         charge_mult_suggest_output: Any
         clear_btn: Any
         _completion_banner: Any
+        _results_empty_box: Any
         _completion_mol_lbl: Any
         comparison_output: Any
         export_btn: Any
@@ -2206,6 +2283,9 @@ class QuantUIApp:
         self._calc_running: bool = False
         # Set once a run has its result in hand; Cancel is ignored from then on.
         self._run_result_ready: bool = False
+        # Plain-language warnings about the last run (log_utils.RunWarning);
+        # they turn the banner, footer and header chip amber (UX-2, UX-4).
+        self._last_run_warnings: list = []
         # True while the calibration suite runs; Run and calibration exclude
         # each other (audit APP-13).
         self._cal_running: bool = False
@@ -2246,6 +2326,9 @@ class QuantUIApp:
             BackendAvailability.from_environment()
         )
         self._viz_backend_preference: str = self._user_settings.viz.default_backend
+        # Instructor course preset: may trim the Method / Basis Set lists
+        # (environment, preset file or the settings file's "course" section).
+        self._course_preset: _CoursePreset = _load_course_preset()
 
         # Synchronization state for Calculate/Analysis backend toggles.
         # When _set_viz_backend updates one toggle, it sets this flag so the
@@ -2372,10 +2455,13 @@ class QuantUIApp:
             + _WS_CSS
             + _MB_CSS
             + _SD_CSS
+            + _A11Y_CSS
         )
         display(HTML(_theme.theme_injection_html(app_css, style_id="quantui-app-css")))
         display(Javascript(_HELP_ESC_JS))
         display(Javascript(_mb_menubar_js()))
+        # After the menu bar's handler: its Esc closes a menu first.
+        display(Javascript(_a11y_js()))
         display(Javascript(_PLOT_RESIZE_JS))
         # NOTE: 3Dmol.js is loaded offline per-view via py3Dmol's own loader
         # (``viz_assets.make_view`` passes ``js=<vendored data: URI>``), NOT a
@@ -2397,6 +2483,10 @@ class QuantUIApp:
         display(
             widgets.VBox(
                 [
+                    # First Tab stop: jumps past the header and menus.
+                    widgets.HTML(value=_a11y_skip_link_html()),
+                    # Screen-reader announcements (run started / done).
+                    _a11y_build_live_region(self),
                     self._plotly_bootstrap_out,
                     # Title and toolbar share one row; the toolbar wraps
                     # under the title on narrow windows.
@@ -2482,34 +2572,21 @@ class QuantUIApp:
         return _theme.theme_css_block(palette_id)
 
     def _set_activity_indicator(self, state: str = "idle", message: str = "") -> None:
-        """Update the toolbar activity light state and tooltip."""
-        if state == "compute":
-            self._activity_btn.description = "Computing"
-            self._activity_btn.icon = "cog"
-            self._activity_btn.button_style = "warning"
-            self._activity_btn.tooltip = message or "Running compute operations..."
-            return
-        if state == "ui":
-            self._activity_btn.description = "UI Active"
-            self._activity_btn.icon = "bolt"
-            self._activity_btn.button_style = "info"
-            self._activity_btn.tooltip = message or "Running UI operations..."
-            return
+        """Redraw the header status chip.
 
-        self._activity_btn.description = "Idle"
-        self._activity_btn.icon = "circle-o"
-        self._activity_btn.button_style = ""
-        self._activity_btn.tooltip = "No active operations."
+        The chip shows the job state (idle / running / done / done with
+        warnings / failed) from the same source as the workspace footer
+        (``app_workspace.job_state``), so the two never disagree (UX-4).
+        *state* and *message* are kept for callers; brief UI work no longer
+        flashes the chip.
+        """
+        _ws_refresh_status(self)
 
     def _refresh_activity_indicator(self, message: str = "") -> None:
-        """Recompute activity light state from active operation counters."""
-        if self._activity_count <= 0:
-            self._set_activity_indicator("idle")
-            return
-        if self._activity_compute_count > 0:
-            self._set_activity_indicator("compute", message)
-            return
-        self._set_activity_indicator("ui", message)
+        """Recompute the status chip (and footer) from the run state."""
+        self._set_activity_indicator(
+            "compute" if self._activity_compute_count else "idle", message
+        )
 
     def _activity_begin(self, message: str = "", kind: str = "ui") -> None:
         """Mark one operation as active."""
@@ -2560,6 +2637,8 @@ class QuantUIApp:
         # the current folder.
         if self._is_tab(new, "files"):
             self._refresh_file_browser()
+        if self._is_tab(new, "results"):
+            _bld_refresh_results_empty_state(self)
         # The GPU badge is filled in by a background probe; when it finishes
         # before the browser's widgets connect (instantly, without gpu4pyscf)
         # the update is lost and the row says "checking…" forever. Re-send it.
@@ -2628,14 +2707,17 @@ class QuantUIApp:
     # ── Shared widgets (Cell 3) ───────────────────────────────────────────
 
     def _build_shared_widgets(self) -> None:
+        preset = self._course_preset
+        methods = _course_limit(SUPPORTED_METHODS, preset.methods)
+        bases = _course_limit(SUPPORTED_BASIS_SETS, preset.basis_sets)
         _bld_build_shared_widgets(
             self,
             layout_fn=_layout,
             step_progress_cls=StepProgress,
-            supported_methods=SUPPORTED_METHODS,
-            supported_basis_sets=SUPPORTED_BASIS_SETS,
-            default_method=DEFAULT_METHOD,
-            default_basis=DEFAULT_BASIS,
+            supported_methods=methods,
+            supported_basis_sets=bases,
+            default_method=DEFAULT_METHOD if DEFAULT_METHOD in methods else methods[0],
+            default_basis=DEFAULT_BASIS if DEFAULT_BASIS in bases else bases[0],
             default_charge=DEFAULT_CHARGE,
             default_multiplicity=DEFAULT_MULTIPLICITY,
             default_fmax=DEFAULT_FMAX,
@@ -2666,6 +2748,11 @@ class QuantUIApp:
 
     def _build_calc_setup(self) -> None:
         _bld_build_calc_setup(self, layout_fn=_layout)
+        # Say when an instructor's course preset trims the lists.
+        self._course_note = widgets.HTML(value=_course_note_html(self._course_preset))
+        kids = list(self.calc_setup_panel.children)
+        kids.insert(1, self._course_note)
+        self.calc_setup_panel.children = tuple(kids)
 
     # ── Run panel (Cell 6) ────────────────────────────────────────────────
 
@@ -3082,6 +3169,9 @@ class QuantUIApp:
         # in _build_compare_section.
         _rtp = list(self.results_tab_panel.children)
         _rtp.insert(_rtp.index(self._to_analysis_btn), self.advanced_accordion)
+        # Empty state first: the tab was blank but for Export (UX-15).
+        _bld_build_results_empty_state(self, layout_fn=_layout)
+        _rtp.insert(0, self._results_empty_box)
         self.results_tab_panel.children = tuple(_rtp)
 
         self._slurm_jobs_tab_index = None
@@ -3698,10 +3788,12 @@ class QuantUIApp:
         except OSError:
             pass
 
+        from quantui.utils import short_path as _short_path
+
         for prefix, known_root in labels:
             if root == known_root:
-                return f"{prefix} ({root})"
-        return str(root)
+                return f"{prefix} ({_short_path(root)})"
+        return _short_path(root)
 
     def _refresh_file_browser(self) -> None:
         """Refresh root options and the current directory listing."""
@@ -3789,9 +3881,11 @@ class QuantUIApp:
             current = Path(self._files_root_dd.value)
 
         self._files_current_dir = current
+        from quantui.utils import path_html as _path_html
+
         self._files_path_html.value = (
             f'<span style="font-size:12px;color:{_theme.css.TEXT_SLATE_DARK}">Current folder: '
-            f"{_html.escape(str(current))}</span>"
+            f"{_path_html(current)}</span>"
         )
 
         try:
@@ -3825,7 +3919,8 @@ class QuantUIApp:
         options: list[tuple[str, str]] = []
         for child in children:
             if child.is_dir():
-                options.append((f"📁 {child.name}", str(child)))
+                # A trailing slash marks a folder (no emoji; UX-31).
+                options.append((f"{child.name}/", str(child)))
                 continue
             try:
                 size_label = self._format_file_size(child.stat().st_size)
@@ -4430,6 +4525,13 @@ class QuantUIApp:
                 self._ir_mode_toggle.value,
                 self._ir_fwhm_slider.value,
             )
+        # Raman bakes the palette's axis colours in too: without this it kept
+        # the theme active when the calculation ran (UI/UX review 2026-12-05).
+        if getattr(self, "_last_raman_acts", None):
+            self._update_raman_figure(
+                self._raman_mode_toggle.value,
+                self._raman_fwhm_slider.value,
+            )
         if getattr(self, "_last_uv_wavelengths_nm", None):
             self._update_uv_vis_figure(
                 self._uv_mode_toggle.value,
@@ -4445,6 +4547,8 @@ class QuantUIApp:
         _last_pes = getattr(self, "_last_pes_result", None)
         if _last_pes is not None:
             self._show_pes_scan_result(_last_pes)
+        # The Compare chart bakes the palette's colours in too (UX-18).
+        _run_rerender_compare_for_theme(self)
         # Re-render BOTH 3D molecule viewers so scene_bgcolor updates
         # immediately. This used to call _refresh_calc_mol_viewer directly,
         # which covered the Calculate tab only — the Analysis-tab viewer kept
@@ -4821,7 +4925,10 @@ class QuantUIApp:
         elif calc_options:
             self.calc_type_dd.value = calc_options[0]
 
-        method_options = [m for m in SUPPORTED_METHODS if m in caps.supported_methods]
+        method_options = _course_limit(
+            [m for m in SUPPORTED_METHODS if m in caps.supported_methods],
+            self._course_preset.methods,
+        )
         current_method = self.method_dd.value
         self.method_dd.options = method_options
         self.method_dd.value = (
@@ -4829,7 +4936,10 @@ class QuantUIApp:
         )
 
         supported_bases = caps.supported_basis_sets or tuple(SUPPORTED_BASIS_SETS)
-        basis_options = [b for b in SUPPORTED_BASIS_SETS if b in supported_bases]
+        basis_options = _course_limit(
+            [b for b in SUPPORTED_BASIS_SETS if b in supported_bases],
+            self._course_preset.basis_sets,
+        )
         current_basis = self.basis_dd.value
         self.basis_dd.options = basis_options
         self.basis_dd.value = (
@@ -6266,7 +6376,7 @@ class QuantUIApp:
             except Exception:  # noqa: BLE001 — informational only
                 _frag_str = ""
         _summary = (
-            f'<b style="font-size:15px">{mol.get_formula()}</b>'
+            f'<b style="font-size:15px">{_formula_html(mol.get_formula())}</b>'
             f'&ensp;<span style="color:{_theme.css.TEXT_SECONDARY};font-size:13px">'
             f"{len(mol.atoms)} atoms"
             + (f" &bull; {e_str}" if e_str else "")
@@ -6285,7 +6395,11 @@ class QuantUIApp:
         if sync_charge_mult:
             self.charge_si.value = mol.charge
             self.mult_si.value = mol.multiplicity
-            if mol.multiplicity > 1 and self.method_dd.value == "RHF":
+            if (
+                mol.multiplicity > 1
+                and self.method_dd.value == "RHF"
+                and "UHF" in self.method_dd.options  # a course preset may omit it
+            ):
                 self.method_dd.value = "UHF"
         else:
             # Geometry-only load: calc-setup fields own charge/mult.
@@ -6509,9 +6623,14 @@ class QuantUIApp:
         Safe to call from a background thread.
         """
         # Path label
+        # No absolute path in the student view (UX-28): where to find it, and
+        # the short path with the full one as its tooltip.
+        from quantui.utils import path_html as _path_html
+
         self._result_dir_label.value = (
-            f'<span style="font-size:12px;color:{_theme.css.TEXT_SECONDARY};font-family:monospace">'
-            f"Saved to: {saved_dir}</span>"
+            f'<span style="font-size:12px;color:{_theme.css.TEXT_SECONDARY}">'
+            f'<i class="fa fa-check" aria-hidden="true"></i> Saved &mdash; find it '
+            f"in History ({_path_html(saved_dir)})</span>"
         )
         self._result_dir_label.layout.display = ""
 
@@ -6870,6 +6989,11 @@ class QuantUIApp:
         _run_fmax = self.fmax_fi.value
         _run_max_steps = self.max_steps_si.value
         _run_preopt = bool(self._freq_preopt_cb.value)
+        # Names the run in the after-run summary at the top of the log (UX-5).
+        _summary_label = (
+            f"{mol.get_formula()}  {_run_method}/{_run_basis} · "
+            f"{self.calc_type_dd.value}"
+        )
         # Thermochemistry sigma override (audit SCF-4); 0 = detect it.
         _run_sigma = int(getattr(self._freq_sigma_si, "value", 0) or 0) or None
         self._activity_begin(
@@ -6882,6 +7006,7 @@ class QuantUIApp:
         # live output mid-run), reset the cancel flag for this fresh run.
         self._calc_running = True
         self._run_result_ready = False
+        self._last_run_warnings = []
         self._cancel_event.clear()
         self.cancel_btn.disabled = False
         self.log_clear_btn.disabled = True
@@ -7149,16 +7274,22 @@ class QuantUIApp:
                 source="live",
             )
 
+            # Plain-language warnings about this result (non-stationary
+            # geometry, unconverged solver, failed pre-optimization, ...).
+            # Set before the step indicator completes: the footer and the
+            # header chip read them when it does (UX-2, UX-4).
+            _extra_warnings = [_preopt_warning] if _preopt_warning else []
+            from quantui.log_utils import collect_run_warnings as _collect_warnings
+
+            self._last_run_warnings = _collect_warnings(
+                result, log_text=log.getvalue(), extra=_extra_warnings
+            )
+
             self.step_progress.complete(2)
             self.step_progress.complete(3)
 
-            # Update completion banner
-            _mol_label = _ana_ctx.label
-            self._completion_mol_lbl.value = (
-                f'<span style="color:{_theme.css.TEXT_STRONG};font-size:13px;font-weight:500">'
-                f"{_mol_label}</span>"
-            )
-            self._completion_banner.layout.display = ""
+            # Completion banner: green, or amber "Completed with warnings".
+            _show_completion_banner(self, _ana_ctx.label, self._last_run_warnings)
             _mark("banner_ready")
 
             # Write structured log footer
@@ -7172,6 +7303,7 @@ class QuantUIApp:
                         cpu_time=_elapsed_cpu,
                         log_text=log.getvalue(),
                         success=True,
+                        extra_warnings=_extra_warnings,
                     )
                 )
             except Exception:
@@ -7330,11 +7462,27 @@ class QuantUIApp:
             _mark("success_done")
             _elapsed_total = _tail_marks["success_done"] - _run_wall_t
             if _save_error is None:
-                self.run_status.value = f"Done in {_elapsed_total:.1f} s."
+                self.run_status.value = f"Done in {_elapsed_total:.1f} s." + (
+                    " Completed with warnings — see Results."
+                    if _has_serious_warnings(self._last_run_warnings)
+                    else ""
+                )
             else:
                 self.run_status.value = (
                     f"Finished in {_elapsed_total:.1f} s — NOT saved: {_save_error}"
                 )
+            # Summary first in the run log, full log one click away (UX-5).
+            _show_run_summary(
+                self,
+                status="done",
+                label=_summary_label,
+                result=result,
+                warnings=self._last_run_warnings,
+                elapsed_s=_elapsed_total,
+                detail=(
+                    f"The result was NOT saved: {_save_error}" if _save_error else ""
+                ),
+            )
 
             try:
                 _tail_end = _tail_marks.get("success_done")
@@ -7388,6 +7536,9 @@ class QuantUIApp:
             )
             self.result_output.append_display_data(HTML(_err_html))
             self.run_status.value = "Dependency unavailable."
+            _show_run_summary(
+                self, status="failed", label=_summary_label, detail=_err_detail
+            )
             self.step_progress.fail(2, _err_detail[:60])
             _calc_log.log_event("calc_error", _err_detail[:200])
 
@@ -7413,6 +7564,12 @@ class QuantUIApp:
                 )
             )
             self.run_status.value = "Cancelled."
+            _show_run_summary(
+                self,
+                status="cancelled",
+                label=_summary_label,
+                elapsed_s=_elapsed,
+            )
             try:
                 self.step_progress.reset()
             except Exception:
@@ -7492,6 +7649,13 @@ class QuantUIApp:
             )
             self.result_output.append_display_data(HTML(_err_html))
             self.run_status.value = "Calculation failed."
+            _show_run_summary(
+                self,
+                status="failed",
+                label=_summary_label,
+                elapsed_s=_elapsed,
+                detail=str(exc),
+            )
             self.step_progress.fail(2, str(exc)[:60])
             _calc_log.log_event(
                 "calc_error", str(exc)[:200], elapsed_s=round(_elapsed, 2)
@@ -7561,6 +7725,40 @@ class QuantUIApp:
                         f"Atoms: {len(rc.calc_mol.atoms)}\n"
                     )
 
+    def _run_skip_preopt_if_already_optimized(self, rc: _RunContext) -> None:
+        """Untick the run's pre-optimization when it would repeat one.
+
+        When ``rc.calc_mol`` is the final geometry of a saved QuantUI
+        optimization at the same method/basis/charge/multiplicity/solvent,
+        optimizing again only costs time: skip it and say so in the log.
+        """
+        if not rc.preopt:
+            return
+        try:
+            match = _run_find_same_level_optimization(
+                rc.calc_mol, method=rc.method, basis=rc.basis, solvent=rc.solvent
+            )
+        except (OSError, ValueError, TypeError) as exc:
+            logger.debug("same-level optimization lookup failed: %s", exc)
+            return
+        if match is None:
+            return
+        from quantui.app_formatters import friendly_timestamp
+
+        rc.preopt = False
+        rc.preopt_skipped = (
+            f"{match['label']} at {rc.method}/{rc.basis}, "
+            f"{friendly_timestamp(match['timestamp'])}"
+        )
+        rc.log.write(
+            f"\n── Geometry optimization before {rc.ct}: skipped ──\n"
+            "This geometry is already optimized at the same level "
+            f"({rc.preopt_skipped}), so it is used as-is.\n\n"
+        )
+        self.run_status.value = (
+            "Geometry already optimized at this level — skipping the optimization."
+        )
+
     def _run_optional_preopt(self, rc: _RunContext) -> None:
         """Optional QM geometry optimization before the calculation.
 
@@ -7570,11 +7768,10 @@ class QuantUIApp:
         # Frequency and UV-Vis (TD-DFT) both have dedicated seed/pre-opt
         # handling in their own branches so they can layer a seed
         # geometry under the pre-opt step.
-        if rc.preopt and rc.ct not in (
-            "Geometry Opt",
-            "Frequency",
-            "UV-Vis (TD-DFT)",
-        ):
+        if rc.ct in ("Geometry Opt", "Frequency", "UV-Vis (TD-DFT)"):
+            return
+        self._run_skip_preopt_if_already_optimized(rc)
+        if rc.preopt:
             from quantui import optimize_geometry
 
             # Rename user-facing
@@ -7875,6 +8072,7 @@ class QuantUIApp:
 
         # ── Step 1: resolve seed geometry (geo-opt or mode perturbation)
         rc.calc_mol = _run_resolve_seed_geometry(self, rc.calc_mol, log=rc.log)
+        self._run_skip_preopt_if_already_optimized(rc)
 
         # ── Step 2: optional geometry optimization ────────────────────
         #
@@ -7951,7 +8149,7 @@ class QuantUIApp:
                 )
 
         # ── Step 3: frequency analysis ────────────────────────────────
-        if rc.solvent and not rc.preopt:
+        if rc.solvent and not rc.preopt and not rc.preopt_skipped:
             rc.log.write(
                 f"\nNote: PCM ({rc.solvent}) frequencies are only "
                 "meaningful at a geometry optimized in the same "
@@ -8044,6 +8242,7 @@ class QuantUIApp:
         # ── Step 2: optional geometry optimization ────────────────────
         # Renamed from
         # "pre-optimisation" — DFT geom-opt is just geom-opt.
+        self._run_skip_preopt_if_already_optimized(rc)
         if rc.preopt:
             from quantui import optimize_geometry
 

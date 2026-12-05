@@ -68,13 +68,17 @@ _VALID_EXECUTION_BACKENDS = ("local", "slurm")
 _VALID_QUANTUM_ENGINES = ("auto", "pyscf", "pyfock")
 
 _VALID_THEME_PALETTES = (
-    "Light",
+    "Warm",
+    "Bright",
     "Dark",
     "Midnight",
     "Dark Blue",
     "Dark Maroon",
     "Hot Pink",
 )
+
+# Old palette names in saved settings → current names.
+_PALETTE_RENAMES = {"Light": "Bright"}
 
 # Default settings path. The QUANTUI_SETTINGS_PATH env var overrides for tests.
 DEFAULT_SETTINGS_PATH = Path.home() / ".quantui" / "settings.json"
@@ -101,7 +105,7 @@ class VizSettings:
 class ThemeSettings:
     """Visual theme preferences (preset palette selection)."""
 
-    palette: str = "Dark"
+    palette: str = "Warm"
 
 
 @dataclass
@@ -300,6 +304,11 @@ class UserSettings:
 
         theme = ThemeSettings()
         candidate_palette = theme_section.get("palette", theme.palette)
+        # Palettes renamed in 0.14 ("Light" is now "Bright").
+        if isinstance(candidate_palette, str):
+            candidate_palette = _PALETTE_RENAMES.get(
+                candidate_palette, candidate_palette
+            )
         if (
             isinstance(candidate_palette, str)
             and candidate_palette in _VALID_THEME_PALETTES

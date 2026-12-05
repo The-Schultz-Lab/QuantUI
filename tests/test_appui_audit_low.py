@@ -63,7 +63,9 @@ def test_in_session_comparison_shows_chart_and_closes_figure(app, shown):
     app._refresh_comparison()
     html = _html(shown)
     assert "Comparison chart" in html
-    assert "data:image/png;base64," in html
+    # UX-18: an in-app Plotly figure of ΔE (kJ/mol), not a matplotlib PNG.
+    assert "quantui-compare-chart" in html
+    assert "kJ/mol" in html
     assert plt.get_fignums() == []
 
 

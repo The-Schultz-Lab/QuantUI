@@ -436,6 +436,12 @@ class TestPhase3Layout:
         assert "var(--q-bg-panel" in comparison_table_html([s])
 
     def test_side_by_side_viewers(self, app):
+        # The panel layout with each panel's own viewer: the workspace-off
+        # fallback (with it on, those viewers move to the pane;
+        # app_pane_views).
+        from quantui.app_workspace import apply_workspace_layout
+
+        apply_workspace_layout(app, False, rerender=False)
         # Without PySCF the isosurface panel is a note, not a viewer (VA.2).
         viewers = [app._mulliken_mol_output, app.vib_output]
         if _PYSCF:

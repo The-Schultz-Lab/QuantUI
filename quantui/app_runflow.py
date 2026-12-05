@@ -117,6 +117,174 @@ def _write_run_header(app: Any) -> None:
     )
 
 
+def show_completion_banner(app: Any, label: str, warnings: Any = ()) -> None:
+    """Show the "Calculation complete" banner under Run.
+
+    With a serious warning (non-stationary geometry, unconverged solver, ...)
+    it reads "Completed with warnings" in amber and names the first warning,
+    instead of a green tick next to a result whose numbers are not usable
+    (UX-2). *label* is plain text (escaped here).
+    """
+    from quantui.app_builders import completion_status_html
+    from quantui.log_utils import SEVERITY_WARN
+
+    serious = [w for w in warnings or () if w.severity == SEVERITY_WARN]
+    app._completion_status_html.value = completion_status_html(warned=bool(serious))
+    app._completion_mol_lbl.value = (
+        f'<span style="color:{_theme.css.TEXT_STRONG};font-size:13px;font-weight:500">'
+        f"{html.escape(str(label))}</span>"
+    )
+    app._go_results_btn.button_style = "warning" if serious else "success"
+    banner = app._completion_banner
+    if serious:
+        banner.add_class("is-warning")
+        more = (
+            f" (+{len(serious) - 1} more on the Results tab)"
+            if len(serious) > 1
+            else " See the Results tab."
+        )
+        app._completion_note_html.value = (
+            f'<span style="font-size:12px;color:{_theme.css.TEXT_BODY}">'
+            f"{html.escape(serious[0].text)}{html.escape(more)}</span>"
+        )
+        app._completion_note_html.layout.display = ""
+    else:
+        banner.remove_class("is-warning")
+        app._completion_note_html.value = ""
+        app._completion_note_html.layout.display = "none"
+    banner.layout.display = ""
+
+
+def _fmt_seconds(seconds: float) -> str:
+    """``"54.2 s"`` under a minute, else ``"3:05"`` (m:ss) / ``"1:03:22"``."""
+    if seconds < 60:
+        return f"{max(0.0, seconds):.1f} s"
+    from quantui.log_utils import format_elapsed
+
+    return format_elapsed(float(seconds))
+
+
+def run_summary_html(
+    *,
+    status: str,
+    label: str,
+    result: Any = None,
+    warnings: Any = (),
+    elapsed_s: Optional[float] = None,
+    detail: str = "",
+) -> str:
+    """The short summary shown first in the run log after a run (UX-5).
+
+    *status* is ``"done"``, ``"failed"`` or ``"cancelled"``; *label* names the
+    calculation ("H2O  RHF/STO-3G · Frequency"). For a finished run the key
+    numbers and the plain-language warnings follow; *detail* is the error
+    message of a failed run. The full log stays one click away.
+    """
+    from quantui.log_utils import SEVERITY_WARN
+
+    c = _theme.css
+    serious = [w for w in warnings or () if w.severity == SEVERITY_WARN]
+    notes = [w for w in warnings or () if w.severity != SEVERITY_WARN]
+    if status == "failed":
+        head, color = "&#10007; Calculation failed", c.ACCENT_ERROR
+    elif status == "cancelled":
+        head, color = "&#9632; Calculation cancelled — nothing was saved", c.TEXT_BODY
+    elif serious:
+        head, color = "&#9888; Completed with warnings", c.ACCENT_WARNING
+    else:
+        head, color = "&#10003; Calculation complete", c.ACCENT_SUCCESS
+    parts = [
+        f'<div style="font-size:14px;font-weight:600;color:{color};margin:0 0 4px">'
+        f"{head}"
+        + (
+            f' <span style="font-weight:500;color:{c.TEXT_STRONG}">— '
+            f"{html.escape(label)}</span>"
+            if label
+            else ""
+        )
+        + "</div>"
+    ]
+    rows: list = []
+    if result is not None and status == "done":
+        energy = getattr(result, "energy_hartree", None)
+        if isinstance(energy, (int, float)):
+            rows.append(
+                ("Energy", f"{energy:.8f} Ha ({energy * 27.211386245988:.4f} eV)")
+            )
+        gap = getattr(result, "homo_lumo_gap_ev", None)
+        if isinstance(gap, (int, float)):
+            rows.append(("HOMO–LUMO gap", f"{gap:.4f} eV"))
+        n_steps = getattr(result, "n_steps", None)
+        if isinstance(n_steps, int):
+            rows.append(("Optimization steps", str(n_steps)))
+        try:
+            n_imag = int(result.n_imaginary_modes())
+        except (AttributeError, TypeError, ValueError):
+            n_imag = None
+        if n_imag is not None:
+            rows.append(("Imaginary modes", str(n_imag)))
+        converged = getattr(result, "converged", None)
+        if converged is not None:
+            rows.append(("Converged", "Yes" if converged else "No"))
+    if elapsed_s is not None:
+        rows.append(("Time", _fmt_seconds(elapsed_s)))
+    if rows:
+        parts.append(
+            '<table style="font-size:13px;border-collapse:collapse;margin:2px 0 4px">'
+            + "".join(
+                f'<tr><td style="padding:1px 16px 1px 0;color:{c.TEXT_LABEL}">{k}</td>'
+                f'<td style="color:{c.TEXT_BODY}">{html.escape(v)}</td></tr>'
+                for k, v in rows
+            )
+            + "</table>"
+        )
+    if detail:
+        parts.append(
+            f'<div style="font-size:13px;color:{c.TEXT_BODY};white-space:pre-wrap;'
+            f'word-break:break-word;margin:2px 0 4px">{html.escape(detail)}</div>'
+        )
+    items = [
+        f'<li style="color:{c.ACCENT_WARNING}"><span style="color:{c.TEXT_BODY}">'
+        f"{html.escape(w.text)}</span></li>"
+        for w in serious
+    ] + [
+        f'<li style="color:{c.TEXT_SUBTLE}"><span style="color:{c.TEXT_SECONDARY}">'
+        f"{html.escape(w.text)}</span></li>"
+        for w in notes[:5]
+    ]
+    if items:
+        parts.append(
+            '<ul style="margin:4px 0;padding-left:18px;font-size:13px">'
+            + "".join(items)
+            + "</ul>"
+        )
+    parts.append(
+        f'<div style="font-size:12px;color:{c.TEXT_SECONDARY};margin-top:4px">'
+        + (
+            "Details are in the full log below."
+            if status != "done"
+            else "The full calculation output is below (Show full log) and is "
+            "saved with the result."
+        )
+        + "</div>"
+    )
+    return (
+        f'<div class="quantui-run-summary" style="border:1px solid {c.BORDER};'
+        f'border-radius:4px;padding:8px 12px">' + "".join(parts) + "</div>"
+    )
+
+
+def show_run_summary(app: Any, **kwargs: Any) -> None:
+    """Put the after-run summary in front of the run log (best effort)."""
+    show = getattr(getattr(app, "run_output", None), "show_summary", None)
+    if show is None:
+        return
+    try:
+        show(run_summary_html(**kwargs))
+    except (AttributeError, TypeError, ValueError) as exc:
+        logger.warning("run summary failed: %s", exc)
+
+
 def _set_run_output(app: Any, outputs: tuple) -> None:
     """Atomically set ``run_output.outputs`` (fallback to clear_output)."""
     try:
@@ -284,11 +452,49 @@ def on_run_clicked(app: Any, btn: Any) -> None:
     # Claim the run on this (main) thread, before the worker starts: the
     # worker used to set the flag itself, leaving a window for a second run.
     app._begin_run_lock()
+    from quantui.app_builders import refresh_results_empty_state
+
+    # The card was just cleared: "A calculation is running…" until it lands.
+    refresh_results_empty_state(app, has_card=False)
     threading.Thread(target=app._run_in_thread, daemon=True).start()
 
 
 _FREQ_PREOPT_DESC_DEFAULT = "Geometry optimization before calculation (QM, slower)"
 _PES_PREOPT_DESC = "Pre-optimize starting geometry before scan (recommended)"
+
+# Calc types whose "Geometry optimization before calculation" box starts
+# ticked. Frequency: harmonic frequencies and thermochemistry are only
+# meaningful at a stationary point, and library/pasted geometries are not
+# minima at the chosen level (DEC-035 item 1, amending DEC-026). The run skips
+# the optimization when the geometry already comes from one at the same level
+# (see quantui.preopt_skip).
+PREOPT_ON_BY_DEFAULT = frozenset({"Frequency"})
+
+
+def _remember_preopt_choice(app: Any, calc_type: Any) -> None:
+    """Store the pre-opt tick the user left on *calc_type* before switching.
+
+    Not stored while the box is hidden or locked by a seed geometry: then the
+    value is the app's, not the user's choice.
+    """
+    cb = getattr(app, "_freq_preopt_cb", None)
+    if cb is None or not calc_type:
+        return
+    if bool(getattr(cb, "disabled", False)) or cb.layout.display == "none":
+        return
+    choices = getattr(app, "_preopt_choice", None)
+    if not isinstance(choices, dict):
+        choices = {}
+        app._preopt_choice = choices
+    choices[str(calc_type)] = bool(cb.value)
+
+
+def preopt_default_for(app: Any, calc_type: str) -> bool:
+    """The pre-opt tick for *calc_type*: the user's last choice, else the default."""
+    choices = getattr(app, "_preopt_choice", None)
+    if isinstance(choices, dict) and calc_type in choices:
+        return bool(choices[calc_type])
+    return calc_type in PREOPT_ON_BY_DEFAULT
 
 
 def _hide_basis_fix_button(app: Any) -> None:
@@ -449,7 +655,11 @@ def on_charge_mult_apply(app: Any, btn: Any = None) -> None:
         return
     app.charge_si.value = suggestion.charge
     app.mult_si.value = suggestion.multiplicity
-    if suggestion.multiplicity > 1 and app.method_dd.value == "RHF":
+    if (
+        suggestion.multiplicity > 1
+        and app.method_dd.value == "RHF"
+        and "UHF" in app.method_dd.options  # a course preset may omit it
+    ):
         app.method_dd.value = "UHF"
     if getattr(app, "_molecule", None) is not None:
         app._molecule.charge = suggestion.charge
@@ -602,11 +812,15 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
     app._freq_preopt_cb.description = (
         _PES_PREOPT_DESC if ct == "PES Scan" else _FREQ_PREOPT_DESC_DEFAULT
     )
+    # One checkbox serves every calc type, so its tick is remembered per type
+    # (Frequency defaults to ticked, DEC-035 item 1; the rest to unticked).
+    _remember_preopt_choice(app, change.get("old", ct))
     if ct in ("Geometry Opt", "Reorganization Energy", "Transition State", "IRC"):
         app._freq_preopt_cb.value = False
         app._freq_preopt_cb.layout.display = "none"
     elif ct in ("Frequency", "UV-Vis (TD-DFT)"):
         app._freq_preopt_cb.layout.display = ""
+        app._freq_preopt_cb.value = preopt_default_for(app, ct)
         # The seed dropdown is shared across all three seed-consuming calc
         # types, so it can carry a value in from whichever of these
         # two was active before. Re-evaluate .disabled here rather than trust
@@ -619,6 +833,7 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
     else:
         app._freq_preopt_cb.layout.display = ""
         app._freq_preopt_cb.disabled = False
+        app._freq_preopt_cb.value = preopt_default_for(app, ct)
 
     if ct == "Geometry Opt":
         app._refresh_geo_seed_options()
@@ -1202,6 +1417,112 @@ def _load_freq_result_geometry(result_dir: Path):
         return None
 
 
+# A geometry counts as "already optimized" only when it is that optimization's
+# final geometry, not merely close to it: 0.1 Å (the seed-list tolerance above)
+# would let an unoptimized library structure through. Saved coordinates
+# round-trip through JSON (exact) or an XYZ export (5-6 decimals).
+_SAME_GEOMETRY_RMSD_TOLERANCE: float = 1e-3
+
+_OPT_CALC_LABELS = {
+    "geometry_opt": "Geometry Opt",
+    "transition_state": "Transition State",
+    "frequency": "Frequency (optimized first)",
+}
+
+
+def _same_text(a: Any, b: Any) -> bool:
+    return str(a or "").strip().casefold() == str(b or "").strip().casefold()
+
+
+def _optimized_geometry_of(result_dir: Path, data: dict):
+    """``(atoms, coords)`` an optimization in *result_dir* ended at, or None.
+
+    Geometry Opt / Transition State: the last frame of ``trajectory.json``
+    (only when the search converged). Frequency: the geometry it ran at, and
+    only when it optimized first (``preopt_trajectory.json``).
+    """
+    ct = data.get("calc_type")
+    if ct in ("geometry_opt", "transition_state"):
+        if data.get("converged") is not True:
+            return None
+        return _load_final_geometry(result_dir)
+    if ct == "frequency" and (result_dir / "preopt_trajectory.json").exists():
+        geom = data.get("geometry") or {}
+        atoms, coords = geom.get("atoms"), geom.get("coordinates")
+        if atoms and coords:
+            import numpy as _np
+
+            arr = _np.asarray(coords, dtype=float)
+            if arr.shape == (len(atoms), 3):
+                return list(atoms), arr
+    return None
+
+
+def find_same_level_optimization(
+    molecule: Any,
+    *,
+    method: str,
+    basis: str,
+    solvent: Optional[str] = None,
+) -> Optional[dict]:
+    """A saved QuantUI optimization that ended at *molecule*, at this level.
+
+    "This level" is the same method, basis, charge, multiplicity and implicit
+    solvent. Returns ``{"label", "timestamp", "dir"}`` for the newest match,
+    or None. Used to skip the "Geometry optimization before calculation" step
+    when it would only repeat an optimization already done (DEC-035 item 1).
+    """
+    from quantui.results_storage import list_results, load_result
+
+    try:
+        formula = molecule.get_formula()
+        atoms = list(molecule.atoms)
+        coords = molecule.coordinates
+        charge = int(getattr(molecule, "charge", 0) or 0)
+        mult = int(getattr(molecule, "multiplicity", 1) or 1)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    for d in list_results():  # newest first
+        try:
+            data = load_result(d)
+        except (OSError, ValueError) as exc:
+            logger.debug("skip %s while matching optimizations: %s", d, exc)
+            continue
+        if data.get("calc_type") not in _OPT_CALC_LABELS:
+            continue
+        if data.get("formula") != formula:
+            continue
+        if not (
+            _same_text(data.get("method"), method)
+            and _same_text(data.get("basis"), basis)
+        ):
+            continue
+        if (data.get("solvent") or None) != (solvent or None):
+            continue
+        geom = data.get("geometry") or {}
+        if int(geom.get("charge", charge) or 0) != charge:
+            continue
+        if int(geom.get("multiplicity", mult) or 1) != mult:
+            continue
+        final = _optimized_geometry_of(d, data)
+        if final is None:
+            continue
+        if not _geometries_match(
+            atoms,
+            coords,
+            final[0],
+            final[1],
+            rmsd_tol=_SAME_GEOMETRY_RMSD_TOLERANCE,
+        ):
+            continue
+        return {
+            "label": _OPT_CALC_LABELS[data["calc_type"]],
+            "timestamp": str(data.get("timestamp", d.name)),
+            "dir": d,
+        }
+    return None
+
+
 def populate_freq_perturb_modes(app: Any, result_dir: Path) -> bool:
     """Fill the mode dropdown from a Frequency result directory."""
     from quantui.freq_calc import load_frequency_mode_seed_data
@@ -1366,6 +1687,11 @@ def apply_vib_mode_for_frequency(app: Any) -> None:
     )
     app.calc_type_dd.value = "Frequency"
     app._seed_dd.value = ""
+    # The displaced geometry is deliberately off the stationary point: it must
+    # be re-optimized before its frequencies mean anything, whatever the box
+    # was last left at for Frequency.
+    app._freq_preopt_cb.disabled = False
+    app._freq_preopt_cb.value = True
     _update_freq_perturb_seed_ui(app, "")
     app.run_status.value = (
         f"Applied mode {mode_number} displacement — ready to rerun Frequency."
@@ -1478,7 +1804,7 @@ def _refresh_seed_options(
                 n_imag = sum(1 for f in ir.get("frequencies_cm1") or [] if f < 0)
                 imag_note = f", {n_imag} imag" if n_imag else ""
                 label = (
-                    f"📈 Freq · {data['formula']}  "
+                    f"Freq · {data['formula']}  "
                     f"{data['method']}/{data['basis']}{imag_note}  —  {ts}"
                 )
                 options.append((label, f"{FREQ_SEED_PREFIX}{d}"))
@@ -1796,7 +2122,7 @@ def on_preopt_preview(app: Any, btn: Any = None) -> None:
     app.preopt_reset_btn.disabled = True
     app.preopt_preview_box.layout.display = ""
     app.preopt_preview_status.value = _preopt_small(
-        "⏳ Pre-optimizing — watch it relax below…"
+        "Pre-optimizing — watch it relax below…"
     )
     try:
         app._activity_begin("Previewing pre-optimization…", kind="ui")
@@ -1968,22 +2294,46 @@ def on_compare_refresh(app: Any, btn: Any) -> None:
     app._populate_compare_list()
 
 
+def _compare_warning_html(warnings: list) -> str:
+    """Amber box naming why the compared energies are not like with like."""
+    if not warnings:
+        return ""
+    items = "".join(f'<li style="margin:2px 0">{html.escape(w)}</li>' for w in warnings)
+    return (
+        f'<div style="border:1px solid {_theme.css.ACCENT_WARNING};'
+        f"background:{_theme.css.SURFACE_WARNING_BG};border-radius:6px;"
+        f'padding:8px 12px;margin:8px 0;font-size:13px;color:{_theme.css.TEXT_BODY}">'
+        f'<b style="color:{_theme.css.ACCENT_WARNING}">&#9888; These results are '
+        "not directly comparable</b>"
+        f'<ul style="margin:4px 0 0;padding-left:18px">{items}</ul></div>'
+    )
+
+
 def on_compare(app: Any, btn: Any, *, layout_fn: Any) -> None:
-    """Render selected saved results in the Compare tab."""
+    """Render selected saved results in the Compare tab.
+
+    Any selection is allowed, with an amber warning when the molecules or
+    levels of theory differ; energies are shown as ΔE in kJ/mol relative to
+    the first ticked result, with short labels instead of folder IDs, and the
+    chart follows the theme (UX-18; DEC-035 item 4).
+    """
     from pathlib import Path
 
     selected = app.compare_select.value
     if not selected or selected == ("",):
         return
     app.compare_output.clear_output(wait=True)
-    from quantui import (
+    from quantui import summary_from_saved_result
+    from quantui.comparison import (
+        comparison_mismatches,
         comparison_table_html,
-        summary_from_saved_result,
+        unique_short_labels,
     )
     from quantui.results_storage import load_result
 
     summaries = []
     valid_dirs: list[Any] = []
+    datas: list[dict] = []
     for path_str in selected:
         if not path_str:
             continue
@@ -1991,42 +2341,47 @@ def on_compare(app: Any, btn: Any, *, layout_fn: Any) -> None:
             data = load_result(Path(path_str))
             summaries.append(summary_from_saved_result(data))
             valid_dirs.append(Path(path_str))
+            datas.append(data)
         except Exception as exc:
             with app.compare_output:
                 display(
                     HTML(
-                        '<p style="color:#ef4444">Error loading result: '
+                        f'<p style="color:{_theme.css.ACCENT_ERROR}">'
+                        "Error loading result: "
                         f"{html.escape(str(exc))}</p>"
                     )
                 )
     if not summaries:
         return
+    # Repeats of the same calculation get their date (and a counter) added.
+    for s_, lbl in zip(summaries, unique_short_labels(summaries)):
+        s_.label = lbl
+    app._compare_last_selection = tuple(selected)
     # λ comparison: screening candidates by reorganization energy is
     # the workflow this calculation type exists for, and a single λ is hard to
     # judge without others beside it.
-    _reorg_entries = []
-    for d in valid_dirs:
-        try:
-            _rd = load_result(d)
-            if _rd.get("calc_type") == "reorganization_energy":
-                _reorg_entries.append((_rd.get("formula", d.name), _rd))
-        except Exception:  # noqa: BLE001 — already reported above
-            pass
+    _reorg_entries = [
+        (d.get("formula", p.name), d)
+        for p, d in zip(valid_dirs, datas)
+        if d.get("calc_type") == "reorganization_energy"
+    ]
 
     with app.compare_output:
-        display(HTML(comparison_table_html(summaries)))
+        if len(summaries) > 1:
+            display(HTML(_compare_warning_html(comparison_mismatches(summaries))))
+        display(HTML(comparison_table_html(summaries, reference_index=0)))
         if _reorg_entries:
             from quantui.app_formatters import reorg_comparison_html
 
             display(HTML(reorg_comparison_html(_reorg_entries)))
         if len(summaries) > 1:
-            _chart = _comparison_chart_html(summaries)
+            _chart = _comparison_chart_html(summaries, app=app)
             if _chart:
                 display(HTML(_chart))
         if valid_dirs:
             btns = []
             for s, rdir in zip(summaries, valid_dirs):
-                short = f"{s.formula} {s.method}/{s.basis}"
+                short = s.label
                 button = widgets.Button(
                     description=f"→ Analyse  {short}"[:48],
                     button_style="info",
@@ -2048,10 +2403,41 @@ def on_compare(app: Any, btn: Any, *, layout_fn: Any) -> None:
             display(widgets.VBox(btns, layout=layout_fn(gap="4px")))
 
 
+def rerender_compare_for_theme(app: Any) -> None:
+    """Redraw the last comparison so its chart takes the new theme colours."""
+    last = getattr(app, "_compare_last_selection", None)
+    if not last or not getattr(app.compare_output, "outputs", ()):
+        return
+    if tuple(app.compare_select.value) != tuple(last):
+        return
+    app._on_compare(None)
+
+
+def sync_compare_controls(app: Any) -> None:
+    """Empty state / "tick two" hint / Compare button, from the list (UX-17)."""
+    sel = getattr(app, "compare_select", None)
+    if sel is None:
+        return
+    has_results = any(val not in ("", None) for _lbl, val in sel.options)
+    loading = any("loading" in str(lbl) for lbl, _v in sel.options)
+    n = len(sel.value)
+    empty = getattr(app, "_compare_empty_html", None)
+    if empty is not None:
+        empty.layout.display = "none" if (has_results or loading) else ""
+    sel.layout.display = "" if (has_results or loading) else "none"
+    hint = getattr(app, "_compare_hint_html", None)
+    if hint is not None:
+        hint.layout.display = "" if has_results and n < 2 else "none"
+    app.compare_btn.layout.display = "" if n >= 2 else "none"
+    app.compare_clear_btn.layout.display = "" if n >= 1 else "none"
+
+
 def on_compare_clear(app: Any, btn: Any) -> None:
     """Clear Compare tab selection and output area."""
     app.compare_select.value = ()
     app.compare_output.clear_output()
+    app._compare_last_selection = None
+    sync_compare_controls(app)
 
 
 def on_past_refresh(app: Any, btn: Any) -> None:
@@ -2070,16 +2456,19 @@ def on_copy_results_path(app: Any, btn: Any) -> None:
     display(Javascript(f"navigator.clipboard.writeText('{path_str}')"))
     # The kernel cannot see whether the browser allowed the clipboard write
     # (it needs a secure context), so do not claim success outright.
+    from quantui.utils import path_html
+
     app.results_path_lbl.value = (
-        '<span style="color:#22c55e;font-size:13px">'
-        f"Copied to clipboard (if the browser allowed it): {html.escape(str(p))}"
+        f'<span style="color:{_theme.css.ACCENT_SUCCESS};font-size:13px">'
+        f"Copied to clipboard (if the browser allowed it): {path_html(p)}"
         "</span>"
     )
 
     def _reset() -> None:
         time.sleep(3)
         app.results_path_lbl.value = (
-            f'<span style="font-size:13px;color:{_theme.css.TEXT_SLATE}">{p}</span>'
+            f'<span style="font-size:13px;color:{_theme.css.TEXT_SLATE}">'
+            f"{path_html(p)}</span>"
         )
 
     try:
@@ -2153,6 +2542,11 @@ def on_issue_btn(app: Any, _unused: Any = None) -> None:
         return
     app._issue_textarea.value = ""
     app._issue_status_html.value = ""
+    app._issue_cancel_btn.description = "Cancel"
+    # Who sees the report depends on the deployment (DEC-035 item 8).
+    from quantui.app_builders import issue_intro_html
+
+    app._issue_intro_html.value = issue_intro_html()
     app._issue_overlay.layout.display = ""
 
 
@@ -2162,7 +2556,11 @@ def on_issue_cancel(app: Any, _unused: Any = None) -> None:
 
 
 def on_issue_submit(app: Any, *, issue_tracker_mod: Any) -> None:
-    """Persist issue text and hide overlay on success."""
+    """Save the report (and send it to the instructor when configured).
+
+    The dialog stays open with a confirmation that says where the report
+    went; Cancel becomes Close.
+    """
     text = app._issue_textarea.value.strip()
     if not text:
         app._issue_status_html.value = (
@@ -2172,16 +2570,44 @@ def on_issue_submit(app: Any, *, issue_tracker_mod: Any) -> None:
         return
     app._issue_submit_btn.disabled = True
     try:
-        issue_id = issue_tracker_mod.log_issue(
-            description=text,
-            context=app._build_issue_context(),
-            session_id=app._session_id,
-        )
+        context = app._build_issue_context()
+        if hasattr(issue_tracker_mod, "report_issue"):
+            receipt = issue_tracker_mod.report_issue(
+                description=text, context=context, session_id=app._session_id
+            )
+            issue_id, sent_to, send_error = (
+                receipt.issue_id,
+                receipt.sent_to,
+                receipt.send_error,
+            )
+        else:  # a stand-in module with only log_issue (tests, older callers)
+            issue_id = issue_tracker_mod.log_issue(
+                description=text, context=context, session_id=app._session_id
+            )
+            sent_to = send_error = None
+        if sent_to is not None:
+            msg, color = (
+                f"&#10003; Issue #{issue_id} sent to your instructor. Thank you!",
+                _theme.css.ACCENT_SUCCESS,
+            )
+        elif send_error:
+            msg, color = (
+                f"&#9888; Issue #{issue_id} was saved on this computer, but it "
+                "could not be sent to your instructor's folder "
+                f"({html.escape(send_error)}). Please tell your instructor "
+                "the issue number.",
+                _theme.css.ACCENT_WARNING,
+            )
+        else:
+            msg, color = (
+                f"&#10003; Issue #{issue_id} saved on this computer. Thank you!",
+                _theme.css.ACCENT_SUCCESS,
+            )
         app._issue_status_html.value = (
-            f'<span style="color:{_theme.css.ACCENT_SUCCESS};font-size:12px">'
-            f"&#10003; Issue #{issue_id} saved. Thank you!</span>"
+            f'<span style="color:{color};font-size:12px">{msg}</span>'
         )
-        app._issue_overlay.layout.display = "none"
+        app._issue_textarea.value = ""
+        app._issue_cancel_btn.description = "Close"
     except Exception as exc:
         app._issue_status_html.value = f'<span style="color:{_theme.css.ACCENT_ERROR};font-size:12px">Save failed: {html.escape(str(exc))}</span>'
     finally:
@@ -3174,6 +3600,7 @@ def refresh_results_browser(app: Any) -> None:
         return
     from quantui.app_formatters import (
         display_formula,
+        formula_unicode,
         friendly_timestamp,
         slurm_history_marker,
     )
@@ -3182,10 +3609,11 @@ def refresh_results_browser(app: Any) -> None:
         entry_date,
         refresh_history_facet_options,
     )
+    from quantui.utils import path_html
 
     app.results_path_lbl.value = (
         f'<span style="font-size:13px;color:{_theme.css.TEXT_SLATE}">'
-        f"{app._get_results_dir()}</span>"
+        f"{path_html(app._get_results_dir())}</span>"
     )
     dirs = list_results()
     if not dirs:
@@ -3205,7 +3633,7 @@ def refresh_results_browser(app: Any) -> None:
             # can tell them apart from user-initiated calcs. The marker
             # comes from result.json's ``calibration_run_id`` extras field
             # written by the worker.
-            calib_marker = "🔧 " if data.get("calibration_run_id") else ""
+            calib_marker = "[calibration] " if data.get("calibration_run_id") else ""
             # SLURM batch results carry job id + attempt.
             slurm_marker = slurm_history_marker(data)
             formula = display_formula(data.get("formula", "?"))
@@ -3213,7 +3641,7 @@ def refresh_results_browser(app: Any) -> None:
             basis = data.get("basis", "?")
             label = (
                 f"{friendly_timestamp(ts)}  ·  [{calc_badge}]  "
-                f"{calib_marker}{slurm_marker}{formula}  "
+                f"{calib_marker}{slurm_marker}{formula_unicode(formula)}  "
                 f"{method}/{basis}"
             )
             entries.append(
@@ -3251,34 +3679,39 @@ def refresh_results_browser(app: Any) -> None:
         app._refresh_freq_seed_options()
 
 
-def _comparison_chart_html(summaries: Any) -> str:
-    """Render the comparison chart as an inline PNG ``<img>`` ("" on failure).
+def _comparison_chart_html(summaries: Any, *, app: Any = None) -> str:
+    """The comparison chart as an in-app Plotly figure ("" on failure).
 
-    As a PNG: display(fig) printed "<Figure size 1000x500 with 2 Axes>" under
-    Voila, where no inline backend is active.  The figure is always closed so
-    repeated comparisons do not accumulate open matplotlib figures.
+    ΔE (kJ/mol) relative to the first result plus the HOMO–LUMO gap, in the
+    current theme's colours, rendered through ``plotly_embed.figure_html``
+    (DEC-010). It replaced a white matplotlib PNG of absolute energies
+    (UX-18).
     """
     try:
-        import base64 as _b64
-        import io as _io
+        from quantui.comparison import plot_comparison_plotly
+        from quantui.plotly_embed import figure_html
 
-        import matplotlib.pyplot as plt
-
-        from quantui import plot_comparison
-
-        fig = plot_comparison(summaries)
-        try:
-            _buf = _io.BytesIO()
-            fig.savefig(_buf, format="png", dpi=100, bbox_inches="tight")
-        finally:
-            plt.close(fig)
-        _png = _b64.b64encode(_buf.getvalue()).decode("ascii")
-    except Exception:  # noqa: BLE001 — chart is optional; the table is shown
+        palette_id = str(
+            getattr(getattr(app, "theme_btn", None), "value", "") or "Dark"
+        )
+        palette = _theme.get_palette(palette_id)
+        tc = _theme.plotly_colors(palette_id)
+        fig = plot_comparison_plotly(
+            summaries,
+            reference_index=0,
+            bar_color=palette.accent_info,
+            gap_color=palette.accent_purple,
+            font_color=tc["font_color"],
+            grid_color=tc["grid_color"],
+            axis_color=tc["axis_line_color"],
+        )
+        body = figure_html(fig, config={"displaylogo": False, "responsive": True})
+    except Exception as exc:  # noqa: BLE001 — chart is optional; the table is shown
+        logger.warning("comparison chart failed: %s", exc)
         return ""
     return (
-        f'<img src="data:image/png;base64,{_png}" '
-        'style="max-width:100%;background:#ffffff;'
-        'border-radius:6px;margin:10px 0" alt="Comparison chart">'
+        '<div class="quantui-compare-chart" style="max-width:900px;margin:10px 0" '
+        f'aria-label="Comparison chart">{body}</div>'
     )
 
 
@@ -3291,9 +3724,9 @@ def refresh_comparison(app: Any) -> None:
         return
     summaries = [summary_from_session_result(r) for r in app._results]
     with app.comparison_output:
-        display(HTML(comparison_table_html(summaries)))
+        display(HTML(comparison_table_html(summaries, reference_index=0)))
         if len(summaries) > 1:
-            _chart = _comparison_chart_html(summaries)
+            _chart = _comparison_chart_html(summaries, app=app)
             if _chart:
                 display(HTML(_chart))
 
@@ -3305,8 +3738,9 @@ def populate_compare_list(app: Any) -> None:
 
     dirs = list_results()
     if not dirs:
-        app.compare_select.options = [("(no saved results)", "")]
+        app.compare_select.options = []
         app.compare_btn.disabled = True
+        sync_compare_controls(app)
         return
     options = []
     for d in dirs:
@@ -3324,3 +3758,4 @@ def populate_compare_list(app: Any) -> None:
             options.append((d.name, str(d)))
     app.compare_select.options = options
     app.compare_btn.disabled = False
+    sync_compare_controls(app)

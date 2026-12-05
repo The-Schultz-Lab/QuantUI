@@ -7,6 +7,178 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-05
+
+### Added
+
+- **Course preset for instructors.** An optional preset trims the Method and
+  Basis Set lists on the Calculate tab (e.g. only RHF and B3LYP with STO-3G
+  and 6-31G\*). Set it with `QUANTUI_COURSE_METHODS` /
+  `QUANTUI_COURSE_BASIS_SETS`, a JSON file named by `QUANTUI_COURSE_PRESET`,
+  or a `course` section in the settings file. Full lists by default; unknown
+  names are ignored with a log warning; students see a one-line note. See
+  `docs/course-preset.md`.
+
+### Changed
+
+- **New default theme: Warm.** A cream page with warm charcoal text and a
+  deep teal accent replaces Dark as the default; every text, button and
+  focus-ring colour meets WCAG AA. The former Light theme is now called
+  **Bright**; a saved "Light" choice opens as Bright. 3D viewers and plots on
+  light themes sit on the page colour instead of pure white.
+
+- **Frequency calculations optimize the geometry first by default.**
+  "Geometry optimization before calculation" now starts ticked for
+  Frequency (other calculation types keep it unticked, and each type
+  remembers your own choice). Library and pasted structures are not minima at
+  the chosen level, so frequencies and thermochemistry at them were not
+  meaningful. The optimization is skipped automatically, with a line in the
+  log, when the structure already is the result of a QuantUI optimization
+  (Geometry Opt, Transition State, or a Frequency run that optimized first)
+  at the same method, basis, charge, multiplicity and solvent.
+- **"Completed with warnings" instead of a green tick.** When a result
+  carries a warning (not a stationary point, imaginary frequencies, a
+  calculation or solver that did not converge, a failed optimization before
+  the calculation), the completion banner turns amber and names the warning,
+  the run status says so, the log ends with "completed with warnings", and
+  "Converged: Yes" on a non-stationary Frequency result is no longer green.
+- **Plain-language warnings in the log digest.** Known solver messages (for
+  example the Krylov solver used for Raman activities) are summarised in one
+  sentence that says what they mean for the numbers; the raw lines stay in
+  the full log.
+- **The run log ends on a summary.** While a calculation runs, its output
+  still streams live. When it finishes (or fails, or is cancelled), the log
+  area shows a short summary first: the result, the key numbers, any
+  warnings and the time. The complete output is one click away under
+  **Show full log**, and is still saved with the result. The log no longer
+  jumps back to the banner at the top when a run ends.
+- **Compare shows energy differences.** The chart and table now give ΔE in
+  kJ/mol relative to the first ticked result (plus the HOMO–LUMO gap), with
+  short labels such as "H2O · RHF/3-21G · 20:54" instead of result folder
+  names. Any results can still be compared, but an amber note says when
+  they are for different molecules or at different methods or basis sets,
+  whose total energies are not directly comparable. The chart follows the
+  theme. Before any calculation is saved, Compare says what to do, and the
+  Compare button appears once two results are ticked.
+- **Results tab before the first result** explains what to do, with buttons
+  to the Calculate tab and to History, instead of a blank page.
+- **Energy-level diagram:** fills the panel width (up to 900 px) and by
+  default frames ±15 eV around the HOMO–LUMO gap, so the frontier orbitals
+  are readable; the Y range fields or "Show core orbitals" show the rest.
+  Symmetry labels are subscripted (a₁, b₂).
+- **IR spectrum:** the sticks use the theme's accent colour (the fixed blue
+  was hard to see on dark themes), the highest band no longer sits on the
+  plot edge, and the axis option reads "High → low wavenumber".
+- **Report Issue can reach your instructor.** A course deployment (for
+  example on NCShare) can set `QUANTUI_ISSUE_DIR` to a folder the instructor
+  reads; each report is then also saved there, and the dialog says that your
+  instructor sees it (with your username and a snapshot of the session).
+  Without it the dialog says the report stays on this computer; on a cluster
+  session without a folder it asks you to tell your instructor the issue
+  number. The confirmation now stays visible after Submit.
+- **One status for the header and the footer.** The status chip in the
+  header and the workspace footer now show the same job state (Idle,
+  Running…, Done, Done — with warnings, Failed); the chip no longer drops back
+  to "Idle" after a run, and it is no longer a button.
+
+- **One 3D viewer with the workspace.** The Populations, Vibrational and
+  Isosurface panels show their 3D view in the workspace pane instead of a
+  viewer of their own: opening the panel, choosing a mode or generating a
+  surface puts it in the pane, with a "Showing … — Back to structure" banner.
+  The Results tab no longer repeats the pane's viewer. For orbitals, "Keep
+  the surface here" shows the surface in its panel next to the plain
+  structure in the pane. With the workspace turned off, every panel keeps its
+  own viewer as before.
+- **Analysis opens one panel.** Only the main panel for the result is
+  expanded; the others stay collapsed with their titles visible (a Frequency
+  result was a 6,600 px page).
+- **Workspace pane before a molecule** shows "Load a molecule to see it here"
+  and a Load molecule button instead of an empty toolbar, measurement panel
+  and atom list.
+- **Narrow windows (< 1100 px):** the stacked pane shows the viewer and
+  scrolls the rest inside itself, so the tabs start much higher; tab labels
+  are no longer clipped (the tab bar scrolls sideways).
+- **Lighting** moved into the pane's view toolbar, next to the viewer it
+  changes.
+- **Setup dialog:** "Open in dialog" sits in the Calculation Setup heading
+  (it was clipped and floating), the heading is not repeated inside the
+  dialog, and the footer note is one line.
+- **Small molecules fill the viewer** when they open (water was a dot in the
+  middle of the viewer).
+- **Formulas are subscripted** (H₂O) in the molecule summary, the workspace
+  pane, the Results cards, the setup dialog title, the Analysis heading and
+  History; vibrational-mode labels use a₁ like the mode table.
+- **No absolute paths in student views:** "Saved — find it in History"
+  with a short path (`results/…`, `~/…`); the full path is in its tooltip and
+  Copy path still copies it. History and the Files tab do the same.
+- **System Settings:** optional parts that are not installed (GPU offload,
+  PyFock, online search) show a neutral "Not installed (optional)" chip
+  instead of a red cross, with install hints under "Details for
+  instructors"; labels no longer wrap.
+- **Menu wording:** Results → Analysis panels use the panel titles
+  ("Energy-level Diagram", "Orbital Isosurface"); unavailable items say
+  "Available after: Single Point, Geometry Opt" (no more "a NMR").
+- **Icons, not emoji,** for status in the UI (GPU badge, loading and
+  rendering messages, Export Animation, History markers `[SLURM …]` and
+  `[calibration]`, folders in Files shown as `name/`).
+- **Theme colours** replace hard-coded light-theme text colours in the 3D
+  viewer and orbital modules (rendering and error messages, frame-stepper
+  buttons).
+- **Cards** (descriptor cards, result cards, info boxes, System Settings)
+  have a thin full border instead of a 4 px side stripe.
+- **Logo** sits on a soft light disc in dark palettes, so it no longer
+  reads as a dim dot.
+- **Help → Using the menus** describes keyboard use (focus ring, skip link,
+  arrow keys in menus).
+
+### Fixed
+
+- The Raman spectrum follows a theme switch; it used to keep the colours of
+  the theme active when the calculation ran, which hid its axis titles on
+  light themes.
+- The gold "minimum" star on PES scan plots has an outline, so it stays
+  visible on light backgrounds and on the light end of the 2-D colour scale.
+
+- The run status line next to Cancel wraps instead of being cut off at the
+  panel edge.
+- Internal lines are hidden from the on-screen run log again (checkpoint
+  bookkeeping such as "[checkpoint] opened — /root/…", PySCF's machine and
+  version header, and its [CONFIG]/[INPUT] echo); the saved log keeps them.
+- The first run's output no longer starts glued to the "Output and any
+  errors appear here…" placeholder.
+- Invalid XYZ input: the error now lists every bad line ("Line 5: 'Xx' is
+  not an element symbol"), wraps instead of running off the panel, and is
+  shown in the error colour; the atom table is greyed out with a note while
+  it does not match the text, and a successful load fills it with the loaded
+  molecule.
+
+### Accessibility
+
+- **Visible keyboard focus.** One `:focus-visible` rule in the theme draws a
+  2 px ring in the palette's accent colour (at least 3:1 on every palette)
+  around buttons, dropdowns (including the Theme selector), text inputs, tabs
+  and accordion headers. Mouse clicks do not show it.
+- **Keyboard menus.** The menu bar has menu roles (`menubar`, `menu`,
+  `menuitem`, `aria-expanded`, `aria-disabled`). ArrowDown/ArrowUp open a
+  menu and move through its items, ArrowLeft/ArrowRight move between menus,
+  Home/End jump to the ends, Esc closes the menu and returns focus to its
+  title.
+- **Setup dialog** is announced as a modal dialog; focus moves into it, Tab
+  stays inside it, and focus returns to the opener when it closes.
+- **Run status is announced** to screen readers (a polite live region says
+  when a calculation starts, finishes or fails).
+- **Shorter Tab path:** the header status chip is no longer a Tab stop, and a
+  "Skip to molecule input" link appears on the first Tab press.
+- **Contrast (WCAG AA):** secondary text in the Midnight, Dark Blue, Dark
+  Maroon and Hot Pink palettes now clears 4.5:1 (was 3.5–4.46:1); in Light,
+  the Run button and success-coloured text use a darker green (5.0:1, was
+  3.3:1) and the lightest grey text is darker (5.1:1, was 4.3:1). A test now
+  computes contrast from the tokens of every palette.
+- **Disabled buttons look disabled** on every palette: panel-coloured
+  surface, subtle text and a dashed border instead of a faded accent colour
+  (a disabled Run looked clickable on dark palettes).
+
+
 ## [0.13.2] - 2026-12-05
 
 ### Changed
@@ -1745,7 +1917,8 @@ Initial public scaffolding of the QuantUI package: `quantui` package with
 `calculator.py`, basic notebook launcher, Apptainer container definition,
 MIT license, and project metadata.
 
-[Unreleased]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.13.2...HEAD
+[Unreleased]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.13.2...v0.14.0
 [0.13.2]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.12.0...v0.13.0

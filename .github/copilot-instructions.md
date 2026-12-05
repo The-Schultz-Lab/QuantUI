@@ -39,6 +39,8 @@ QuantUI/
 │   ├── app_launcher.py       ← `quantui run app` / `quantui view` Voilà launch
 │   ├── app_viewer.py         ← read-only viewer mode (History + Analysis only)
 │   ├── app_workspace.py      ← two-pane workspace: persistent viewer pane, view toolbar, atom list, status footer
+│   ├── app_pane_views.py     ← Populations / Vibrational / Isosurface panels show their 3D view in the pane (one viewer)
+│   ├── app_a11y.py           ← page script for menu ARIA roles + arrow keys, dialog focus, live status region, skip link
 │   ├── app_menubar.py        ← menu bar (File / Calculate / View / Results / Help); items call existing handlers
 │   ├── app_setup_dialog.py   ← modal dialog that moves calc_setup_panel in and back out
 │   ├── app_slurm.py          ← Cluster Jobs tab + SLURM result ingestion
@@ -411,7 +413,8 @@ bail out instead of overwriting newer output.
 
 All 12 panels are **always in the DOM** (`layout.display=""`, `selected_index=None`).
 Unavailable panels show a "Not available — run a X calculation first" placeholder.
-`_activate_ana_panel()` swaps the placeholder for real content and expands the accordion.
+`_activate_ana_panel()` swaps the placeholder for real content; only the primary
+(first auto-selected) panel is expanded, the rest stay collapsed (UX-8).
 `_deactivate_all_ana_panels()` restores placeholders and collapses — never hides.
 
 Source of truth: `_PANEL_META` / `_PANEL_REGISTRY` in `app.py`.
@@ -603,7 +606,7 @@ __init__()
 | `self.method_dd` | `widgets.Dropdown` | Selected QC method |
 | `self.basis_dd` | `widgets.Dropdown` | Selected basis set |
 | `self.calc_type_dd` | `widgets.Dropdown` | Calc type selector |
-| `self.result_viz_output` | `widgets.Output` | 3D molecule rendered after every calc |
+| `self.result_viz_output` | `widgets.Output` | Results-tab 3D molecule; only with the workspace off (the pane is the one viewer otherwise) |
 | `self._last_result_dir` | `Optional[Path]` | Saved result directory from most recent run |
 
 ---
@@ -794,11 +797,14 @@ Everything incl. the app server and notebook smoke tests: `pip install -e ".[pys
 | `QUANTUI_LOG_DIR` | `~/.quantui/logs` | Where perf_log and event_log live |
 | `QUANTUI_FREQ_PARALLEL` | (unset / off) | When truthy (`1`, `true`, `yes`, `on`), fan out IR-intensity finite-difference SCFs across CPU worker processes. Same as the System Settings checkbox; **overrides** the saved setting when set. Reference SCF + Hessian still use gpu4pyscf when available. Requires ≥4 cores and ≥2 atoms. |
 | `QUANTUI_SETTINGS_PATH` | `~/.quantui/settings.json` | User-preferences file (`user_settings.py`); override for tests |
+| `QUANTUI_ISSUE_DIR` | (unset) | Instructor's folder for Report Issue submissions (`issue_tracker.report_issue` writes one JSON per report); the dialog then says "your instructor" sees it (DEC-035 item 8) |
 | `QUANTUI_DISABLE_GPU` | (unset) | Force CPU even when gpu4pyscf and a device are present |
 | `QUANTUI_CHECKPOINT_DIR` | `~/.quantui/checkpoints` | Interactive checkpoint/resume store |
 | `QUANTUI_ENABLE_SLURM` | (unset / off) | Offer the SLURM batch backend (needs `sbatch`) |
 | `QUANTUI_STAGING_DIR` | System Settings value, else `~/.quantui/staging` | SLURM job-folder root |
 | `QUANTUI_SLURM_*` | see `apptainer/slurm/README.md` | Partition, GRES, limits, cooldowns for batch jobs |
+| `QUANTUI_COURSE_METHODS` / `QUANTUI_COURSE_BASIS_SETS` | (unset = full lists) | Instructor course preset: comma-separated names the Method / Basis Set dropdowns are limited to (`course_preset.py`, `docs/course-preset.md`) |
+| `QUANTUI_COURSE_PRESET` | (unset) | Path to a JSON course preset `{"name", "methods", "basis_sets"}`; the settings file's `course` section is the third source |
 
 ---
 

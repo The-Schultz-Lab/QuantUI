@@ -850,7 +850,7 @@ def _save_calibration_step(
 
     - ``save_result`` — base dir + result.json + pyscf.log. The
       ``extras={"calibration_run_id": ...}`` tag lets the History
-      dropdown render a 🔧 marker beside calibration entries.
+      dropdown render a "[calibration]" marker beside calibration entries.
     - ``save_thumbnail`` — the card shown in the History dropdown.
     - For GeoOpt: ``save_trajectory`` (so the Trajectory panel works).
     - For SP/GeoOpt/Freq with MO data: ``save_orbitals`` (so the

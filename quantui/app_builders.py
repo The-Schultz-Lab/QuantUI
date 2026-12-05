@@ -201,6 +201,27 @@ def build_status_panel(
         cross = f'<span style="color:{_theme.css.ACCENT_ERROR}">&#10007;</span>'
         return (tick if flag else cross) + (" " + extra if extra else "")
 
+    # Optional parts a lab machine usually lacks (GPU, PyFock) get a neutral
+    # chip, not a red cross: a missing extra is not a fault (UX-27). Install
+    # hints sit behind a disclosure for instructors.
+    def _optional(flag: bool, extra: str = "", details: str = "") -> str:
+        if flag:
+            return _ok(True, extra)
+        chip = (
+            f'<span style="display:inline-block;padding:0 8px;border-radius:10px;'
+            f"border:1px solid {_theme.css.BORDER};color:{_theme.css.TEXT_SECONDARY};"
+            'font-size:12px">Not installed (optional)</span>'
+        )
+        if details:
+            chip += (
+                '<details style="margin-top:2px;font-size:12px">'
+                f'<summary style="cursor:pointer;color:{_theme.css.TEXT_SECONDARY}">'
+                "Details for instructors</summary>"
+                f'<div style="color:{_theme.css.TEXT_SUBTLE};margin-top:2px">'
+                f"{details}</div></details>"
+            )
+        return chip
+
     env_badge = (
         f'&nbsp;&nbsp;<code style="font-size:12px;background:{_theme.css.SURFACE_MUTED_BG};'
         f'padding:1px 5px;border-radius:3px;color:{_theme.css.TEXT_BODY}">{_html.escape(env)}</code>'
@@ -247,9 +268,14 @@ def build_status_panel(
                 )
             return cell
         detail = reason if reason else "not installed or no CUDA device"
-        return _ok(
-            False,
-            f'&mdash; <span style="font-size:12px">{_html.escape(str(detail))}</span>',
+        from quantui.gpu_offload import _REASON_NOT_INSTALLED
+
+        if detail == _REASON_NOT_INSTALLED or not reason:
+            return _optional(False, details=_html.escape(str(detail)))
+        # Installed but not in use (switched off, no device): say so plainly.
+        return (
+            f'<span style="color:{_theme.css.TEXT_SECONDARY}">Not in use</span> '
+            f'&mdash; <span style="font-size:12px">{_html.escape(str(detail))}</span>'
         )
 
     def _render_status(gpu_state: Any) -> str:
@@ -263,25 +289,29 @@ def build_status_panel(
             ),
             (
                 "PyFock (Windows SP)",
-                _ok(
+                _optional(
                     pyfock_available,
-                    "&mdash; Phase-1 PBE" if pyfock_available else "&mdash; optional",
+                    "&mdash; Phase-1 PBE",
+                    "PyFock is a second quantum engine for native Windows "
+                    "(single points). Install with "
+                    "<code>pip install 'quantui[pyfock]'</code>.",
                 ),
             ),
             ("ASE (structure I/O, opt.)", _ok(ase_available)),
-            ("PubChem search", _ok(pubchem_available)),
+            ("PubChem search", _optional(pubchem_available)),
             ("3D viewer (py3Dmol)", _ok(visualization_available)),
             ("GPU offload (gpu4pyscf)", _gpu_cell(gpu_state)),
             ("CPU cores / Memory", f"<b>{cores}</b> cores / <b>{mem}</b>"),
         ]
+        # Labels on one line (they wrapped: "PyFock (Windows / SP)").
         rows = "".join(
-            f'<tr><td style="padding:3px 16px 3px 0;color:{_theme.css.TEXT_SLATE};font-size:13px">'
+            f'<tr><td style="padding:3px 16px 3px 0;color:{_theme.css.TEXT_SLATE};'
+            'font-size:13px;white-space:nowrap;vertical-align:top">'
             f'{k}</td><td style="font-size:13px">{v}</td></tr>'
             for k, v in items
         )
         return (
             f'<div style="background:{_theme.css.BG_PANEL};border:1px solid {_theme.css.BORDER};'
-            "border-left:4px solid #3b82f6;"
             'padding:12px 16px;border-radius:6px;margin:4px 0 8px">'
             f'<div style="font-weight:600;font-size:14px;color:{_theme.css.TEXT_STRONG}">'
             f"QuantUI {quantui.__version__}"
@@ -562,10 +592,8 @@ def build_status_panel(
         layout=layout_fn(
             margin="8px 0 8px 0",
             padding="12px 16px",
-            border_top=f"1px solid {_theme.css.BORDER}",
-            border_right=f"1px solid {_theme.css.BORDER}",
-            border_bottom=f"1px solid {_theme.css.BORDER}",
-            border_left=f"4px solid {_theme.css.TEXT_SUBTLE}",
+            # One thin border, no side stripe (UX-33).
+            border=f"1px solid {_theme.css.BORDER}",
         ),
     )
 
@@ -970,7 +998,7 @@ def build_history_section(
     # History population (loads every saved result) is deferred to a background
     # task after the UI paints — see app._start_deferred_startup_tasks. Show a
     # placeholder until then.
-    app.past_dd.options = [("⏳ loading saved results…", "")]
+    app.past_dd.options = [("Loading saved results…", "")]
     app._refresh_perf_stats()
 
 
@@ -1253,7 +1281,7 @@ def build_shared_widgets(
         # loaded; _sync_spin_helper shows it and preselects the metal.
         layout=layout_fn(display="none"),
     )
-    app.spin_helper_box.set_title(0, "🧲 Spin-state helper (metal complexes)")
+    app.spin_helper_box.set_title(0, "Spin-state helper (metal complexes)")
     app.spin_helper_box.selected_index = None  # collapsed by default
     # Classical (MMFF/UFF) pre-optimization is an explicit, transparent tool —
     # Preview → Keep/Revert — NOT a silent checkbox baked into the run. This
@@ -1821,6 +1849,7 @@ def build_shared_widgets(
         layout=layout_fn(width="200px", height="36px"),
     )
     app.run_status = widgets.Label()
+    app.run_status.add_class("quantui-run-status")  # wraps (UX-6)
     # Live elapsed-time chip next to the status text — a bg-thread
     # ticker updates it every ~1 s while a calc runs, so even a fully silent
     # native phase (first gradient / Hessian) visibly advances.
@@ -1966,20 +1995,33 @@ def build_shared_widgets(
     app._download_html = widgets.HTML(value="", layout=layout_fn(margin="6px 0 0 0"))
 
 
+def completion_status_html(*, warned: bool) -> str:
+    """The completion banner's leading status words (UX-2)."""
+    if warned:
+        return (
+            f'<span style="color:{_theme.css.ACCENT_WARNING};font-weight:600;'
+            'font-size:13px">&#9888; Completed with warnings — </span>'
+        )
+    return (
+        f'<span style="color:{_theme.css.ACCENT_SUCCESS};font-weight:600;font-size:13px">'
+        "✓ Calculation complete — </span>"
+    )
+
+
 def build_theme_selector(app: Any, *, layout_fn: Any) -> None:
     """Build the theme selector widgets and apply default theme CSS."""
     app._theme_style = widgets.Output(
         layout=layout_fn(height="0px", overflow="hidden", margin="0", padding="0")
     )
-    # A status indicator, not a control: neutral while idle,
-    # coloured only while busy, and styled as a non-clickable chip
-    # (.quantui-status-chip in the app CSS).
-    app._activity_btn = widgets.Button(
-        description="Idle",
-        icon="circle-o",
-        tooltip="No active operations.",
-        button_style="",
-        layout=layout_fn(width="118px", margin="0 8px 0 0"),
+    # A status indicator, not a control (UX-4): plain HTML, so it is not a
+    # Tab stop and does not look clickable. It shows the same job state as
+    # the workspace footer (app_workspace.job_state), so the two always agree.
+    # Kept under its old name: app_viewer hides it in viewer mode.
+    from quantui.app_workspace import status_chip_html
+
+    app._activity_btn = widgets.HTML(
+        value=status_chip_html("idle", "Idle"),
+        layout=layout_fn(margin="0 8px 0 0"),
     )
     app._activity_btn.add_class("quantui-status-chip")
     default_palette = getattr(app, "_user_settings", None)
@@ -1988,6 +2030,7 @@ def build_theme_selector(app: Any, *, layout_fn: Any) -> None:
         if default_palette is not None
         else _theme.DEFAULT_PALETTE_ID
     )
+    initial = _theme.resolve_palette_id(initial)
     if initial not in _theme.PALETTE_IDS:
         initial = _theme.DEFAULT_PALETTE_ID
     app.theme_btn = widgets.Dropdown(
@@ -2085,6 +2128,9 @@ def build_welcome_header(app: Any, *, layout_fn: Any = None) -> None:
         width=44,
         height=44,
     )
+    # Dark palettes put a soft light disc behind it (theme.logo_css): the
+    # blue core read as a dim dot on navy (UX-35).
+    app._welcome_logo.add_class(_theme.LOGO_CLASS)
 
     # Text-only HTML. ``_welcome_html`` is kept as a pure HTML widget so
     # ``app_runflow.on_exit_clicked`` can still ``.value = ...`` it with
@@ -2177,7 +2223,9 @@ def build_molecule_section(
     app.xyz_btn = widgets.Button(
         description="Load XYZ", button_style="info", icon="upload"
     )
-    app.xyz_msg = widgets.Label()
+    # HTML on its own row (not a Label beside the buttons): an error lists
+    # every bad line and must wrap, not run off the panel (UX-16).
+    app.xyz_msg = widgets.HTML(value="", layout=layout_fn(width="100%"))
 
     # File upload: the bytes travel over the widget
     # channel, so it works on a remote Voilà/OnDemand session too.
@@ -2245,9 +2293,11 @@ def build_molecule_section(
             ),
             app.xyz_area,
             widgets.HBox(
-                [app.xyz_btn, app.xyz_cleanup_btn, app.xyz_msg],
+                [app.xyz_btn, app.xyz_cleanup_btn],
                 layout=layout_fn(gap="8px", align_items="center", flex_wrap="wrap"),
             ),
+            app.xyz_msg,
+            app.xyz_table_note,
             app.xyz_table_header,
             app.xyz_table_box,
             widgets.HBox(
@@ -2461,7 +2511,9 @@ def build_run_section(app: Any, *, layout_fn: Any) -> None:
                     # timer never crowds/truncates the (longer) status line.
                     widgets.VBox(
                         [app.run_status, app._run_elapsed_lbl],
-                        layout=layout_fn(gap="0px"),
+                        # Takes the rest of the row and may shrink, so a
+                        # long status wraps inside it (UX-6).
+                        layout=layout_fn(gap="0px", flex="1 1 0%", min_width="0"),
                     ),
                 ],
                 layout=layout_fn(align_items="center", gap="8px"),
@@ -2719,7 +2771,8 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     # _on_vib_export_animation: plotlymol3d is preferred for export quality,
     # py3Dmol is the fallback when plotlymol3d isn't installed.
     app._vib_export_btn = widgets.Button(
-        description="⬇ Export Animation",
+        description="Export Animation",
+        icon="download",
         tooltip=(
             "Save the current vibrational mode as a self-contained HTML "
             "file (PlotlyMol preferred for export quality; py3Dmol "
@@ -2815,14 +2868,19 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     # saved in user settings.
     app._ir_axis_dd = widgets.Dropdown(
         options=[
-            ("4000 → 400 cm⁻¹ (high → low)", "descending"),
-            ("400 → 4000 cm⁻¹ (low → high)", "ascending"),
+            # Direction only: the range always covers every computed mode,
+            # which can lie above 4000 cm⁻¹ (UX-20).
+            ("High → low wavenumber", "descending"),
+            ("Low → high wavenumber", "ascending"),
         ],
         value=_persisted_ir_axis(app),
         description="Axis:",
         style={"description_width": "40px"},
         layout=layout_fn(width="270px", margin="0 8px 0 0"),
-        tooltip="Wavenumber direction for the IR and Raman plots; 4000 → 400 is the FTIR convention",
+        tooltip=(
+            "Wavenumber direction for the IR and Raman plots; high → low is "
+            "the FTIR convention"
+        ),
     )
 
     # Line shape (Broadened only), frequency scale factor and y axis.
@@ -3848,20 +3906,28 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
         layout=layout_fn(width="140px"),
     )
     app._completion_mol_lbl = widgets.HTML(value="")
+    # Status word: green "Calculation complete", or amber "Completed with
+    # warnings" when the result carries a warning (app_runflow
+    # .show_completion_banner, UX-2). The note under it names the warning.
+    app._completion_status_html = widgets.HTML(
+        value=completion_status_html(warned=False)
+    )
+    app._completion_note_html = widgets.HTML(
+        value="", layout=layout_fn(display="none", flex="1 1 100%")
+    )
     app._completion_banner = widgets.HBox(
         [
-            widgets.HTML(
-                f'<span style="color:{_theme.css.ACCENT_SUCCESS};font-weight:600;font-size:13px">'
-                "✓ Calculation complete — </span>"
-            ),
+            app._completion_status_html,
             app._completion_mol_lbl,
             app._go_results_btn,
             app._go_analysis_btn,
+            app._completion_note_html,
         ],
         layout=layout_fn(
             display="none",
             align_items="center",
             gap="8px",
+            flex_flow="row wrap",
         ),
     )
     app._completion_banner.add_class("quantui-completion-banner")
@@ -4128,7 +4194,23 @@ def build_compare_section(app: Any, *, layout_fn: Any, rdkit_available: bool) ->
     from quantui.checklist_widget import CheckList
 
     # Checkboxes, not a Ctrl/Shift-click list box.
-    app.compare_select = CheckList(options=[("(no saved results)", "")])
+    app.compare_select = CheckList(
+        options=[("(no saved results)", "")],
+        safe_cb=getattr(app, "_safe_cb", None),
+    )
+    # Before any saved result: what to do, instead of an empty list and a
+    # Compare button (UX-17). After: a hint until two are ticked.
+    app._compare_empty_html = widgets.HTML(
+        f'<p style="font-size:14px;color:{_theme.css.TEXT_BODY};margin:4px 0 8px">'
+        "No saved calculations yet. Run or load at least two calculations; "
+        "they appear here automatically.</p>",
+        layout=layout_fn(display="none"),
+    )
+    app._compare_hint_html = widgets.HTML(
+        f'<span style="font-size:12px;color:{_theme.css.TEXT_SECONDARY}">'
+        "Tick at least two results to compare them.</span>",
+        layout=layout_fn(display="none"),
+    )
     app.compare_refresh_btn = widgets.Button(
         description="Refresh",
         button_style="",
@@ -4154,10 +4236,13 @@ def build_compare_section(app: Any, *, layout_fn: Any, rdkit_available: bool) ->
         [
             widgets.HTML(
                 f'<p style="color:{_theme.css.TEXT_SECONDARY};font-size:13px;margin:4px 0 8px">'
-                "Tick two or more saved calculations to compare them side by side.</p>"
+                "Tick two or more saved calculations to compare them side by side. "
+                "Energies are shown relative to the first one ticked.</p>"
             ),
             widgets.HBox([app.compare_refresh_btn]),
+            app._compare_empty_html,
             app.compare_select,
+            app._compare_hint_html,
             widgets.HBox(
                 [app.compare_btn, app.compare_clear_btn],
                 layout=layout_fn(gap="8px", margin="6px 0"),
@@ -4219,7 +4304,11 @@ def build_compare_section(app: Any, *, layout_fn: Any, rdkit_available: bool) ->
 
     # Deferred to a background startup task (loads every saved result) — see
     # app._start_deferred_startup_tasks. Placeholder until then.
-    app.compare_select.options = [("⏳ loading saved results…", "")]
+    app.compare_select.options = [("Loading saved results…", "")]
+    from quantui.app_runflow import sync_compare_controls
+
+    app.compare_select.on_change(lambda: sync_compare_controls(app))
+    sync_compare_controls(app)
 
 
 def build_output_tab(app: Any, *, layout_fn: Any) -> None:
@@ -4619,6 +4708,38 @@ def build_help_section(app: Any, *, layout_fn: Any) -> None:
     app.help_tab_panel.add_class("quantui-drawer")
 
 
+def issue_intro_html() -> str:
+    """Report Issue heading plus who will see the report (DEC-035 item 8)."""
+    from quantui import issue_tracker
+
+    audience = issue_tracker.issue_audience()
+    if audience == issue_tracker.AUDIENCE_INSTRUCTOR:
+        who = (
+            "Sent to <b>your instructor</b>, with your username and a snapshot "
+            "of this session (molecule, settings, recent steps). A copy stays "
+            "on this computer."
+        )
+    elif audience == issue_tracker.AUDIENCE_CLUSTER_LOCAL:
+        who = (
+            "Saved in your own QuantUI folder on this cluster, with a snapshot "
+            "of this session. It is <b>not sent to anyone</b> automatically: "
+            "tell your instructor the issue number shown after you submit."
+        )
+    else:
+        who = (
+            "Saved <b>on this computer</b> with a snapshot of the session. "
+            "It is not sent anywhere."
+        )
+    # Theme tokens, not fixed light-theme browns: on dark palettes the panel
+    # background follows the theme and #92400e/#78350f text was unreadable.
+    return (
+        '<p style="font-size:13px;font-weight:600;margin:0 0 6px;'
+        f'color:{_theme.css.ACCENT_WARNING}">&#9872; Report Issue</p>'
+        f'<p style="font-size:12px;color:{_theme.css.TEXT_BODY};margin:0 0 8px">'
+        f"{who}</p>"
+    )
+
+
 def build_issue_widgets(app: Any, *, layout_fn: Any) -> None:
     """Build issue-report widgets shown from the top toolbar."""
     app._issue_btn = widgets.Button(
@@ -4650,18 +4771,12 @@ def build_issue_widgets(app: Any, *, layout_fn: Any) -> None:
     )
     app._issue_cancel_btn.add_class("quantui-issue-cancel")  # Esc target
     app._issue_status_html = widgets.HTML()
+    # Says who sees the report: the instructor (collection folder set, e.g.
+    # on NCShare) or nobody but this computer (DEC-035 item 8).
+    app._issue_intro_html = widgets.HTML(issue_intro_html())
     app._issue_overlay = widgets.VBox(
         [
-            # Theme tokens, not fixed light-theme browns: on dark palettes the
-            # panel background follows the theme and #92400e/#78350f text was
-            # nearly unreadable.
-            widgets.HTML(
-                '<p style="font-size:13px;font-weight:600;margin:0 0 6px;'
-                f'color:{_theme.css.ACCENT_WARNING}">&#9872; Report Issue</p>'
-                f'<p style="font-size:12px;color:{_theme.css.TEXT_BODY};margin:0 0 8px">'
-                "Saved on this computer with a snapshot of the session, for the "
-                "developers.</p>"
-            ),
+            app._issue_intro_html,
             app._issue_textarea,
             widgets.HBox(
                 [app._issue_submit_btn, app._issue_cancel_btn],
@@ -4678,3 +4793,87 @@ def build_issue_widgets(app: Any, *, layout_fn: Any) -> None:
         ),
     )
     app._issue_overlay.add_class("quantui-drawer")
+
+
+# ── Results tab empty state (UX-15) ─────────────────────────────────────────
+
+_RESULTS_EMPTY_TEXT = (
+    "No result yet. Load a molecule and press <b>Run Calculation</b> on the "
+    "Calculate tab, or open a past calculation from History."
+)
+_RESULTS_RUNNING_TEXT = (
+    "A calculation is running. Its result appears here when it finishes."
+)
+
+
+def _results_empty_html(running: bool) -> str:
+    text = _RESULTS_RUNNING_TEXT if running else _RESULTS_EMPTY_TEXT
+    return (
+        f'<p style="font-size:14px;color:{_theme.css.TEXT_BODY};margin:4px 0 8px">'
+        f"{text}</p>"
+    )
+
+
+def build_results_empty_state(app: Any, *, layout_fn: Any) -> None:
+    """The Results tab before any result: what to do, with two shortcuts.
+
+    Before UX-15 the tab showed only the Export accordion. Visibility follows
+    the result card (``result_output``): see :func:`refresh_results_empty_state`.
+    """
+    app._results_empty_html = widgets.HTML(_results_empty_html(running=False))
+    app._results_empty_calc_btn = widgets.Button(
+        description="Go to Calculate",
+        icon="flask",
+        button_style="",
+        layout=layout_fn(width="auto"),
+    )
+    app._results_empty_history_btn = widgets.Button(
+        description="Open History",
+        icon="history",
+        button_style="",
+        layout=layout_fn(width="auto"),
+    )
+    app._results_empty_box = widgets.VBox(
+        [
+            app._results_empty_html,
+            widgets.HBox(
+                [app._results_empty_calc_btn, app._results_empty_history_btn],
+                layout=layout_fn(gap="8px", flex_wrap="wrap"),
+            ),
+        ],
+        layout=layout_fn(
+            border=f"1px dashed {_theme.css.BORDER}",
+            border_radius="6px",
+            padding="12px 16px",
+            margin="0 0 12px",
+        ),
+    )
+    app._results_empty_box.add_class("quantui-results-empty")
+
+    def _to_tab(name: str) -> None:
+        app.root_tab.selected_index = app._tab_index(name)
+
+    app._results_empty_calc_btn.on_click(lambda _b: _to_tab("calculate"))
+    app._results_empty_history_btn.on_click(lambda _b: _to_tab("history"))
+    safe = getattr(app, "_safe_cb", lambda f: f)
+    app.result_output.observe(
+        safe(lambda _ch: refresh_results_empty_state(app)), names="outputs"
+    )
+
+
+def refresh_results_empty_state(app: Any, *, has_card: Any = None) -> None:
+    """Show the empty state while the Results tab has no result card.
+
+    *has_card* overrides the check of ``result_output.outputs`` (a cleared
+    Output only reports empty once the browser syncs it back).
+    """
+    box = getattr(app, "_results_empty_box", None)
+    if box is None:
+        return
+    if has_card is None:
+        has_card = bool(getattr(app.result_output, "outputs", ()))
+    running = bool(getattr(app, "_calc_running", False))
+    app._results_empty_html.value = _results_empty_html(running=running)
+    app._results_empty_calc_btn.layout.display = "none" if running else ""
+    app._results_empty_history_btn.layout.display = "none" if running else ""
+    box.layout.display = "none" if has_card else ""

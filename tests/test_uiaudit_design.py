@@ -155,7 +155,7 @@ class TestD6FrequencyCard:
         from quantui.app_formatters import format_freq_result
 
         html = format_freq_result(self._result())
-        assert "H2O &middot; B3LYP/6-31G* (RKS)</b>" in html
+        assert "H<sub>2</sub>O &middot; B3LYP/6-31G* (RKS)</b>" in html
         assert "(B3LYP/6-31G* (RKS))" not in html
 
     def test_thermo_shows_corrections_not_absolute_kj(self):
@@ -205,8 +205,12 @@ class TestD14Panels:
 
 class TestD15StatusChip:
     def test_idle_indicator_is_a_neutral_chip(self, app):
+        import ipywidgets as widgets
+
         assert "quantui-status-chip" in app._activity_btn._dom_classes
-        assert app._activity_btn.button_style == ""
+        # UX-4: HTML, not a Button, so it is no Tab stop and not clickable.
+        assert isinstance(app._activity_btn, widgets.HTML)
+        assert not isinstance(app._activity_btn, widgets.Button)
 
 
 class TestD16Labels:
@@ -250,7 +254,9 @@ class TestD17Smalls:
 
         dark = theme.get_palette("Dark")
         assert theme.plotly_colors("Dark")["scene_bgcolor"] == dark.bg_panel
-        assert theme.plotly_colors("Light")["scene_bgcolor"] == "#ffffff"
+        assert theme.plotly_colors("Bright")["scene_bgcolor"] == "#ffffff"
+        # Warm: the cream page (lighter than its panel), not pure white.
+        assert theme.plotly_colors("Warm")["scene_bgcolor"] == "#fffaf0"
 
     def test_unavailable_panels_say_what_they_need(self, app):
         titles = {

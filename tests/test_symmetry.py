@@ -405,7 +405,8 @@ class TestDiagramAndCards:
         info.irrep_caption = "Orbital symmetry labels in C2v"
         fig = plot_orbital_diagram_plotly(info)
         hovers = " ".join(str(tr.hovertemplate) for tr in fig.data)
-        assert "(1b1) — HOMO" in hovers
+        # UX-19: irreps are subscripted, as on the Results card.
+        assert "(1b<sub>1</sub>) — HOMO" in hovers
         assert "C2v" in fig.layout.title.text
 
     def test_result_card_point_group_row(self):
