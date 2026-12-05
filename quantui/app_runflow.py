@@ -117,6 +117,44 @@ def _write_run_header(app: Any) -> None:
     )
 
 
+def show_completion_banner(app: Any, label: str, warnings: Any = ()) -> None:
+    """Show the "Calculation complete" banner under Run.
+
+    With a serious warning (non-stationary geometry, unconverged solver, ...)
+    it reads "Completed with warnings" in amber and names the first warning,
+    instead of a green tick next to a result whose numbers are not usable
+    (UX-2). *label* is plain text (escaped here).
+    """
+    from quantui.app_builders import completion_status_html
+    from quantui.log_utils import SEVERITY_WARN
+
+    serious = [w for w in warnings or () if w.severity == SEVERITY_WARN]
+    app._completion_status_html.value = completion_status_html(warned=bool(serious))
+    app._completion_mol_lbl.value = (
+        f'<span style="color:{_theme.css.TEXT_STRONG};font-size:13px;font-weight:500">'
+        f"{html.escape(str(label))}</span>"
+    )
+    app._go_results_btn.button_style = "warning" if serious else "success"
+    banner = app._completion_banner
+    if serious:
+        banner.add_class("is-warning")
+        more = (
+            f" (+{len(serious) - 1} more on the Results tab)"
+            if len(serious) > 1
+            else " See the Results tab."
+        )
+        app._completion_note_html.value = (
+            f'<span style="font-size:12px;color:{_theme.css.TEXT_BODY}">'
+            f"{html.escape(serious[0].text)}{html.escape(more)}</span>"
+        )
+        app._completion_note_html.layout.display = ""
+    else:
+        banner.remove_class("is-warning")
+        app._completion_note_html.value = ""
+        app._completion_note_html.layout.display = "none"
+    banner.layout.display = ""
+
+
 def _set_run_output(app: Any, outputs: tuple) -> None:
     """Atomically set ``run_output.outputs`` (fallback to clear_output)."""
     try:
@@ -289,6 +327,40 @@ def on_run_clicked(app: Any, btn: Any) -> None:
 
 _FREQ_PREOPT_DESC_DEFAULT = "Geometry optimization before calculation (QM, slower)"
 _PES_PREOPT_DESC = "Pre-optimize starting geometry before scan (recommended)"
+
+# Calc types whose "Geometry optimization before calculation" box starts
+# ticked. Frequency: harmonic frequencies and thermochemistry are only
+# meaningful at a stationary point, and library/pasted geometries are not
+# minima at the chosen level (DEC-035 item 1, amending DEC-026). The run skips
+# the optimization when the geometry already comes from one at the same level
+# (see quantui.preopt_skip).
+PREOPT_ON_BY_DEFAULT = frozenset({"Frequency"})
+
+
+def _remember_preopt_choice(app: Any, calc_type: Any) -> None:
+    """Store the pre-opt tick the user left on *calc_type* before switching.
+
+    Not stored while the box is hidden or locked by a seed geometry: then the
+    value is the app's, not the user's choice.
+    """
+    cb = getattr(app, "_freq_preopt_cb", None)
+    if cb is None or not calc_type:
+        return
+    if bool(getattr(cb, "disabled", False)) or cb.layout.display == "none":
+        return
+    choices = getattr(app, "_preopt_choice", None)
+    if not isinstance(choices, dict):
+        choices = {}
+        app._preopt_choice = choices
+    choices[str(calc_type)] = bool(cb.value)
+
+
+def preopt_default_for(app: Any, calc_type: str) -> bool:
+    """The pre-opt tick for *calc_type*: the user's last choice, else the default."""
+    choices = getattr(app, "_preopt_choice", None)
+    if isinstance(choices, dict) and calc_type in choices:
+        return bool(choices[calc_type])
+    return calc_type in PREOPT_ON_BY_DEFAULT
 
 
 def _hide_basis_fix_button(app: Any) -> None:
@@ -602,11 +674,15 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
     app._freq_preopt_cb.description = (
         _PES_PREOPT_DESC if ct == "PES Scan" else _FREQ_PREOPT_DESC_DEFAULT
     )
+    # One checkbox serves every calc type, so its tick is remembered per type
+    # (Frequency defaults to ticked, DEC-035 item 1; the rest to unticked).
+    _remember_preopt_choice(app, change.get("old", ct))
     if ct in ("Geometry Opt", "Reorganization Energy", "Transition State", "IRC"):
         app._freq_preopt_cb.value = False
         app._freq_preopt_cb.layout.display = "none"
     elif ct in ("Frequency", "UV-Vis (TD-DFT)"):
         app._freq_preopt_cb.layout.display = ""
+        app._freq_preopt_cb.value = preopt_default_for(app, ct)
         # The seed dropdown is shared across all three seed-consuming calc
         # types, so it can carry a value in from whichever of these
         # two was active before. Re-evaluate .disabled here rather than trust
@@ -619,6 +695,7 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
     else:
         app._freq_preopt_cb.layout.display = ""
         app._freq_preopt_cb.disabled = False
+        app._freq_preopt_cb.value = preopt_default_for(app, ct)
 
     if ct == "Geometry Opt":
         app._refresh_geo_seed_options()
@@ -1202,6 +1279,112 @@ def _load_freq_result_geometry(result_dir: Path):
         return None
 
 
+# A geometry counts as "already optimized" only when it is that optimization's
+# final geometry, not merely close to it: 0.1 Å (the seed-list tolerance above)
+# would let an unoptimized library structure through. Saved coordinates
+# round-trip through JSON (exact) or an XYZ export (5-6 decimals).
+_SAME_GEOMETRY_RMSD_TOLERANCE: float = 1e-3
+
+_OPT_CALC_LABELS = {
+    "geometry_opt": "Geometry Opt",
+    "transition_state": "Transition State",
+    "frequency": "Frequency (optimized first)",
+}
+
+
+def _same_text(a: Any, b: Any) -> bool:
+    return str(a or "").strip().casefold() == str(b or "").strip().casefold()
+
+
+def _optimized_geometry_of(result_dir: Path, data: dict):
+    """``(atoms, coords)`` an optimization in *result_dir* ended at, or None.
+
+    Geometry Opt / Transition State: the last frame of ``trajectory.json``
+    (only when the search converged). Frequency: the geometry it ran at, and
+    only when it optimized first (``preopt_trajectory.json``).
+    """
+    ct = data.get("calc_type")
+    if ct in ("geometry_opt", "transition_state"):
+        if data.get("converged") is not True:
+            return None
+        return _load_final_geometry(result_dir)
+    if ct == "frequency" and (result_dir / "preopt_trajectory.json").exists():
+        geom = data.get("geometry") or {}
+        atoms, coords = geom.get("atoms"), geom.get("coordinates")
+        if atoms and coords:
+            import numpy as _np
+
+            arr = _np.asarray(coords, dtype=float)
+            if arr.shape == (len(atoms), 3):
+                return list(atoms), arr
+    return None
+
+
+def find_same_level_optimization(
+    molecule: Any,
+    *,
+    method: str,
+    basis: str,
+    solvent: Optional[str] = None,
+) -> Optional[dict]:
+    """A saved QuantUI optimization that ended at *molecule*, at this level.
+
+    "This level" is the same method, basis, charge, multiplicity and implicit
+    solvent. Returns ``{"label", "timestamp", "dir"}`` for the newest match,
+    or None. Used to skip the "Geometry optimization before calculation" step
+    when it would only repeat an optimization already done (DEC-035 item 1).
+    """
+    from quantui.results_storage import list_results, load_result
+
+    try:
+        formula = molecule.get_formula()
+        atoms = list(molecule.atoms)
+        coords = molecule.coordinates
+        charge = int(getattr(molecule, "charge", 0) or 0)
+        mult = int(getattr(molecule, "multiplicity", 1) or 1)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    for d in list_results():  # newest first
+        try:
+            data = load_result(d)
+        except (OSError, ValueError) as exc:
+            logger.debug("skip %s while matching optimizations: %s", d, exc)
+            continue
+        if data.get("calc_type") not in _OPT_CALC_LABELS:
+            continue
+        if data.get("formula") != formula:
+            continue
+        if not (
+            _same_text(data.get("method"), method)
+            and _same_text(data.get("basis"), basis)
+        ):
+            continue
+        if (data.get("solvent") or None) != (solvent or None):
+            continue
+        geom = data.get("geometry") or {}
+        if int(geom.get("charge", charge) or 0) != charge:
+            continue
+        if int(geom.get("multiplicity", mult) or 1) != mult:
+            continue
+        final = _optimized_geometry_of(d, data)
+        if final is None:
+            continue
+        if not _geometries_match(
+            atoms,
+            coords,
+            final[0],
+            final[1],
+            rmsd_tol=_SAME_GEOMETRY_RMSD_TOLERANCE,
+        ):
+            continue
+        return {
+            "label": _OPT_CALC_LABELS[data["calc_type"]],
+            "timestamp": str(data.get("timestamp", d.name)),
+            "dir": d,
+        }
+    return None
+
+
 def populate_freq_perturb_modes(app: Any, result_dir: Path) -> bool:
     """Fill the mode dropdown from a Frequency result directory."""
     from quantui.freq_calc import load_frequency_mode_seed_data
@@ -1366,6 +1549,11 @@ def apply_vib_mode_for_frequency(app: Any) -> None:
     )
     app.calc_type_dd.value = "Frequency"
     app._seed_dd.value = ""
+    # The displaced geometry is deliberately off the stationary point: it must
+    # be re-optimized before its frequencies mean anything, whatever the box
+    # was last left at for Frequency.
+    app._freq_preopt_cb.disabled = False
+    app._freq_preopt_cb.value = True
     _update_freq_perturb_seed_ui(app, "")
     app.run_status.value = (
         f"Applied mode {mode_number} displacement — ready to rerun Frequency."

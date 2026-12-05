@@ -10,8 +10,24 @@ from typing import Any, Optional
 from quantui import theme as _theme
 
 
-def _converged_color(converged: bool) -> str:
-    return _theme.css.ACCENT_SUCCESS if converged else _theme.css.ACCENT_ERROR_ALT
+def _converged_color(converged: bool, *, usable: bool = True) -> str:
+    """Colour of a "Converged" value.
+
+    Converged but not *usable* (e.g. a Frequency result at a geometry that is
+    not a stationary point) is shown in the neutral heading colour: the value
+    stays factual, but it must not be the green signal next to a warning that
+    the numbers are not meaningful (UX-2).
+    """
+    if not converged:
+        return _theme.css.ACCENT_ERROR_ALT
+    return _theme.css.ACCENT_SUCCESS if usable else _theme.css.TEXT_HEADING
+
+
+def _stationary_ok(max_force: Any) -> bool:
+    """False only when the stationary-point check ran and failed."""
+    from quantui.freq_calc import is_stationary
+
+    return is_stationary(max_force) is not False
 
 
 def signed(x: Any, ndigits: int) -> str:
@@ -855,7 +871,9 @@ def format_freq_result(r: Any) -> str:
     # analysis step to have completed, not just the reference SCF, so the
     # row is labeled/colored on overall status rather than "SCF converged".
     _conv = "Yes" if r.converged else "No (treat with caution)"
-    _cc = _converged_color(r.converged)
+    _cc = _converged_color(
+        r.converged, usable=_stationary_ok(getattr(r, "max_force_ev_per_ang", None))
+    )
 
     def get(k: str, d: Any = None) -> Any:
         return getattr(r, k, d)
@@ -1077,7 +1095,9 @@ def format_tddft_result(r: Any) -> str:
     # r.converged now folds in per-root TD convergence, so the
     # row is labeled/colored on overall status, not just the ground SCF.
     _conv = "Yes" if r.converged else "No (treat with caution)"
-    _cc = _converged_color(r.converged)
+    _cc = _converged_color(
+        r.converged, usable=_stationary_ok(getattr(r, "max_force_ev_per_ang", None))
+    )
     _n_converged = getattr(r, "n_converged_states", None)
     _states_detail = str(len(r.excitation_energies_ev))
     if _n_converged is not None and _n_converged != len(r.excitation_energies_ev):
@@ -1135,7 +1155,9 @@ def format_tddft_result(r: Any) -> str:
 def format_nmr_result(r: Any) -> str:
     """Format an NMR shielding result card."""
     _conv = "Yes" if r.converged else "No (treat with caution)"
-    _cc = _converged_color(r.converged)
+    _cc = _converged_color(
+        r.converged, usable=_stationary_ok(getattr(r, "max_force_ev_per_ang", None))
+    )
     header_rows = (
         f'<tr><td style="padding:3px 18px 3px 0;color:{_theme.css.TEXT_LABEL}">SCF converged</td>'
         f'<td style="color:{_cc}">{_conv}</td></tr>'
@@ -1754,6 +1776,13 @@ def format_past_result(data: dict[str, Any], result_dir: Optional[Path] = None) 
             _conv = "No (some steps did not converge)"
     elif ct in ("frequency", "transition_state", "irc"):
         _conv_label = "Converged"
+        if ct == "frequency":
+            _mf = ((data.get("spectra") or {}).get("ir") or {}).get(
+                "max_force_ev_per_ang"
+            )
+            _cc = _converged_color(
+                bool(data.get("converged")), usable=_stationary_ok(_mf)
+            )
     elif ct == "tddft":
         _conv_label = "Converged"
     elif data.get("cc_converged") is not None:

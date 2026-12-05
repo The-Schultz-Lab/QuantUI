@@ -73,24 +73,28 @@ class TestInstantiation:
         app = QuantUIApp()
         assert app._molecule is None
 
+    # UX-4 (UI/UX review 2026-12-05): the header chip is HTML driven by the
+    # same job state as the workspace footer.
     def test_activity_indicator_defaults_idle(self):
         app = QuantUIApp()
         assert hasattr(app, "_activity_btn")
-        assert app._activity_btn.description == "Idle"
+        assert ">Idle</span>" in app._activity_btn.value
 
     def test_activity_indicator_compute_state(self):
         app = QuantUIApp()
         app._activity_begin("Running compute operations...", kind="compute")
-        assert app._activity_btn.description == "Computing"
+        assert "Computing" in app._activity_btn.value
         app._activity_end(kind="compute")
-        assert app._activity_btn.description == "Idle"
+        assert ">Idle</span>" in app._activity_btn.value
 
-    def test_activity_indicator_ui_state(self):
+    def test_activity_indicator_ignores_brief_ui_work(self):
+        # Brief UI work no longer flashes the chip ("UI Active"): the chip
+        # and the footer show the job state only, so they always agree.
         app = QuantUIApp()
         app._activity_begin("Switching tabs...", kind="ui")
-        assert app._activity_btn.description == "UI Active"
+        assert ">Idle</span>" in app._activity_btn.value
         app._activity_end(kind="ui")
-        assert app._activity_btn.description == "Idle"
+        assert ">Idle</span>" in app._activity_btn.value
 
     def test_run_btn_initially_disabled(self):
         app = QuantUIApp()

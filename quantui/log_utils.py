@@ -14,9 +14,10 @@ import re
 import socket
 import subprocess
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Sequence
 
 _WIDTH = 80  # total width of === border lines
 _SEP = "=" * _WIDTH
@@ -273,6 +274,13 @@ def _split_method_functional(
     return ("RKS" if multiplicity <= 1 else "UKS"), method
 
 
+def _wrap(text: str, width: int) -> list:
+    """*text* wrapped to *width* columns (at least one line)."""
+    import textwrap
+
+    return textwrap.wrap(text, width=width) or [""]
+
+
 def _row(label: str, value: Any) -> str:
     """One aligned ``  Label           : value`` header row."""
     return f"  {label:<16}: {value}"
@@ -436,6 +444,161 @@ _DIGEST_KEYWORDS = re.compile(
 )
 
 
+# ============================================================================
+# Plain-language warnings (UX-2, UX-3)
+# ============================================================================
+
+#: A warning that should change how the result is read ("completed with
+#: warnings", amber), versus a note that is listed but leaves a successful run
+#: green.
+SEVERITY_WARN = "warn"
+SEVERITY_NOTE = "note"
+
+
+@dataclass(frozen=True)
+class RunWarning:
+    """One plain-language warning about a finished run."""
+
+    text: str
+    severity: str = SEVERITY_WARN
+
+
+_SCF_RETRY_NOTE = (
+    "One SCF attempt did not converge; QuantUI retried it (details in the " "full log)."
+)
+
+# Known PySCF/solver log lines → one plain sentence each. The raw line stays in
+# the full log; students see what it means for their numbers. Order matters:
+# the first pattern that matches a line wins.
+_PLAIN_LOG_WARNINGS: tuple = (
+    (
+        re.compile(r"krylov", re.IGNORECASE),
+        "An iterative solver for response properties (polarizabilities, "
+        "Raman activities, IR intensities) did not fully converge, so those "
+        "values may be less accurate.",
+        SEVERITY_WARN,
+    ),
+    (
+        re.compile(r"homo\b.*==\s*lumo", re.IGNORECASE),
+        "The highest occupied and lowest unoccupied orbitals have the same "
+        "energy: the electronic state may be degenerate, or the charge or "
+        "multiplicity may be wrong.",
+        SEVERITY_WARN,
+    ),
+    (
+        re.compile(r"scf not converged|scf did not converge", re.IGNORECASE),
+        _SCF_RETRY_NOTE,
+        SEVERITY_NOTE,
+    ),
+    (
+        re.compile(r"linear(ly)? dependen", re.IGNORECASE),
+        "The basis set is nearly linearly dependent; results can be "
+        "numerically less stable.",
+        SEVERITY_NOTE,
+    ),
+)
+
+# Raw lines longer than this are cut in the digest (the full log keeps them).
+_RAW_WARNING_WIDTH = 74
+
+
+def _result_warnings(result: Any) -> list:
+    """Warnings about the result itself: convergence and stationary point."""
+    out: list = []
+    if result is None:
+        return out
+    if getattr(result, "converged", None) is False:
+        if getattr(result, "n_steps", None) is not None:
+            text = (
+                "The geometry optimization did not converge, so this geometry "
+                "is not a minimum yet. Run it again from here, or raise the "
+                "step limit."
+            )
+        else:
+            text = "The calculation did not converge, so its numbers are not reliable."
+        out.append(RunWarning(text))
+    max_force = getattr(result, "max_force_ev_per_ang", None)
+    if max_force is not None:
+        try:
+            from .freq_calc import STATIONARY_FMAX_EV_PER_ANG
+
+            if float(max_force) > STATIONARY_FMAX_EV_PER_ANG:
+                out.append(
+                    RunWarning(
+                        f"This geometry is not a stationary point (max force "
+                        f"{float(max_force):.3f} eV/Å), so the frequencies and "
+                        "thermochemistry are not meaningful. Tick 'Geometry "
+                        "optimization before calculation' and run again."
+                    )
+                )
+        except (ImportError, TypeError, ValueError):
+            pass
+    try:
+        n_imag = int(result.n_imaginary_modes())
+    except (AttributeError, TypeError, ValueError):
+        n_imag = 0
+    if n_imag > 0:
+        word = "frequency" if n_imag == 1 else "frequencies"
+        out.append(
+            RunWarning(
+                f"{n_imag} imaginary {word}: this geometry is not a minimum "
+                "(expected only for a transition state)."
+            )
+        )
+    return out
+
+
+def collect_run_warnings(
+    result: Any,
+    *,
+    log_text: str = "",
+    extra: Sequence[str] = (),
+) -> list:
+    """Every warning about a run, in plain language, most important first.
+
+    *result* contributes convergence / stationary-point / imaginary-mode
+    warnings; *extra* are app-level warnings (e.g. a failed geometry
+    optimization before the calculation); *log_text* is scanned for known
+    solver warnings, which are mapped to one sentence each. Unrecognised
+    warning lines are kept verbatim (shortened) as notes.
+    """
+    found: list = [RunWarning(str(t)) for t in extra if t]
+    found += _result_warnings(result)
+    gap = getattr(result, "homo_lumo_gap_ev", None) if result is not None else None
+    raw: list = []
+    seen: set = {w.text for w in found}
+    # An unconverged result already says so; "QuantUI retried it" would
+    # then be wrong.
+    unconverged = result is not None and getattr(result, "converged", None) is False
+    for line in _extract_warnings(log_text, converged_gap_ev=gap):
+        for pattern, text, severity in _PLAIN_LOG_WARNINGS:
+            if pattern.search(line):
+                if unconverged and text == _SCF_RETRY_NOTE:
+                    break
+                if text not in seen:
+                    seen.add(text)
+                    found.append(RunWarning(text, severity))
+                break
+        else:
+            raw.append(line)
+    for line in raw:
+        short = (
+            line
+            if len(line) <= _RAW_WARNING_WIDTH
+            else line[: _RAW_WARNING_WIDTH - 3] + "..."
+        )
+        if short not in seen:
+            seen.add(short)
+            found.append(RunWarning(short, SEVERITY_NOTE))
+    return found
+
+
+def has_serious_warnings(warnings: Sequence[Any]) -> bool:
+    """True when any warning should turn "completed" into "completed with
+    warnings"."""
+    return any(getattr(w, "severity", SEVERITY_WARN) == SEVERITY_WARN for w in warnings)
+
+
 def format_log_footer(
     *,
     result: Any,
@@ -443,6 +606,7 @@ def format_log_footer(
     cpu_time: float,
     log_text: str = "",
     success: bool = True,
+    extra_warnings: Sequence[str] = (),
 ) -> str:
     """Return a formatted footer string to append to calculation log output.
 
@@ -499,16 +663,13 @@ def format_log_footer(
                 f"    ZPVE:          {zpve:.6f} Ha  ({zpve * HARTREE_TO_EV:.4f} eV)"
             )
 
-        # Imaginary frequencies (FreqResult)
-        n_imag = None
+        # Imaginary frequencies: counted here, explained in the digest below.
         try:
-            n_imag = result.n_imaginary_modes()  # type: ignore[attr-defined]
-        except AttributeError:
-            pass
-        if n_imag is not None and n_imag > 0:
-            lines.append(
-                f"    ⚠ {n_imag} imaginary frequency mode(s) — geometry may not be a true minimum"
-            )
+            n_imag = int(result.n_imaginary_modes())  # type: ignore[attr-defined]
+        except (AttributeError, TypeError, ValueError):
+            n_imag = 0
+        if n_imag > 0:
+            lines.append(f"    Imaginary modes: {n_imag}")
 
     # Timing section
     lines.append("  ── Timing " + "─" * (_WIDTH - 12))
@@ -519,25 +680,33 @@ def format_log_footer(
         f"    Wall time: {wall_str}    CPU time: {cpu_str}    CPU/Wall: {ratio:.1f}×"
     )
 
-    # Warnings digest
+    # Warnings digest: plain-language sentences for known warnings (UX-3),
+    # unrecognised lines verbatim. The raw lines stay in the log above.
     lines.append("  ── Warnings Digest " + "─" * (_WIDTH - 22))
-    warnings = _extract_warnings(log_text, converged_gap_ev=gap_ev)
+    warnings = collect_run_warnings(result, log_text=log_text, extra=extra_warnings)
     if warnings:
         for w in warnings[:10]:  # cap at 10
-            # Truncate very long lines
-            w_disp = w if len(w) <= 74 else w[:71] + "..."
-            lines.append(f"    ⚠ {w_disp}")
+            mark = "⚠" if w.severity == SEVERITY_WARN else "·"
+            for i, part in enumerate(_wrap(w.text, _WIDTH - 6)):
+                lines.append(f"    {mark if i == 0 else ' '} {part}")
         if len(warnings) > 10:
             lines.append(f"    ... and {len(warnings) - 10} more (see full log)")
     else:
         lines.append("    (none)")
 
-    # Final status line
+    # Final status line. A run can finish and still not be usable as is (a
+    # non-stationary geometry, an unconverged solver): then it says so,
+    # rather than "completed successfully" under the warnings (UX-2).
     lines.append(_SEP)
-    if success:
-        lines.append("  ✓ Calculation completed successfully.")
-    else:
+    if not success:
         lines.append("  ✗ Calculation ended with errors — see log above.")
+    elif has_serious_warnings(warnings):
+        lines.append(
+            "  ⚠ Calculation completed with warnings — read them before "
+            "using the results."
+        )
+    else:
+        lines.append("  ✓ Calculation completed successfully.")
     lines.append(_SEP)
     lines.append("")
 

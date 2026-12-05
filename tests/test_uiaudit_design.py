@@ -205,8 +205,12 @@ class TestD14Panels:
 
 class TestD15StatusChip:
     def test_idle_indicator_is_a_neutral_chip(self, app):
+        import ipywidgets as widgets
+
         assert "quantui-status-chip" in app._activity_btn._dom_classes
-        assert app._activity_btn.button_style == ""
+        # UX-4: HTML, not a Button, so it is no Tab stop and not clickable.
+        assert isinstance(app._activity_btn, widgets.HTML)
+        assert not isinstance(app._activity_btn, widgets.Button)
 
 
 class TestD16Labels:

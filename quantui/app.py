@@ -286,6 +286,9 @@ from quantui.app_runflow import (
     do_calibration as _run_do_calibration,
 )
 from quantui.app_runflow import (
+    find_same_level_optimization as _run_find_same_level_optimization,
+)
+from quantui.app_runflow import (
     frozen_atom_indices as _run_frozen_atoms,
 )
 from quantui.app_runflow import (
@@ -437,6 +440,9 @@ from quantui.app_runflow import (
 )
 from quantui.app_runflow import (
     seed_with_run_charge as _run_seed_with_run_charge,
+)
+from quantui.app_runflow import (
+    show_completion_banner as _show_completion_banner,
 )
 from quantui.app_runflow import (
     update_estimate as _run_update_estimate,
@@ -641,6 +647,7 @@ from quantui.app_workspace import WORKSPACE_CSS as _WS_CSS
 from quantui.app_workspace import build_workspace as _ws_build_workspace
 from quantui.app_workspace import finalize_viewer_html as _ws_finalize_viewer_html
 from quantui.app_workspace import labels_enabled as _ws_labels_enabled
+from quantui.app_workspace import refresh_status as _ws_refresh_status
 from quantui.app_workspace import render_viewer as _ws_render_viewer
 from quantui.app_workspace import show_input_preview as _ws_show_input_preview
 from quantui.app_workspace import viewer_render_kwargs as _ws_viewer_render_kwargs
@@ -696,6 +703,7 @@ from quantui.freq_ir_workers import (
     freq_parallel_opt_in,
 )
 from quantui.help_content import HELP_TOPICS, VIEWER_HELP_TOPICS
+from quantui.log_utils import has_serious_warnings as _has_serious_warnings
 from quantui.molecule import Molecule
 from quantui.progress import StepProgress
 from quantui.user_settings import UserSettings
@@ -1019,9 +1027,8 @@ button.jupyter-button.quantui-history-recent:not(.mod-info):not(.mod-success):no
     height: auto !important;
 }
 .quantui-history-recent:hover { text-decoration: underline !important; }
-/* Activity indicator: a status chip, not a button. */
+/* Job status: a chip, not a button (UX-4). Hover still shows its tooltip. */
 .quantui-status-chip {
-    pointer-events: none !important;
     cursor: default !important;
     border-radius: 14px !important;
     box-shadow: none !important;
@@ -1039,6 +1046,22 @@ button.jupyter-button.quantui-history-recent:not(.mod-info):not(.mod-success):no
     border-radius: 6px;
     background: var(--q-accent-success-bg);
     margin: 8px 0;
+}
+/* Finished, but the result carries a warning (UX-2): amber, not green. */
+.quantui-completion-banner.is-warning {
+    border-color: var(--q-accent-warning);
+    background: var(--q-surface-warning-bg);
+}
+/* The run status line wraps instead of being cut off at the panel edge
+   (UX-6): long progress lines ("IR intensities: 9/24 ... remaining"). */
+.quantui-run-status,
+.quantui-run-status .widget-label,
+.quantui-run-status.widget-label {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    height: auto !important;
+    line-height: 1.35 !important;
 }
 
 /* Suppress Jupyter stderr pink in dark palettes */
@@ -1625,6 +1648,9 @@ class _RunContext:
     # is shown on the result card, not only in the log: the run otherwise
     # ends "Done" at a geometry the student did not ask for (audit APP-11).
     preopt_warning: Optional[str] = None
+    # Set when the optimization was skipped because the geometry already is
+    # a QuantUI optimization at this level (DEC-035 item 1): what it was.
+    preopt_skipped: Optional[str] = None
 
 
 # ══ APP CLASS ════════════════════════════════════════════════════════════════
@@ -2206,6 +2232,9 @@ class QuantUIApp:
         self._calc_running: bool = False
         # Set once a run has its result in hand; Cancel is ignored from then on.
         self._run_result_ready: bool = False
+        # Plain-language warnings about the last run (log_utils.RunWarning);
+        # they turn the banner, footer and header chip amber (UX-2, UX-4).
+        self._last_run_warnings: list = []
         # True while the calibration suite runs; Run and calibration exclude
         # each other (audit APP-13).
         self._cal_running: bool = False
@@ -2482,34 +2511,21 @@ class QuantUIApp:
         return _theme.theme_css_block(palette_id)
 
     def _set_activity_indicator(self, state: str = "idle", message: str = "") -> None:
-        """Update the toolbar activity light state and tooltip."""
-        if state == "compute":
-            self._activity_btn.description = "Computing"
-            self._activity_btn.icon = "cog"
-            self._activity_btn.button_style = "warning"
-            self._activity_btn.tooltip = message or "Running compute operations..."
-            return
-        if state == "ui":
-            self._activity_btn.description = "UI Active"
-            self._activity_btn.icon = "bolt"
-            self._activity_btn.button_style = "info"
-            self._activity_btn.tooltip = message or "Running UI operations..."
-            return
+        """Redraw the header status chip.
 
-        self._activity_btn.description = "Idle"
-        self._activity_btn.icon = "circle-o"
-        self._activity_btn.button_style = ""
-        self._activity_btn.tooltip = "No active operations."
+        The chip shows the job state (idle / running / done / done with
+        warnings / failed) from the same source as the workspace footer
+        (``app_workspace.job_state``), so the two never disagree (UX-4).
+        *state* and *message* are kept for callers; brief UI work no longer
+        flashes the chip.
+        """
+        _ws_refresh_status(self)
 
     def _refresh_activity_indicator(self, message: str = "") -> None:
-        """Recompute activity light state from active operation counters."""
-        if self._activity_count <= 0:
-            self._set_activity_indicator("idle")
-            return
-        if self._activity_compute_count > 0:
-            self._set_activity_indicator("compute", message)
-            return
-        self._set_activity_indicator("ui", message)
+        """Recompute the status chip (and footer) from the run state."""
+        self._set_activity_indicator(
+            "compute" if self._activity_compute_count else "idle", message
+        )
 
     def _activity_begin(self, message: str = "", kind: str = "ui") -> None:
         """Mark one operation as active."""
@@ -6882,6 +6898,7 @@ class QuantUIApp:
         # live output mid-run), reset the cancel flag for this fresh run.
         self._calc_running = True
         self._run_result_ready = False
+        self._last_run_warnings = []
         self._cancel_event.clear()
         self.cancel_btn.disabled = False
         self.log_clear_btn.disabled = True
@@ -7149,16 +7166,22 @@ class QuantUIApp:
                 source="live",
             )
 
+            # Plain-language warnings about this result (non-stationary
+            # geometry, unconverged solver, failed pre-optimization, ...).
+            # Set before the step indicator completes: the footer and the
+            # header chip read them when it does (UX-2, UX-4).
+            _extra_warnings = [_preopt_warning] if _preopt_warning else []
+            from quantui.log_utils import collect_run_warnings as _collect_warnings
+
+            self._last_run_warnings = _collect_warnings(
+                result, log_text=log.getvalue(), extra=_extra_warnings
+            )
+
             self.step_progress.complete(2)
             self.step_progress.complete(3)
 
-            # Update completion banner
-            _mol_label = _ana_ctx.label
-            self._completion_mol_lbl.value = (
-                f'<span style="color:{_theme.css.TEXT_STRONG};font-size:13px;font-weight:500">'
-                f"{_mol_label}</span>"
-            )
-            self._completion_banner.layout.display = ""
+            # Completion banner: green, or amber "Completed with warnings".
+            _show_completion_banner(self, _ana_ctx.label, self._last_run_warnings)
             _mark("banner_ready")
 
             # Write structured log footer
@@ -7172,6 +7195,7 @@ class QuantUIApp:
                         cpu_time=_elapsed_cpu,
                         log_text=log.getvalue(),
                         success=True,
+                        extra_warnings=_extra_warnings,
                     )
                 )
             except Exception:
@@ -7330,7 +7354,11 @@ class QuantUIApp:
             _mark("success_done")
             _elapsed_total = _tail_marks["success_done"] - _run_wall_t
             if _save_error is None:
-                self.run_status.value = f"Done in {_elapsed_total:.1f} s."
+                self.run_status.value = f"Done in {_elapsed_total:.1f} s." + (
+                    " Completed with warnings — see Results."
+                    if _has_serious_warnings(self._last_run_warnings)
+                    else ""
+                )
             else:
                 self.run_status.value = (
                     f"Finished in {_elapsed_total:.1f} s — NOT saved: {_save_error}"
@@ -7561,6 +7589,40 @@ class QuantUIApp:
                         f"Atoms: {len(rc.calc_mol.atoms)}\n"
                     )
 
+    def _run_skip_preopt_if_already_optimized(self, rc: _RunContext) -> None:
+        """Untick the run's pre-optimization when it would repeat one.
+
+        When ``rc.calc_mol`` is the final geometry of a saved QuantUI
+        optimization at the same method/basis/charge/multiplicity/solvent,
+        optimizing again only costs time: skip it and say so in the log.
+        """
+        if not rc.preopt:
+            return
+        try:
+            match = _run_find_same_level_optimization(
+                rc.calc_mol, method=rc.method, basis=rc.basis, solvent=rc.solvent
+            )
+        except (OSError, ValueError, TypeError) as exc:
+            logger.debug("same-level optimization lookup failed: %s", exc)
+            return
+        if match is None:
+            return
+        from quantui.app_formatters import friendly_timestamp
+
+        rc.preopt = False
+        rc.preopt_skipped = (
+            f"{match['label']} at {rc.method}/{rc.basis}, "
+            f"{friendly_timestamp(match['timestamp'])}"
+        )
+        rc.log.write(
+            f"\n── Geometry optimization before {rc.ct}: skipped ──\n"
+            "This geometry is already optimized at the same level "
+            f"({rc.preopt_skipped}), so it is used as-is.\n\n"
+        )
+        self.run_status.value = (
+            "Geometry already optimized at this level — skipping the optimization."
+        )
+
     def _run_optional_preopt(self, rc: _RunContext) -> None:
         """Optional QM geometry optimization before the calculation.
 
@@ -7570,11 +7632,10 @@ class QuantUIApp:
         # Frequency and UV-Vis (TD-DFT) both have dedicated seed/pre-opt
         # handling in their own branches so they can layer a seed
         # geometry under the pre-opt step.
-        if rc.preopt and rc.ct not in (
-            "Geometry Opt",
-            "Frequency",
-            "UV-Vis (TD-DFT)",
-        ):
+        if rc.ct in ("Geometry Opt", "Frequency", "UV-Vis (TD-DFT)"):
+            return
+        self._run_skip_preopt_if_already_optimized(rc)
+        if rc.preopt:
             from quantui import optimize_geometry
 
             # Rename user-facing
@@ -7875,6 +7936,7 @@ class QuantUIApp:
 
         # ── Step 1: resolve seed geometry (geo-opt or mode perturbation)
         rc.calc_mol = _run_resolve_seed_geometry(self, rc.calc_mol, log=rc.log)
+        self._run_skip_preopt_if_already_optimized(rc)
 
         # ── Step 2: optional geometry optimization ────────────────────
         #
@@ -7951,7 +8013,7 @@ class QuantUIApp:
                 )
 
         # ── Step 3: frequency analysis ────────────────────────────────
-        if rc.solvent and not rc.preopt:
+        if rc.solvent and not rc.preopt and not rc.preopt_skipped:
             rc.log.write(
                 f"\nNote: PCM ({rc.solvent}) frequencies are only "
                 "meaningful at a geometry optimized in the same "
@@ -8044,6 +8106,7 @@ class QuantUIApp:
         # ── Step 2: optional geometry optimization ────────────────────
         # Renamed from
         # "pre-optimisation" — DFT geom-opt is just geom-opt.
+        self._run_skip_preopt_if_already_optimized(rc)
         if rc.preopt:
             from quantui import optimize_geometry
 

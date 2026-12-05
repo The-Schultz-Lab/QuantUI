@@ -437,25 +437,69 @@ _JOB_COLORS = {
     "idle": _theme.css.TEXT_SUBTLE,
     "running": _theme.css.ACCENT_WARNING,
     "done": _theme.css.ACCENT_SUCCESS,
+    "warn": _theme.css.ACCENT_WARNING,
     "failed": _theme.css.ACCENT_ERROR,
 }
 
 
 def job_state(app: Any) -> tuple[str, str]:
-    """(key, label) for the current job: idle / running / done / failed.
+    """(key, label) for the current job: idle / running / done / warn / failed.
 
-    Read from the existing run state — ``_calc_running`` and the step
-    indicator's last two steps (run, results) — rather than a second copy.
+    The one status source for both the workspace footer and the header chip
+    (UX-4). Read from the existing run state — ``_calc_running``, the
+    compute-activity counter (calibration, isosurfaces), the step indicator's
+    last two steps (run, results) and the last run's warnings — rather than a
+    second copy.
     """
     if bool(getattr(app, "_calc_running", False)):
         calc = getattr(getattr(app, "calc_type_dd", None), "value", "") or ""
         return "running", f"Running {calc}".strip() + "…"
+    if int(getattr(app, "_activity_compute_count", 0) or 0) > 0:
+        return "running", "Computing…"
     states = list(getattr(getattr(app, "step_progress", None), "_states", []) or [])
     if len(states) > 2 and states[2] == "fail":
         return "failed", "Failed"
     if len(states) > 3 and states[3] == "done":
+        from quantui.log_utils import has_serious_warnings
+
+        if has_serious_warnings(getattr(app, "_last_run_warnings", None) or ()):
+            return "warn", "Done — with warnings"
         return "done", "Done"
     return "idle", "Idle"
+
+
+_CHIP_TOOLTIPS = {
+    "idle": "No calculation running.",
+    "running": "A calculation is running.",
+    "done": "The last calculation finished.",
+    "warn": "The last calculation finished with warnings — see Results.",
+    "failed": "The last calculation failed — see Results.",
+}
+
+
+def status_chip_html(key: str, label: str) -> str:
+    """The header status chip: a coloured dot and the job state (UX-4).
+
+    HTML, not a button: it is not a Tab stop and does not look clickable.
+    """
+    color = _JOB_COLORS.get(key, _theme.css.TEXT_SUBTLE)
+    tip = _html.escape(_CHIP_TOOLTIPS.get(key, label), quote=True)
+    return (
+        f'<span title="{tip}" style="display:inline-flex;align-items:center;'
+        "gap:6px;padding:3px 12px;border-radius:14px;white-space:nowrap;"
+        f"border:1px solid {_theme.css.BORDER};font-size:13px;"
+        f'color:{_theme.css.TEXT_BODY}">'
+        f'<span style="color:{color}" aria-hidden="true">&#9679;</span>'
+        f"{_html.escape(label)}</span>"
+    )
+
+
+def refresh_status(app: Any) -> None:
+    """Redraw the header chip and the footer from :func:`job_state`."""
+    chip = getattr(app, "_activity_btn", None)
+    if isinstance(chip, widgets.HTML):
+        chip.value = status_chip_html(*job_state(app))
+    refresh_footer(app)
 
 
 def footer_html(app: Any) -> str:
@@ -671,7 +715,7 @@ def build_workspace(app: Any, *, layout_fn: Any, enabled: bool = True) -> None:
         (getattr(app, "mult_si", None), "value"),
     ):
         if isinstance(w, widgets.Widget) and w.has_trait(trait):
-            w.observe(safe(lambda _ch: refresh_footer(app)), names=trait)
+            w.observe(safe(lambda _ch: refresh_status(app)), names=trait)
 
     app._ws_enabled = False
     app._ws_source = None
@@ -1000,6 +1044,8 @@ __all__ = [
     "finalize_viewer_html",
     "footer_html",
     "job_state",
+    "refresh_status",
+    "status_chip_html",
     "labels_enabled",
     "on_analysis_context_applied",
     "on_result_shown",

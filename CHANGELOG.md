@@ -7,6 +7,37 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Changed
+
+- **Frequency calculations optimize the geometry first by default.**
+  "Geometry optimization before calculation" now starts ticked for
+  Frequency (other calculation types keep it unticked, and each type
+  remembers your own choice). Library and pasted structures are not minima at
+  the chosen level, so frequencies and thermochemistry at them were not
+  meaningful. The optimization is skipped automatically, with a line in the
+  log, when the structure already is the result of a QuantUI optimization
+  (Geometry Opt, Transition State, or a Frequency run that optimized first)
+  at the same method, basis, charge, multiplicity and solvent.
+- **"Completed with warnings" instead of a green tick.** When a result
+  carries a warning (not a stationary point, imaginary frequencies, a
+  calculation or solver that did not converge, a failed optimization before
+  the calculation), the completion banner turns amber and names the warning,
+  the run status says so, the log ends with "completed with warnings", and
+  "Converged: Yes" on a non-stationary Frequency result is no longer green.
+- **Plain-language warnings in the log digest.** Known solver messages (for
+  example the Krylov solver used for Raman activities) are summarised in one
+  sentence that says what they mean for the numbers; the raw lines stay in
+  the full log.
+- **One status for the header and the footer.** The status chip in the
+  header and the workspace footer now show the same job state (Idle,
+  Running…, Done, Done — with warnings, Failed); the chip no longer drops back
+  to "Idle" after a run, and it is no longer a button.
+
+### Fixed
+
+- The run status line next to Cancel wraps instead of being cut off at the
+  panel edge.
+
 ## [0.13.2] - 2026-12-05
 
 ### Changed

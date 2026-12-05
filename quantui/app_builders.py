@@ -1821,6 +1821,7 @@ def build_shared_widgets(
         layout=layout_fn(width="200px", height="36px"),
     )
     app.run_status = widgets.Label()
+    app.run_status.add_class("quantui-run-status")  # wraps (UX-6)
     # Live elapsed-time chip next to the status text — a bg-thread
     # ticker updates it every ~1 s while a calc runs, so even a fully silent
     # native phase (first gradient / Hessian) visibly advances.
@@ -1966,20 +1967,33 @@ def build_shared_widgets(
     app._download_html = widgets.HTML(value="", layout=layout_fn(margin="6px 0 0 0"))
 
 
+def completion_status_html(*, warned: bool) -> str:
+    """The completion banner's leading status words (UX-2)."""
+    if warned:
+        return (
+            f'<span style="color:{_theme.css.ACCENT_WARNING};font-weight:600;'
+            'font-size:13px">&#9888; Completed with warnings — </span>'
+        )
+    return (
+        f'<span style="color:{_theme.css.ACCENT_SUCCESS};font-weight:600;font-size:13px">'
+        "✓ Calculation complete — </span>"
+    )
+
+
 def build_theme_selector(app: Any, *, layout_fn: Any) -> None:
     """Build the theme selector widgets and apply default theme CSS."""
     app._theme_style = widgets.Output(
         layout=layout_fn(height="0px", overflow="hidden", margin="0", padding="0")
     )
-    # A status indicator, not a control: neutral while idle,
-    # coloured only while busy, and styled as a non-clickable chip
-    # (.quantui-status-chip in the app CSS).
-    app._activity_btn = widgets.Button(
-        description="Idle",
-        icon="circle-o",
-        tooltip="No active operations.",
-        button_style="",
-        layout=layout_fn(width="118px", margin="0 8px 0 0"),
+    # A status indicator, not a control (UX-4): plain HTML, so it is not a
+    # Tab stop and does not look clickable. It shows the same job state as
+    # the workspace footer (app_workspace.job_state), so the two always agree.
+    # Kept under its old name: app_viewer hides it in viewer mode.
+    from quantui.app_workspace import status_chip_html
+
+    app._activity_btn = widgets.HTML(
+        value=status_chip_html("idle", "Idle"),
+        layout=layout_fn(margin="0 8px 0 0"),
     )
     app._activity_btn.add_class("quantui-status-chip")
     default_palette = getattr(app, "_user_settings", None)
@@ -2461,7 +2475,9 @@ def build_run_section(app: Any, *, layout_fn: Any) -> None:
                     # timer never crowds/truncates the (longer) status line.
                     widgets.VBox(
                         [app.run_status, app._run_elapsed_lbl],
-                        layout=layout_fn(gap="0px"),
+                        # Takes the rest of the row and may shrink, so a
+                        # long status wraps inside it (UX-6).
+                        layout=layout_fn(gap="0px", flex="1 1 0%", min_width="0"),
                     ),
                 ],
                 layout=layout_fn(align_items="center", gap="8px"),
@@ -3848,20 +3864,28 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
         layout=layout_fn(width="140px"),
     )
     app._completion_mol_lbl = widgets.HTML(value="")
+    # Status word: green "Calculation complete", or amber "Completed with
+    # warnings" when the result carries a warning (app_runflow
+    # .show_completion_banner, UX-2). The note under it names the warning.
+    app._completion_status_html = widgets.HTML(
+        value=completion_status_html(warned=False)
+    )
+    app._completion_note_html = widgets.HTML(
+        value="", layout=layout_fn(display="none", flex="1 1 100%")
+    )
     app._completion_banner = widgets.HBox(
         [
-            widgets.HTML(
-                f'<span style="color:{_theme.css.ACCENT_SUCCESS};font-weight:600;font-size:13px">'
-                "✓ Calculation complete — </span>"
-            ),
+            app._completion_status_html,
             app._completion_mol_lbl,
             app._go_results_btn,
             app._go_analysis_btn,
+            app._completion_note_html,
         ],
         layout=layout_fn(
             display="none",
             align_items="center",
             gap="8px",
+            flex_flow="row wrap",
         ),
     )
     app._completion_banner.add_class("quantui-completion-banner")
