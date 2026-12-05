@@ -15,6 +15,15 @@ from quantui.molecule import Molecule
 from quantui.reorganization_energy import promote_open_shell_hf
 
 OH = Molecule(["O", "H"], [[0.0, 0.0, 0.0], [0.0, 0.0, 0.97]], multiplicity=2)
+# NH2 (2B1): an open shell with no degenerate frontier orbitals. OH is a 2Pi
+# radical whose degenerate pi pair makes the UHF linear-response (TDHF/RPA)
+# eigenproblem nearly singular; on some CPU/BLAS builds LAPACK then fails to
+# converge it, so the excited-state test uses NH2.
+NH2 = Molecule(
+    ["N", "H", "H"],
+    [[0.0, 0.0, 0.1478], [0.0, 0.7958, -0.5174], [0.0, -0.7958, -0.5174]],
+    multiplicity=2,
+)
 
 
 class _Stop(Exception):
@@ -72,7 +81,7 @@ def test_tddft_rhf_open_shell_runs_as_uhf():
     from quantui.tddft_calc import run_tddft_calc
 
     stream = io.StringIO()
-    r = run_tddft_calc(OH, "RHF", "6-31G", nstates=2, progress_stream=stream)
+    r = run_tddft_calc(NH2, "RHF", "6-31G", nstates=2, progress_stream=stream)
     assert r.method == "UHF" and r.scf_variant == "UHF"
     assert r.converged and len(r.excitation_energies_ev) == 2
     assert "TD-DFT failed" not in stream.getvalue()
