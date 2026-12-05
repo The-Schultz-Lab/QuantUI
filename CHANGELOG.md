@@ -7,6 +7,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Changed
+
+- **Menus say why an item is unavailable.** A greyed-out menu item now has a
+  short muted line under it with the reason ("Load a molecule first",
+  "Available after: Single Point, Geometry Opt"), so you no longer have to
+  hover to find out. Screen readers read the reason with the item; the
+  tooltip stays.
+
 ## [0.14.0] - 2026-12-05
 
 ### Added

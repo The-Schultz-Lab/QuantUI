@@ -15,7 +15,8 @@ so the tabs and the menus can never disagree.
 
 Item state is read from those same widgets when a menu opens (and, for Run /
 Cancel, again whenever the real buttons change): an item whose button is
-disabled is disabled too, with a tooltip saying why.
+disabled is disabled too, with a muted line under it (and a tooltip) saying
+why.
 
 The bar can be switched off (System Settings → Menu bar, ``ui.menu_bar``).
 """
@@ -24,6 +25,7 @@ from __future__ import annotations
 
 import html as _html
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
@@ -38,6 +40,12 @@ MENU_OPEN_CLASS = "quantui-menu-open"
 MENU_LIST_CLASS = "quantui-menu-list"
 MENU_ITEM_CLASS = "quantui-menu-item"
 MENU_HEAD_CLASS = "quantui-menu-head"
+# The muted second line under an unavailable item, saying why (UX-22).
+MENU_REASON_CLASS = "quantui-menu-reason"
+MENU_REASON_TEXT_CLASS = "quantui-menu-reason-text"
+# Text token of that line; tests/test_theme_contrast.py checks it clears
+# 4.5:1 on the menu's background (bg_panel) in every palette.
+MENU_REASON_TOKEN = "text_subtle"
 RUN_PANEL_CLASS = "quantui-run-panel"
 EXPORT_ACC_CLASS = "quantui-export-acc"
 ANA_PANEL_CLASS_PREFIX = "quantui-ana-panel-"
@@ -135,6 +143,26 @@ button.jupyter-button.{MENU_ITEM_CLASS}{_NEUTRAL}:disabled {{
     color: var(--q-text-subtle) !important;
     opacity: 0.6 !important;
     cursor: not-allowed !important;
+}}
+/* Why an item is unavailable: a muted line under it, readable without
+   hovering (UX-22). Not faded with the disabled item: it is real text, so
+   it keeps 4.5:1 (theme token MENU_REASON_TOKEN). */
+.{MENU_REASON_CLASS} {{
+    margin: -3px 0 3px !important;
+    padding: 0 16px 0 36px !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-width: 340px;
+}}
+.{MENU_REASON_CLASS} > .widget-html-content {{
+    height: auto !important;
+    line-height: 1.3 !important;
+    white-space: normal !important;
+    background: transparent !important;
+}}
+.{MENU_REASON_CLASS} .{MENU_REASON_TEXT_CLASS} {{
+    font-size: 11.5px;
+    color: var(--q-{MENU_REASON_TOKEN.replace("_", "-")}) !important;
 }}
 .{MENU_HEAD_CLASS} {{
     padding: 6px 12px 2px;
@@ -242,8 +270,9 @@ def menubar_js() -> str:
 class MenuItem:
     """One action in a drop-down.
 
-    ``reason`` returns why the item is unavailable right now (shown as its
-    tooltip), or None when it can be used. ``checked`` makes it a check item
+    ``reason`` returns why the item is unavailable right now (shown as a
+    muted line under the item and in its tooltip), or None when it can be
+    used. ``checked`` makes it a check item
     (or a radio item with ``radio=True``); ``visible`` hides it entirely when
     it does not apply to this app (e.g. Cluster jobs without SLURM).
     """
@@ -872,6 +901,7 @@ def build_menubar(app: Any, *, layout_fn: Any, enabled: bool = True) -> None:
     app._mb_lists = {}
     app._mb_items = {}
     app._mb_entries = {}
+    app._mb_reasons = {}
     viewer_mode = bool(getattr(app, "_viewer_mode", False))
 
     # Scroll targets for the jump actions (classes only; nothing moves).
@@ -941,6 +971,10 @@ def _build_menu(
         btn.on_click(lambda _b, it=entry: choose_item(app, it))
         app._mb_items[entry.key] = (entry, btn)
         children.append(btn)
+        reason = widgets.HTML(value="", layout=layout_fn(display="none"))
+        reason.add_class(MENU_REASON_CLASS)
+        app._mb_reasons[entry.key] = reason
+        children.append(reason)
     if title == "Help":
         children.append(widgets.HTML(value=about_html()))
     menu_list = widgets.VBox(children, layout=layout_fn(display="none"))
@@ -959,8 +993,22 @@ def _build_menu(
 # ---------------------------------------------------------------------------
 
 
+def reason_id(key: str) -> str:
+    """DOM id of an item's reason text (the item's ``aria-describedby``)."""
+    return "quantui-mr-" + re.sub(r"[^A-Za-z0-9_-]", "-", key)
+
+
+def reason_html(key: str, why: str) -> str:
+    """The muted "why unavailable" line under a disabled item (UX-22)."""
+    return (
+        f'<span id="{reason_id(key)}" class="{MENU_REASON_TEXT_CLASS}">'
+        f"{_html.escape(why)}</span>"
+    )
+
+
 def refresh_menu(app: Any, title: str) -> None:
-    """Re-read every item's state (enabled, tooltip, check mark, shown)."""
+    """Re-read every item's state (enabled, reason, tooltip, check mark, shown)."""
+    reasons = getattr(app, "_mb_reasons", {})
     for item in app._mb_entries.get(title, []):
         _entry, btn = app._mb_items[item.key]
         shown = item.visible(app) if item.visible is not None else True
@@ -970,6 +1018,12 @@ def refresh_menu(app: Any, title: str) -> None:
         btn.tooltip = f"Unavailable: {why}" if why else item.tip
         checked = item.checked(app) if item.checked is not None else None
         btn.icon = item_icon(item, checked)
+        line = reasons.get(item.key)
+        if line is not None:
+            # The page script (app_a11y) points the item's aria-describedby
+            # at this text, so screen readers read the reason with the item.
+            line.value = reason_html(item.key, why) if why else ""
+            line.layout.display = "" if (why and shown) else "none"
 
 
 def refresh_open_menu(app: Any) -> None:
@@ -1054,6 +1108,8 @@ def on_menu_bar_setting_changed(app: Any, change: Dict[str, Any]) -> None:
 __all__ = [
     "MENUBAR_CLASS",
     "MENUBAR_CSS",
+    "MENU_REASON_CLASS",
+    "MENU_REASON_TOKEN",
     "MenuItem",
     "about_html",
     "apply_menu_bar_visible",
@@ -1070,6 +1126,8 @@ __all__ = [
     "open_menu",
     "open_molecule_input",
     "push_js",
+    "reason_html",
+    "reason_id",
     "refresh_menu",
     "run_from_menu",
     "run_reason",

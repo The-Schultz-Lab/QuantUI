@@ -11,7 +11,8 @@ What it adds (UI/UX review 2026-12-05, UX-22, UX-23, UX-26):
 
 - **Menu bar semantics:** ``role="menubar"`` / ``"menu"`` / ``"menuitem"``,
   ``aria-haspopup`` and ``aria-expanded`` on the titles, ``aria-disabled`` on
-  unavailable items.
+  unavailable items, and ``aria-describedby`` pointing at the muted line
+  under an unavailable item that says why.
 - **Menu keyboard navigation:** ArrowDown / ArrowUp open a menu and move
   through its enabled items, ArrowLeft / ArrowRight move between menus,
   Home / End jump to the first / last item, Esc closes the menu (the existing
@@ -87,7 +88,8 @@ _A11Y_JS = r"""
   window.__quantuiA11y = true;
   var BAR=".__BAR__", MENU=".__MENU__", TITLE=".__TITLE__", LIST=".__LIST__",
       ITEM=".__ITEM__", OPEN="__OPEN__", PANEL=".__PANEL__", BODY=".__BODY__",
-      BACKDROP=".__BACKDROP__", LIVE=".__LIVE__", CHIP=".__CHIP__";
+      BACKDROP=".__BACKDROP__", LIVE=".__LIVE__", CHIP=".__CHIP__",
+      REASON=".__REASON__";
   var FOCUSABLE="button:not(:disabled), select:not(:disabled), "+
       "input:not(:disabled):not([type=hidden]), textarea:not(:disabled), "+
       "a[href], [tabindex]:not([tabindex='-1'])";
@@ -109,13 +111,20 @@ _A11Y_JS = r"""
       var m=l.closest(MENU), t=m && m.querySelector(TITLE);
       if (t) { set(l,"aria-label", t.textContent.trim()); }
       Array.prototype.forEach.call(l.children, function(c){
-        if (!c.matches(ITEM)) { set(c,"role","presentation"); }
+        // The reason line is read as the item's description instead.
+        if (c.matches(REASON)) { set(c,"aria-hidden","true"); }
+        else if (!c.matches(ITEM)) { set(c,"role","presentation"); }
       });
     });
     all(ITEM).forEach(function(i){
       set(i,"role","menuitem");
       set(i,"tabindex","-1");
       set(i,"aria-disabled", i.disabled ? "true" : "false");
+      // Unavailable item: its muted reason line (the next sibling) becomes
+      // its accessible description (UX-22).
+      var r=i.nextElementSibling, s=r && r.matches(REASON) && r.querySelector("[id]");
+      if (i.disabled && s && shown(r)) { set(i,"aria-describedby", s.id); }
+      else if (i.hasAttribute("aria-describedby")) { i.removeAttribute("aria-describedby"); }
     });
     all(PANEL).forEach(function(p){
       set(p,"role","dialog"); set(p,"aria-modal","true");
@@ -250,6 +259,7 @@ def a11y_js() -> str:
         MENU_ITEM_CLASS,
         MENU_LIST_CLASS,
         MENU_OPEN_CLASS,
+        MENU_REASON_CLASS,
         MENU_TITLE_CLASS,
         MENUBAR_CLASS,
     )
@@ -267,6 +277,7 @@ def a11y_js() -> str:
         "__BACKDROP__": BACKDROP_CLASS,
         "__LIVE__": LIVE_REGION_CLASS,
         "__CHIP__": STATUS_CHIP_CLASS,
+        "__REASON__": MENU_REASON_CLASS,
     }
     js = _A11Y_JS
     # Longest first, so __BAR__ cannot eat part of __BACKDROP__.
