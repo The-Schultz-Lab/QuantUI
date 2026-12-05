@@ -93,6 +93,13 @@ That line **is** the cloud/local boundary:
   container is reclaimed. (This has bitten the project before — see STATUS on
   stale/uncommitted branches.)
 - **Commit identity.** Commits are authored and committed by `Claude <noreply@anthropic.com>` (`git config user.name Claude; git config user.email noreply@anthropic.com`; the cloud environment signs them, so GitHub shows them as Verified), with the maintainer credited by a `Co-authored-by: Jonathan Schultz <nccu-schultz-lab@users.noreply.github.com>` trailer. Never put a personal email or a Claude session link in this public repo's history.
+- **Releasing.** Open a "Release X.Y.Z" PR (version in `pyproject.toml` and
+  `quantui/__init__.py`, a `## [X.Y.Z] - date` CHANGELOG section). When it
+  merges, `.github/workflows/release.yml` tags `vX.Y.Z`, creates the GitHub
+  Release from that CHANGELOG section, publishes to TestPyPI then PyPI, and
+  starts the installer build. To release an older commit: Actions → Release →
+  Run workflow with `publish` ticked and `ref` set to the commit. A cloud
+  session cannot push tags or create releases itself.
 - **Keep planning and code in sync.** If a code change resolves or changes a
   roadmap item, update the planning repo in the same session.
 - Do not create a PR unless asked.

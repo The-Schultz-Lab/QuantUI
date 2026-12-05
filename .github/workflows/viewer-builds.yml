@@ -7,10 +7,11 @@ name: Viewer builds
 #              .sh), UNSIGNED, each silently installed and smoke-tested.
 #   browser    static Voici + Pyodide site (runs entirely in the browser).
 #
-# Runs only when the viewer packaging changes, on demand, or when a GitHub
-# Release is published — never on the normal PR path, so it cannot slow or
-# break regular CI. On a release, the three installers are attached to it
-# (the browser build is published by pages.yml instead).
+# Runs only when the viewer packaging changes, on demand, or for a GitHub
+# Release (published by hand, or created by release.yml, which then starts
+# this workflow with `release_tag`) — never on the normal PR path, so it
+# cannot slow or break regular CI. For a release, the three installers are
+# attached to it (the browser build is published by pages.yml instead).
 
 on:
   push:
@@ -19,7 +20,15 @@ on:
       - ".github/workflows/viewer-builds.yml"
   release:
     types: [published]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        # Set by release.yml after it creates a Release (a Release made with
+        # GITHUB_TOKEN does not trigger the `release` event above): build that
+        # tag and attach the installers to it. Empty = an ordinary test build.
+        description: "Release tag to build and attach installers to (optional)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -32,6 +41,8 @@ jobs:
       version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag || '' }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
@@ -64,6 +75,8 @@ jobs:
       QUANTUI_VERSION: ${{ needs.wheel.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag || '' }}
       - uses: actions/download-artifact@v8
         with:
           name: wheel
@@ -124,11 +137,13 @@ jobs:
   browser:
     name: Browser build (Voici + Pyodide)
     # On a release pages.yml builds and publishes it; no need to twice.
-    if: github.event_name != 'release'
+    if: github.event_name != 'release' && !inputs.release_tag
     needs: wheel
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag || '' }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
@@ -151,7 +166,7 @@ jobs:
 
   attach:
     name: Attach installers to the release
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || inputs.release_tag != ''
     needs: installer
     runs-on: ubuntu-latest
     permissions:
@@ -162,10 +177,10 @@ jobs:
           pattern: installer-*
           path: installers
           merge-multiple: true
-      - name: Upload to ${{ github.event.release.tag_name }}
+      - name: Upload to ${{ github.event.release.tag_name || inputs.release_tag }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: |
           ls -la installers
           # Unsigned installers: publish checksums so a download can at least

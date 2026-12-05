@@ -1,40 +1,134 @@
 name: Release
 
-# M-PYPI PYPI.6. Two triggers:
+# Build once, publish to TestPyPI, then to PyPI. Three ways in:
 #
-#   - A GitHub Release being published (the normal path — PYPI.7): build,
-#     publish to TestPyPI as a sanity check, then publish to PyPI.
-#   - workflow_dispatch: manually run the build+TestPyPI publish WITHOUT
-#     touching production PyPI. Use this to rehearse the pipeline (e.g. a
-#     pyproject.toml packaging change) without cutting a real release.
+#   - Merge a version bump into main (a "Release X.Y.Z" pull request that
+#     changes pyproject.toml). If v<version> is not tagged yet, this workflow
+#     tags that commit, creates the GitHub Release with the version's CHANGELOG
+#     notes, publishes it, and starts the installer build. A pyproject.toml
+#     change that keeps an already-tagged version does nothing.
+#   - Run it by hand (workflow_dispatch):
+#       publish = false (default)   rehearsal: build + TestPyPI only, never PyPI
+#       publish = true, ref = <sha> release the version found at that commit, as
+#                                   a merge would (used to release an older
+#                                   version, e.g. 0.12.0 from its own commit).
+#   - Publish a GitHub Release by hand (the original path): build and publish
+#     that tag, which must match the package version.
+#
+# A release this workflow creates with GITHUB_TOKEN does not start other
+# workflows, which is why the tagging lives here and not in a separate
+# workflow: PyPI Trusted Publishing is registered for this file, so the
+# publish jobs must run in it. Pre-release versions (a, b, rc, dev) stop
+# after TestPyPI.
 #
 # Trusted Publishing (OIDC) is used throughout — no PyPI/TestPyPI API token is
 # stored in this repo. Each publish job authenticates as itself via
-# `id-token: write` and a GitHub Environment (`testpypi` / `pypi`) that must be
-# registered as that environment's Trusted Publisher on the corresponding
-# index. See TODO/roadmaps/23-m-pypi-publishing-roadmap.md PYPI.5.
+# `id-token: write` and a GitHub Environment (`testpypi` / `pypi`).
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "pyproject.toml"
   release:
     types: [published]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Tag, release and publish to PyPI (false = TestPyPI rehearsal only)"
+        type: boolean
+        default: false
+      ref:
+        description: "Commit, branch or tag to build (empty = the branch this run is on)"
+        type: string
+        default: ""
 
-# Least privilege by default: the build job only needs to read the repo. The
-# publish jobs set their own `permissions:` (id-token for OIDC), which
-# replaces this block for those jobs.
+# Least privilege by default: the build job only needs to read the repo. Jobs
+# that need more set their own `permissions:`, which replaces this block.
 permissions:
   contents: read
 
+# One release at a time; never cancel one half-way through publishing.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  # ── Decide what this run does ─────────────────────────────────────────────
+  # Inline shell, not a repo script: a release of an older commit checks out a
+  # tree that may not have such a script.
+  plan:
+    name: Plan the release
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      create: ${{ steps.plan.outputs.create }}
+      publish_pypi: ${{ steps.plan.outputs.publish_pypi }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.ref || github.sha }}
+          fetch-depth: 0  # all tags, to see whether v<version> exists
+
+      - name: Work out version, tag and steps
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          PUBLISH_INPUT: ${{ inputs.publish }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRE: ${{ github.event.release.prerelease }}
+        run: |
+          set -euo pipefail
+          SHA=$(git rev-parse HEAD)
+          VERSION=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          TAG="v$VERSION"
+          PRE=false
+          if echo "$VERSION" | grep -Eq '(a|b|rc|dev)[0-9]*$'; then PRE=true; fi
+          RUN=true; CREATE=false; PYPI=false
+          tagged() { git rev-parse -q --verify "refs/tags/$1" >/dev/null; }
+          case "$EVENT" in
+            release)
+              TAG="$RELEASE_TAG"; PRE="$RELEASE_PRE"
+              [ "$PRE" = true ] || PYPI=true ;;
+            push)
+              if tagged "$TAG"; then
+                echo "$TAG is already tagged; nothing to release."; RUN=false
+              else
+                CREATE=true; [ "$PRE" = true ] || PYPI=true
+              fi ;;
+            workflow_dispatch)
+              if [ "$PUBLISH_INPUT" = true ]; then
+                if tagged "$TAG"; then
+                  echo "::error::$TAG already exists; pick a commit with an untagged version."; exit 1
+                fi
+                CREATE=true; [ "$PRE" = true ] || PYPI=true
+              else
+                TAG=""  # rehearsal
+              fi ;;
+          esac
+          echo "event=$EVENT sha=$SHA version=$VERSION tag=$TAG run=$RUN create=$CREATE pypi=$PYPI pre=$PRE"
+          {
+            echo "run=$RUN"; echo "sha=$SHA"; echo "version=$VERSION"; echo "tag=$TAG"
+            echo "create=$CREATE"; echo "publish_pypi=$PYPI"; echo "prerelease=$PRE"
+          } >> "$GITHUB_OUTPUT"
+
   # ── Build once, reuse the same artifact everywhere ───────────────────────
   # Building only once (rather than in each publish job) guarantees the exact
   # bytes published to TestPyPI are the exact bytes published to PyPI — no
   # window for the source tree to change between the two.
   build:
     name: Build sdist + wheel
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -64,11 +158,10 @@ jobs:
         # and "succeed" on TestPyPI (skip-existing hides the duplicate) and
         # only fail, or worse publish the wrong version, at the PyPI step.
         # Compares the tag with both pyproject.toml and the __version__ of
-        # the wheel just built. Release events only: a workflow_dispatch
-        # rehearsal has no tag.
-        if: github.event_name == 'release'
+        # the wheel just built. Skipped for a rehearsal, which has no tag.
+        if: needs.plan.outputs.tag != ''
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ needs.plan.outputs.tag }}
         run: |
           PYPROJECT_VERSION=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
           WHEEL_VERSION=$(/tmp/wheel-check/bin/python -c "import quantui; print(quantui.__version__)")
@@ -84,7 +177,7 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  # ── TestPyPI — always, on every trigger ──────────────────────────────────
+  # ── TestPyPI — always, on every run that builds ──────────────────────────
   # Runs even for a real release, immediately before the PyPI publish, so a
   # broken build is caught on the sandbox index first rather than on the
   # first production publish attempt.
@@ -111,21 +204,90 @@ jobs:
           # version. Skip rather than fail the job in that case.
           skip-existing: true
 
-  # ── PyPI — only for an actual published, non-pre-release Release ─────────
-  # workflow_dispatch intentionally has no path to this job: a manual
-  # rehearsal run must NEVER be able to publish to production PyPI, so the
-  # `if` below excludes it rather than relying on environment protection
-  # alone as the only safeguard. A GitHub *pre-release* also stops after
-  # TestPyPI: marking a Release as pre-release must not ship it to students.
+  # ── Tag + GitHub Release (merge / manual release runs) ───────────────────
+  # After TestPyPI accepted the build, before PyPI: a failure here stops the
+  # production publish. Notes come from main's CHANGELOG (the current
+  # wording), not from the released commit's copy.
+  create-release:
+    name: Tag and create the GitHub Release
+    needs: [plan, publish-testpypi]
+    if: needs.plan.outputs.create == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # create the tag and the Release
+      actions: write   # start the installer build for the new Release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+
+      - name: Release notes from the CHANGELOG
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          version = os.environ["VERSION"]
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.S | re.M)
+          body = m.group(1).strip() if m else ""
+          if not body:
+              body = f"QuantUI {version}."
+          repo = os.environ["GITHUB_REPOSITORY"]
+          body += f"\n\nFull changelog: https://github.com/{repo}/blob/main/CHANGELOG.md\n"
+          open("release-notes.md", "w", encoding="utf-8").write(body)
+          PY
+          head -20 release-notes.md
+
+      - name: Create the tag and the Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          PRE: ${{ needs.plan.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          # "Latest" only when no newer version has been released already
+          # (releasing an older version afterwards must not take the label).
+          LATEST=true
+          CURRENT=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null || true)
+          if [ -n "$CURRENT" ]; then
+            HIGHEST=$(printf '%s\n%s\n' "${CURRENT#v}" "$VERSION" | sort -V | tail -n 1)
+            [ "$HIGHEST" = "$VERSION" ] || LATEST=false
+          fi
+          ARGS=(--repo "$GITHUB_REPOSITORY" --target "$SHA" --title "QuantUI $VERSION" --notes-file release-notes.md)
+          if [ "$PRE" = true ]; then ARGS+=(--prerelease --latest=false); else ARGS+=("--latest=$LATEST"); fi
+          gh release create "$TAG" dist/* "${ARGS[@]}"
+
+      - name: Start the installer build for this Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          gh workflow run viewer-builds.yml --repo "$GITHUB_REPOSITORY" \
+            --ref "${{ github.event.repository.default_branch }}" -f release_tag="$TAG"
+
+  # ── PyPI — releases of non-pre-release versions only ─────────────────────
+  # A rehearsal run (workflow_dispatch with publish = false) has no path to
+  # this job: plan sets publish_pypi only for a Release event, a merged
+  # version bump or a manual run with publish = true, and never for a
+  # pre-release. Environment protection (a required reviewer on `pypi`)
+  # remains the second safeguard.
   publish-pypi:
     name: Publish to PyPI
-    if: github.event_name == 'release' && !github.event.release.prerelease
-    needs: [build, publish-testpypi]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.publish_pypi == 'true' }}
+    needs: [plan, build, publish-testpypi, create-release]
     runs-on: ubuntu-latest
     environment:
       # Configure this environment with a required reviewer in the repo's
-      # Settings → Environments, so a tag push builds the release but a human
-      # approves the actual publish to production PyPI.
+      # Settings → Environments, so a human approves the actual publish to
+      # production PyPI.
       name: pypi
       url: https://pypi.org/project/quantui/
     permissions:
