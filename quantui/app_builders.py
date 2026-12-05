@@ -183,6 +183,7 @@ def build_status_panel(
     slurm_job_root_env_locked: bool = False,
     slurm_job_root_effective: str = "",
     workspace_layout: bool = True,
+    menu_bar: bool = True,
 ) -> None:
     """Build the System Settings tab panel."""
     cores, mem_gb = get_session_resources_fn()
@@ -342,6 +343,15 @@ def build_status_panel(
         value=bool(workspace_layout),
         description="Two-pane workspace",
         indent=False,
+        layout=layout_fn(width="320px", margin="2px 0 0 0"),
+    )
+    # Menu bar on/off — persisted in ui.*; the handler
+    # (app_menubar.on_menu_bar_setting_changed) shows/hides it live.
+    app.menu_bar_cb = widgets.Checkbox(
+        value=bool(menu_bar),
+        description="Menu bar",
+        indent=False,
+        tooltip="File / Calculate / View / Results / Help menus under the header",
         layout=layout_fn(width="320px", margin="2px 0 0 0"),
     )
     engine_options = [
@@ -533,6 +543,7 @@ def build_status_panel(
             app.viz_default_backend_dd,
             workspace_label,
             app.workspace_layout_cb,
+            app.menu_bar_cb,
             engine_label,
             app.quantum_engine_dd,
             app.quantum_engine_note,
