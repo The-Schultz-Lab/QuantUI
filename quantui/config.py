@@ -831,17 +831,24 @@ def main():
                 print(f"  CCSD correlation   : {{ccsd_correlation:.8f}} Ha")
                 if ccsd_t_correction is not None:
                     print(f"  (T) triples        : {{ccsd_t_correction:.8f}} Ha")
-            # UHF/UKS: mo_energy / mo_occ are (2, n_mo) arrays, not lists;
-            # report the alpha-channel gap, as the app does.
+            # UHF/UKS: mo_energy / mo_occ are (2, n_mo) arrays. As the app
+            # does, report the frontier gap across both spin channels: the
+            # highest occupied to the lowest empty orbital of either spin.
             mo_e = np.asarray(mf.mo_energy)
             mo_o = np.asarray(mf.mo_occ)
             _gap_label = "HOMO-LUMO gap"
-            if mo_e.ndim == 2:
-                mo_e, mo_o = mo_e[0], mo_o[0]
-                _gap_label = "HOMO-LUMO gap (alpha)"
-            n_occ = int((mo_o > 0).sum())
-            if 0 < n_occ < len(mo_e):
-                gap = float(mo_e[n_occ] - mo_e[n_occ - 1]) * 27.211386
+            if mo_e.ndim == 1:
+                mo_e, mo_o = mo_e[None, :], mo_o[None, :]
+            else:
+                _gap_label = "HOMO-LUMO gap (both spin channels)"
+                if mo_o.sum() <= 1:  # one electron: the empty spin is not physical
+                    _keep = [k for k in range(2) if (mo_o[k] > 0).any()]
+                    mo_e, mo_o = mo_e[_keep], mo_o[_keep]
+            _n = [int((o > 0).sum()) for o in mo_o]
+            homos = [e[n - 1] for e, n in zip(mo_e, _n) if n > 0]
+            lumos = [e[n] for e, n in zip(mo_e, _n) if n < len(e)]
+            if homos and lumos:
+                gap = float(min(lumos) - max(homos)) * 27.211386
                 print(f"{{_gap_label}}: {{gap:.4f}} eV")
             print()
 {post_scf_block}

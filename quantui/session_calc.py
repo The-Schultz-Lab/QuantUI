@@ -93,11 +93,9 @@ class SessionResult:
         homo_lumo_gap_ev: HOMO-LUMO gap in electronvolts, or ``None`` if the
             gap cannot be determined (e.g. open-shell UHF with complex orbital
             occupations, or too few occupied orbitals).
-            For a 2-D ``mo_energy`` (UHF/UKS), this is the ALPHA-
-            channel gap only — the beta channel is not computed or reported
-            here. The result card labels this "HOMO-LUMO gap (α)" for an
-            open-shell reference; treat it as a single-channel descriptor,
-            not a complete open-shell orbital spectrum.
+            For a 2-D ``mo_energy`` (UHF/UKS) it is the frontier gap across
+            both spin channels (see :func:`frontier_orbital_energies`), and
+            the result card labels it "HOMO-LUMO gap (both spin channels)".
         converged: ``True`` if the SCF iterations reached the convergence
             threshold; ``False`` if the maximum iteration count was hit.
         n_iterations: Number of SCF macro-iterations completed.  May be

@@ -409,9 +409,10 @@ class TestScriptGeneration:
 
     @pytest.mark.slow
     @pytest.mark.parametrize("method", ["UHF", "PBE"])
-    def test_exported_open_shell_script_prints_alpha_gap(self, tmp_path, method):
+    def test_exported_open_shell_script_prints_frontier_gap(self, tmp_path, method):
         """Audit SCF-6 / UI-11: UHF/UKS printed no HOMO-LUMO gap at all
-        (``isinstance(mo_energy, list)`` is false for PySCF's array)."""
+        (``isinstance(mo_energy, list)`` is false for PySCF's array). Since
+        M-XCHECK it prints the app's both-spin frontier gap, not alpha only."""
         import re
 
         pytest.importorskip("pyscf")
@@ -421,7 +422,9 @@ class TestScriptGeneration:
         # PySCF's verbose log echoes the script source, so anchor on a
         # printed number, not on the f-string text.
         m = re.search(
-            r"^HOMO-LUMO gap \(alpha\): (-?\d+\.\d+) eV$", proc.stdout, re.MULTILINE
+            r"^HOMO-LUMO gap \(both spin channels\): (-?\d+\.\d+) eV$",
+            proc.stdout,
+            re.MULTILINE,
         )
         assert m, proc.stdout[-2000:]
         assert float(m.group(1)) > 0

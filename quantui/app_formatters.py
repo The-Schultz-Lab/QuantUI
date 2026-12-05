@@ -94,25 +94,22 @@ def _method_basis_label(method: str, basis: str, scf_variant: str | None) -> str
     return _esc(label)
 
 
-# Open-shell SCF variants whose orbitals split into separate alpha/beta
-# channels (UHF/UKS: two independent sets; ROHF: a single spatial-orbital
-# set but singly-occupied orbitals that still only have a well-defined
-# alpha-channel HOMO/LUMO in the usual sense).
-_OPEN_SHELL_SCF_VARIANTS = frozenset({"UHF", "UKS", "ROHF", "ROKS"})
+# Unrestricted SCF variants: two independent sets of spin orbitals.
+_UNRESTRICTED_SCF_VARIANTS = frozenset({"UHF", "UKS"})
 
 
 def _homo_lumo_gap_label(scf_variant: str | None) -> str:
-    """ "HOMO-LUMO gap", qualified "(α)" for an open-shell reference.
+    """ "HOMO-LUMO gap", qualified for an unrestricted (UHF/UKS) reference.
 
-    session_calc.py's gap extraction always
-    reads spin channel 0 (alpha) for a 2-D ``mo_energy`` array (its own
-    comment: "UHF: ... use alpha spin for the gap estimate"). The result
-    card never said so, presenting a single-channel number as if it were
-    an unqualified property — silently dropping the beta-channel gap,
-    which can differ meaningfully for an open-shell system.
+    For UHF/UKS the stored gap is the frontier gap across both spin channels
+    (highest occupied to lowest empty orbital of either spin; session_calc's
+    ``frontier_orbital_energies``, audit VIZ-4), so the card says so. It used
+    to say "(α)" after VIZ-4 had already changed the number, which put an
+    α label on a β-LUMO gap (found by the backend cross-check, M-XCHECK).
+    ROHF/ROKS have one set of orbitals: the plain label is right.
     """
-    if scf_variant and scf_variant.upper() in _OPEN_SHELL_SCF_VARIANTS:
-        return "HOMO-LUMO gap (α)"
+    if scf_variant and scf_variant.upper() in _UNRESTRICTED_SCF_VARIANTS:
+        return "HOMO-LUMO gap (both spin channels)"
     return "HOMO-LUMO gap"
 
 
