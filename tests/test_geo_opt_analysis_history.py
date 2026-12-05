@@ -194,7 +194,12 @@ class TestGeoOptPanelActivation:
         ctx = app._build_history_context(saved)
         app._apply_analysis_context(ctx)
         assert "Trajectory" in app._ana_available
-        assert app.traj_accordion.selected_index == 0
+        # Only the primary panel opens (UX-8): Isosurface when the result has
+        # orbitals (the geometry_opt default), Trajectory otherwise.
+        primary = "Isosurface" if "Isosurface" in app._ana_available else "Trajectory"
+        assert app._ana_active == primary
+        expected = 0 if primary == "Trajectory" else None
+        assert app.traj_accordion.selected_index == expected
 
     def test_energies_panel_activates(self, tmp_path, app, geo_opt_result):
         saved = self._save_all(tmp_path, geo_opt_result)

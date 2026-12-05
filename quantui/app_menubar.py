@@ -126,6 +126,11 @@ button.jupyter-button.{MENU_ITEM_CLASS}{_NEUTRAL}:hover:not(:disabled) {{
     background: var(--q-surface-muted-bg) !important;
     color: var(--q-text-strong) !important;
 }}
+/* The theme's focus ring, drawn inside the item so the list does not
+   clip it (theme.focus_ring_css). */
+button.jupyter-button.{MENU_ITEM_CLASS}:focus-visible {{
+    outline-offset: -2px !important;
+}}
 button.jupyter-button.{MENU_ITEM_CLASS}{_NEUTRAL}:disabled {{
     color: var(--q-text-subtle) !important;
     opacity: 0.6 !important;

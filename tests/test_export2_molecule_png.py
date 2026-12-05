@@ -263,6 +263,11 @@ class TestMolPngRealAppWiring:
 
     def test_results_and_analysis_render_together_without_cross_talk(self):
         app, mol = self._app_with_molecule()
+        # Both viewers exist only in the single-column layout (with the
+        # workspace on, the Results tab has no viewer of its own; UX-7).
+        from quantui.app_workspace import apply_workspace_layout
+
+        apply_workspace_layout(app, False)
         app._show_result_3d(mol, extra_output=app._analysis_mol_output)
         results_html = app.result_viz_output.outputs[0]["data"]["text/html"]
         analysis_html = app._analysis_mol_output.outputs[0]["data"]["text/html"]

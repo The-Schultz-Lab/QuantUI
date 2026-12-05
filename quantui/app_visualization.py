@@ -24,13 +24,14 @@ from quantui.app_builders import (
 from quantui.app_workspace import (
     finalize_viewer_html,
     on_result_shown,
+    results_viewer_shown,
     viewer_render_kwargs,
 )
 from quantui.downloads import download_link_html as _download_link_html
 from quantui.orbital_visualization import _GENERIC_CAPTURE_JS, _png_capture_controls
 from quantui.plotly_embed import figure_html as _plotly_figure_html
 from quantui.symmetry import html_irrep
-from quantui.viz_assets import orient_js, orient_view
+from quantui.viz_assets import fit_zoom, fit_zoom_js, orient_js, orient_view
 from quantui.viz_assets import script_json as _script_json
 
 logger = logging.getLogger(__name__)
@@ -149,8 +150,9 @@ def show_result_3d(
         app, "_analysis_mol_output", None
     )
 
-    # Results-tab viewer.
-    if app.result_viz_output is not None:
+    # Results-tab viewer: only without the workspace pane, which is then
+    # the one viewer (UX-7).
+    if app.result_viz_output is not None and results_viewer_shown(app):
         chosen = app._resolve_backend(_VT.STRUCTURE_VIEW_RESULTS)
         if chosen is not None:
             with _viz_render_event(
@@ -2038,6 +2040,11 @@ def on_iso_generate(app: Any, btn: Any) -> None:
         orbital_label = _SURFACE_LABELS[_mode]
     app._iso_render_token = int(getattr(app, "_iso_render_token", 0)) + 1
     render_token = app._iso_render_token
+    # With the workspace on, the surface goes to the pane's viewer (unless
+    # the student keeps it side by side in the panel; app_pane_views).
+    from quantui.app_pane_views import claim_for_surface
+
+    claim_for_surface(app, orbital_label)
     btn.disabled = True
     btn.description = "Generating…"
     # Reveal the inline spinner + light the toolbar activity indicator
@@ -3837,6 +3844,7 @@ def build_reorg_geometry_viewer_html(
     view.setBackgroundColor(bgcolor)
     view.zoomTo()
     orient_view(view, geometries[0]["coordinates"])
+    fit_zoom(view, geometries[0]["coordinates"])
     view_html = view._make_html()
 
     m = re.search(r"3dmolviewer_(\w+)", view_html)
@@ -3983,6 +3991,7 @@ def build_reorg_overlay_html(
     view.setBackgroundColor(bgcolor)
     view.zoomTo()
     orient_view(view, ref_c)
+    fit_zoom(view, ref_c)
     # py3Dmol has no type stubs (ignore_missing_imports); _make_html()
     # genuinely returns str.
     view_html = cast(str, view._make_html())
@@ -4072,6 +4081,7 @@ def build_preopt_preview_html(
     view.setBackgroundColor(bgcolor)
     view.zoomTo()
     orient_view(view, frames[0])
+    fit_zoom(view, frames[0])
     view_html = view._make_html()
 
     n_frames = len(frames)
@@ -4134,6 +4144,7 @@ def build_trajectory_viewer_html(
     view.setBackgroundColor(bgcolor)
     view.zoomTo()
     orient_view(view, _xyz_block_coords(xyzblocks[0]))
+    fit_zoom(view, _xyz_block_coords(xyzblocks[0]))
     view_html = view._make_html()
 
     m = re.search(r"3dmolviewer_(\w+)", view_html)
@@ -4360,7 +4371,7 @@ def build_vib_viewer_html(
         .replace("__BG__", _script_json(bgcolor))
         .replace("__INIT__", str(int(initial_mode)))
         .replace("__ARROWS__", "true" if arrows else "false")
-        .replace("__ORIENT__", orient_js("v", base))
+        .replace("__ORIENT__", orient_js("v", base) + fit_zoom_js("v", base, pad=2.0))
     )
     body = f"{view_html}<script>{js}</script>"
     if capture_class:

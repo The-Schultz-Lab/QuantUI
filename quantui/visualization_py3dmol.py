@@ -217,9 +217,11 @@ def visualize_molecule_py3dmol(
     # Zoom to fit — includes the (now bonded) metal, so it is never off-screen.
     view.zoomTo()
     # Face the camera (a planar molecule in the xz/yz plane was seen edge-on).
-    from quantui.viz_assets import orient_view
+    from quantui.viz_assets import fit_zoom, orient_view
 
     orient_view(view, molecule.coordinates)
+    # Small molecules open filling the viewer, not as a dot (UX-14).
+    fit_zoom(view, molecule.coordinates)
 
     return view
 

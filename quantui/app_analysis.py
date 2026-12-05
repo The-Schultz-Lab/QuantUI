@@ -181,25 +181,30 @@ def build_ana_switcher(app: Any, *, layout_fn: Any) -> None:
 def select_ana_panel(app: Any, name: str) -> None:
     """Mark the primary analysis panel for this result (scroll target).
 
-    Does not collapse other panels — every panel with data stays expanded
-    so students can see trajectory, energies, etc. at once.
+    Does not collapse other panels: one the student opened stays open.
     """
     app._ana_active = name
     app._ana_unavail_html.layout.display = "none"
 
 
 def activate_ana_panel(app: Any, name: str, auto_select: bool = True) -> None:
-    """Mark a panel as available, reveal its content, and expand it."""
+    """Mark a panel as available and reveal its content.
+
+    Only the primary panel (*auto_select*) is expanded; the other panels with
+    data stay collapsed with their titles visible (DEC-009: always in the
+    DOM, content swapped). Expanding every panel made a Frequency result a
+    6,600 px page (UI/UX review 2026-12-05, UX-8).
+    """
     app._ana_available.add(name)
     _set_panel_title_hint(app, name, "")
     if name in app._ana_unavail_msgs:
         app._ana_unavail_msgs[name].layout.display = "none"
         app._ana_content_boxes[name].layout.display = ""
-    for panel_name, acc in zip(app._ana_panel_names, app._ana_accordions):
-        if panel_name == name:
-            acc.selected_index = 0
-            break
     if auto_select:
+        for panel_name, acc in zip(app._ana_panel_names, app._ana_accordions):
+            if panel_name == name:
+                acc.selected_index = 0
+                break
         app._select_ana_panel(name)
 
 
@@ -252,7 +257,23 @@ def deactivate_all_ana_panels(app: Any) -> None:
 
 
 def apply_analysis_context(app: Any, ctx: Any) -> None:
-    """Populate Analysis panels from context and activate panels with data."""
+    """Populate Analysis panels from context and activate panels with data.
+
+    The workspace pane shows the new result's structure; opening the primary
+    panel here does not move a panel viewer into the pane (only a student's
+    own action does, ``app_pane_views``).
+    """
+    from quantui.app_pane_views import reset_for_new_result
+
+    reset_for_new_result(app)
+    app._pv_suppress = True
+    try:
+        _apply_analysis_context(app, ctx)
+    finally:
+        app._pv_suppress = False
+
+
+def _apply_analysis_context(app: Any, ctx: Any) -> None:
     app._deactivate_all_ana_panels()
     # The level of theory of the result now on display (live run or History),
     # for export provenance; the setup dropdowns may describe a different one.

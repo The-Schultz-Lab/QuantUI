@@ -1923,6 +1923,11 @@ class TestShowResult3DAtomic:
         if _render_molecule_html is None:
             pytest.skip("No 3D visualization backend installed")
         app = QuantUIApp()
+        # The Results tab has its own viewer only without the workspace pane
+        # (UX-7); switched without the checkbox, which would save it.
+        from quantui.app_workspace import apply_workspace_layout
+
+        apply_workspace_layout(app, False)
         app._show_result_3d(self._make_water(), extra_output=None)
         assert len(app.result_viz_output.outputs) == 1
         entry = app.result_viz_output.outputs[0]
@@ -1938,6 +1943,14 @@ class TestShowResult3DAtomic:
             pytest.skip("No 3D visualization backend installed")
         app = QuantUIApp()
         mol = self._make_water()
+        for _ in range(3):
+            app._show_result_3d(mol, extra_output=app._analysis_mol_output)
+        assert len(app._analysis_mol_output.outputs) == 1
+        # Workspace on: the pane is the one viewer, the Results tab has none.
+        assert app.result_viz_output.outputs == ()
+        from quantui.app_workspace import apply_workspace_layout
+
+        apply_workspace_layout(app, False)
         for _ in range(3):
             app._show_result_3d(mol, extra_output=app._analysis_mol_output)
         assert len(app._analysis_mol_output.outputs) == 1
@@ -3593,16 +3606,20 @@ class TestAnaSwitcher:
         app._activate_ana_panel("Energies")
         assert app._orb_accordion.selected_index == 0
 
-    def test_activate_panel_no_auto_select_still_expands(self):
+    def test_activate_panel_no_auto_select_stays_collapsed(self):
+        # UX-8 (UI/UX review 2026-12-05): only the primary panel opens; the
+        # rest stay collapsed but visible (DEC-009), content ready.
         app = QuantUIApp()
         app._activate_ana_panel("Energies", auto_select=False)
         assert "Energies" in app._ana_available
-        assert app._orb_accordion.selected_index == 0
+        assert app._orb_accordion.selected_index is None
         assert app._orb_accordion.layout.display == ""
+        assert app._ana_content_boxes["Energies"].layout.display == ""
 
     def test_activate_does_not_collapse_other_accordions(self):
         app = QuantUIApp()
         app._activate_ana_panel("Energies")
+        app._ir_accordion.selected_index = 0  # opened by the student
         app._activate_ana_panel("IR Spectrum", auto_select=False)
         assert app._orb_accordion.selected_index == 0
         assert app._ir_accordion.selected_index == 0

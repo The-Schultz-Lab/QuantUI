@@ -39,6 +39,8 @@ QuantUI/
 │   ├── app_launcher.py       ← `quantui run app` / `quantui view` Voilà launch
 │   ├── app_viewer.py         ← read-only viewer mode (History + Analysis only)
 │   ├── app_workspace.py      ← two-pane workspace: persistent viewer pane, view toolbar, atom list, status footer
+│   ├── app_pane_views.py     ← Populations / Vibrational / Isosurface panels show their 3D view in the pane (one viewer)
+│   ├── app_a11y.py           ← page script for menu ARIA roles + arrow keys, dialog focus, live status region, skip link
 │   ├── app_menubar.py        ← menu bar (File / Calculate / View / Results / Help); items call existing handlers
 │   ├── app_setup_dialog.py   ← modal dialog that moves calc_setup_panel in and back out
 │   ├── app_slurm.py          ← Cluster Jobs tab + SLURM result ingestion
@@ -411,7 +413,8 @@ bail out instead of overwriting newer output.
 
 All 12 panels are **always in the DOM** (`layout.display=""`, `selected_index=None`).
 Unavailable panels show a "Not available — run a X calculation first" placeholder.
-`_activate_ana_panel()` swaps the placeholder for real content and expands the accordion.
+`_activate_ana_panel()` swaps the placeholder for real content; only the primary
+(first auto-selected) panel is expanded, the rest stay collapsed (UX-8).
 `_deactivate_all_ana_panels()` restores placeholders and collapses — never hides.
 
 Source of truth: `_PANEL_META` / `_PANEL_REGISTRY` in `app.py`.
@@ -603,7 +606,7 @@ __init__()
 | `self.method_dd` | `widgets.Dropdown` | Selected QC method |
 | `self.basis_dd` | `widgets.Dropdown` | Selected basis set |
 | `self.calc_type_dd` | `widgets.Dropdown` | Calc type selector |
-| `self.result_viz_output` | `widgets.Output` | 3D molecule rendered after every calc |
+| `self.result_viz_output` | `widgets.Output` | Results-tab 3D molecule; only with the workspace off (the pane is the one viewer otherwise) |
 | `self._last_result_dir` | `Optional[Path]` | Saved result directory from most recent run |
 
 ---

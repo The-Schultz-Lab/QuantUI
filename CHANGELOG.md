@@ -7,6 +7,33 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Changed
+
+- **One 3D viewer with the workspace.** The Populations, Vibrational and
+  Isosurface panels show their 3D view in the workspace pane instead of a
+  viewer of their own: opening the panel, choosing a mode or generating a
+  surface puts it in the pane, with a "Showing … — Back to structure" banner.
+  The Results tab no longer repeats the pane's viewer. For orbitals, "Keep
+  the surface here" shows the surface in its panel next to the plain
+  structure in the pane. With the workspace turned off, every panel keeps its
+  own viewer as before.
+- **Analysis opens one panel.** Only the main panel for the result is
+  expanded; the others stay collapsed with their titles visible (a Frequency
+  result was a 6,600 px page).
+- **Workspace pane before a molecule** shows "Load a molecule to see it here"
+  and a Load molecule button instead of an empty toolbar, measurement panel
+  and atom list.
+- **Narrow windows (< 1100 px):** the stacked pane shows the viewer and
+  scrolls the rest inside itself, so the tabs start much higher; tab labels
+  are no longer clipped (the tab bar scrolls sideways).
+- **Lighting** moved into the pane's view toolbar, next to the viewer it
+  changes.
+- **Setup dialog:** "Open in dialog" sits in the Calculation Setup heading
+  (it was clipped and floating), the heading is not repeated inside the
+  dialog, and the footer note is one line.
+- **Small molecules fill the viewer** when they open (water was a dot in the
+  middle of the viewer).
+
 ### Accessibility
 
 - **Visible keyboard focus.** One `:focus-visible` rule in the theme draws a
