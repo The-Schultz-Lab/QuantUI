@@ -905,6 +905,10 @@ def update_ir_figure(app: Any, mode: str, fwhm: float) -> None:
             descending=getattr(getattr(app, "_ir_axis_dd", None), "value", "descending")
             == "descending",
             labels=getattr(app, "_last_ir_labels", None),
+            # Theme accent, not a fixed blue (2.8:1 on Dark, UX-20).
+            color=_theme.get_palette(
+                str(getattr(getattr(app, "theme_btn", None), "value", "") or "Dark")
+            ).accent_info,
         )
         app._apply_plotly_theme(fig)
         app._last_ir_fig = fig
@@ -1899,6 +1903,7 @@ def show_orbital_diagram(app: Any, result: Any) -> bool:
             max_orbitals=app._orb_n_orb_input.value,
             font_scale=app._orb_font_scale_slider.value,
             show_core=_orb_show_core(app),
+            **_orb_view_kwargs(app),
         )
         _sync_orb_range_inputs(app, fig)
         app._apply_plotly_theme(fig)
@@ -2141,6 +2146,21 @@ def _orb_show_core(app: Any) -> bool:
     return bool(getattr(getattr(app, "_orb_show_core_cb", None), "value", False))
 
 
+def _orb_view_kwargs(app: Any) -> dict:
+    """Responsive width, and the frontier window for the automatic Y range.
+
+    By default the diagram frames ±FRONTIER_WINDOW_EV around the HOMO–LUMO
+    gap so the frontier orbitals stay readable (UX-19); "Show core orbitals"
+    asks for everything, so it fits every level instead.
+    """
+    from quantui.orbital_visualization import FRONTIER_WINDOW_EV
+
+    return {
+        "width": None,
+        "frontier_window_ev": None if _orb_show_core(app) else FRONTIER_WINDOW_EV,
+    }
+
+
 def _sync_orb_range_inputs(app: Any, fig: Any) -> None:
     """Copy the figure's auto Y range into Y min/max without re-rendering."""
     yr = fig.layout.yaxis.range
@@ -2155,15 +2175,20 @@ def _sync_orb_range_inputs(app: Any, fig: Any) -> None:
 
 
 def _orb_screen_html(fig: Any) -> str:
-    """Energy diagram HTML for the panel (fixed width; the panel scrolls
-    sideways on a narrow window rather than clipping the levels)."""
+    """Energy diagram HTML for the panel: fills the panel up to 900 px (it
+    was a fixed 560 px inside a 1,370 px panel, UX-19), and never narrower
+    than 360 px (the panel scrolls sideways rather than clipping levels)."""
 
     html_str = _plotly_figure_html(
         fig,
         full_html=False,
         config={"responsive": True},
     )
-    return f'<div style="overflow-x:auto;max-width:100%">{html_str}</div>'
+    return (
+        '<div style="overflow-x:auto;max-width:100%">'
+        f'<div style="width:100%;max-width:900px;min-width:360px">{html_str}</div>'
+        "</div>"
+    )
 
 
 def on_orb_show_core_changed(app: Any, _change: Any = None) -> None:
@@ -2180,6 +2205,7 @@ def on_orb_show_core_changed(app: Any, _change: Any = None) -> None:
             max_orbitals=app._orb_n_orb_input.value,
             font_scale=app._orb_font_scale_slider.value,
             show_core=_orb_show_core(app),
+            **_orb_view_kwargs(app),
         )
         _sync_orb_range_inputs(app, fig)
         app._apply_plotly_theme(fig)
@@ -2208,6 +2234,7 @@ def on_orb_range_changed(app: Any, _change: Any = None) -> None:
             yrange=(ymin, ymax),
             font_scale=app._orb_font_scale_slider.value,
             show_core=_orb_show_core(app),
+            width=None,
         )
         app._apply_plotly_theme(fig)
         app._last_orb_fig = fig

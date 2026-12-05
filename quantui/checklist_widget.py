@@ -9,7 +9,7 @@ pairs, ``value`` as a tuple of the checked values) so callers are unchanged.
 from __future__ import annotations
 
 import html
-from typing import Any, List, Sequence, Tuple
+from typing import Any, Callable, List, Optional, Sequence, Tuple
 
 import ipywidgets as widgets
 
@@ -17,7 +17,13 @@ import ipywidgets as widgets
 class CheckList(widgets.VBox):
     """Checkboxes for ``(label, value)`` options; empty values are notes."""
 
-    def __init__(self, options: Sequence[Tuple[str, Any]] = (), **kwargs: Any) -> None:
+    def __init__(
+        self,
+        options: Sequence[Tuple[str, Any]] = (),
+        *,
+        safe_cb: Optional[Callable[[Callable], Callable]] = None,
+        **kwargs: Any,
+    ) -> None:
         kwargs.setdefault(
             "layout",
             widgets.Layout(max_height="260px", overflow_y="auto", width="100%"),
@@ -25,7 +31,19 @@ class CheckList(widgets.VBox):
         super().__init__(**kwargs)
         self._options: List[Tuple[str, Any]] = []
         self._boxes: List[Tuple[widgets.Checkbox, Any]] = []
+        self._listeners: List[Callable[[], None]] = []
+        # The app's exception-logging wrapper for the checkbox observers
+        # (an exception in a raw .observe handler vanishes in Voilà).
+        self._safe_cb = safe_cb or (lambda f: f)
         self.options = list(options)
+
+    def on_change(self, callback: Callable[[], None]) -> None:
+        """Call *callback* (no arguments) whenever a box is ticked or unticked."""
+        self._listeners.append(callback)
+
+    def _fire(self, _change: Any = None) -> None:
+        for cb in list(self._listeners):
+            cb()
 
     @property
     def options(self) -> List[Tuple[str, Any]]:
@@ -46,9 +64,11 @@ class CheckList(widgets.VBox):
                 indent=False,
                 layout=widgets.Layout(width="auto", margin="0"),
             )
+            box.observe(self._safe_cb(self._fire), names="value")
             self._boxes.append((box, value))
             rows.append(box)
         self.children = tuple(rows)
+        self._fire()
 
     @property
     def value(self) -> Tuple[Any, ...]:

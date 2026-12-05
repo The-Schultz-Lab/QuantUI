@@ -22,7 +22,7 @@ from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .config import HARTREE_TO_EV
+from .config import HARTREE_TO_EV, HARTREE_TO_KJ_MOL
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +50,7 @@ class CalcSummary:
     converged: Optional[bool] = None
     n_iterations: Optional[int] = None
     status: str = ""
+    timestamp: str = ""
 
     @property
     def energy_ev(self) -> Optional[float]:
@@ -140,10 +141,9 @@ def summary_from_saved_result(data: dict, *, label: str = "") -> CalcSummary:
     formula = data.get("formula", "?")
     method = data.get("method", "?")
     basis = data.get("basis", "?")
-    ts = data.get("timestamp", "")
-    auto_label = f"{formula} {method}/{basis}" + (f" ({ts})" if ts else "")
+    ts = str(data.get("timestamp", "") or "")
     return CalcSummary(
-        label=label or auto_label,
+        label=label or short_label(formula, method, basis, ts),
         formula=formula,
         method=method,
         basis=basis,
@@ -152,7 +152,109 @@ def summary_from_saved_result(data: dict, *, label: str = "") -> CalcSummary:
         converged=data.get("converged"),
         n_iterations=data.get("n_iterations"),
         status="COMPLETED",
+        timestamp=ts,
     )
+
+
+# ============================================================================
+# Labels, ΔE and mismatch warnings (UI/UX review 2026-12-05, UX-18)
+# ============================================================================
+
+
+def _time_parts(timestamp: str) -> Tuple[str, str, str]:
+    """``("2026-12-05", "20:54", "20:54:01")`` from a result timestamp."""
+    from datetime import datetime
+
+    text = str(timestamp or "")
+    for fmt in ("%Y-%m-%d_%H-%M-%S-%f", "%Y-%m-%d_%H-%M-%S", "%Y-%m-%dT%H:%M:%S"):
+        try:
+            dt = datetime.strptime(text[:26], fmt)
+        except ValueError:
+            continue
+        return dt.strftime("%Y-%m-%d"), dt.strftime("%H:%M"), dt.strftime("%H:%M:%S")
+    return "", "", ""
+
+
+def short_label(
+    formula: str,
+    method: str,
+    basis: str,
+    timestamp: str = "",
+    *,
+    precision: str = "minute",
+) -> str:
+    """``"H2O · RHF/3-21G · 20:54"``: what a student reads, not a folder ID.
+
+    *precision* ``"second"`` gives ``20:54:01``; ``"date"`` gives
+    ``2026-12-05 20:54``.
+    """
+    day, hm, hms = _time_parts(timestamp)
+    when = {"second": hms, "date": f"{day} {hm}" if day else ""}.get(precision, hm)
+    return f"{formula} · {method}/{basis}" + (f" · {when}" if when else "")
+
+
+def unique_short_labels(summaries: Sequence[CalcSummary]) -> List[str]:
+    """Short labels for *summaries*; only where two would read the same, the
+    seconds (same day) or the date are added, then a counter."""
+
+    def labels(precision: str) -> List[str]:
+        return [
+            short_label(s.formula, s.method, s.basis, s.timestamp, precision=precision)
+            for s in summaries
+        ]
+
+    out = labels("minute")
+    days = {_time_parts(s.timestamp)[0] for s in summaries}
+    finer = labels("second" if len(days) <= 1 else "date")
+    out = [f if out.count(o) > 1 else o for o, f in zip(out, finer)]
+    base = list(out)
+    seen: dict = {}
+    for i, lbl in enumerate(base):
+        if base.count(lbl) > 1:
+            seen[lbl] = seen.get(lbl, 0) + 1
+            out[i] = f"{lbl} ({seen[lbl]})"
+    return out
+
+
+def relative_energies_kj(
+    summaries: Sequence[CalcSummary], reference_index: int = 0
+) -> List[Optional[float]]:
+    """ΔE in kJ/mol relative to ``summaries[reference_index]`` (None if missing)."""
+    if not summaries:
+        return []
+    ref = summaries[reference_index].energy_hartree
+    return [
+        (
+            None
+            if ref is None or s.energy_hartree is None
+            else (s.energy_hartree - ref) * HARTREE_TO_KJ_MOL
+        )
+        for s in summaries
+    ]
+
+
+def comparison_mismatches(summaries: Sequence[CalcSummary]) -> List[str]:
+    """Plain warnings when the compared results are not like with like.
+
+    Total energies are only directly comparable for the same molecule
+    (formula) at the same method and basis set.
+    """
+    out: List[str] = []
+    formulas = sorted({s.formula for s in summaries})
+    levels = sorted({f"{s.method}/{s.basis}" for s in summaries})
+    if len(formulas) > 1:
+        out.append(
+            f"Different molecules ({', '.join(formulas)}): their total energies "
+            "are not comparable. A reaction energy needs balanced reactants and "
+            "products — use Reaction energy below."
+        )
+    if len(levels) > 1:
+        out.append(
+            f"Different levels of theory ({', '.join(levels)}): total energies "
+            "from different methods or basis sets are not directly comparable. "
+            "Compare energy differences computed at one level instead."
+        )
+    return out
 
 
 # ============================================================================
@@ -160,29 +262,49 @@ def summary_from_saved_result(data: dict, *, label: str = "") -> CalcSummary:
 # ============================================================================
 
 
-def comparison_table_html(summaries: Sequence[CalcSummary]) -> str:
+def comparison_table_html(
+    summaries: Sequence[CalcSummary], *, reference_index: Optional[int] = None
+) -> str:
     """
     Return an HTML ``<table>`` comparing calculation summaries.
 
-    Suitable for ``IPython.display.HTML``.
+    With *reference_index*, a "ΔE (kJ/mol)" column gives each energy relative
+    to that row. Suitable for ``IPython.display.HTML``.
     """
     if not summaries:
         return "<p><em>No calculations to compare.</em></p>"
 
+    show_de = reference_index is not None and len(summaries) > 1
+    rel = relative_energies_kj(summaries, reference_index or 0) if show_de else []
     header = (
         "<tr>"
-        "<th style='text-align:left; padding:6px 12px;'>Label</th>"
-        "<th style='text-align:left; padding:6px 12px;'>Formula</th>"
-        "<th style='text-align:left; padding:6px 12px;'>Method / Basis</th>"
+        "<th style='text-align:left; padding:6px 12px;'>Result</th>"
         "<th style='text-align:right; padding:6px 12px;'>Energy (Ha)</th>"
-        "<th style='text-align:right; padding:6px 12px;'>HOMO–LUMO gap (eV)</th>"
+        + (
+            "<th style='text-align:right; padding:6px 12px;'>ΔE (kJ/mol)</th>"
+            if show_de
+            else ""
+        )
+        + "<th style='text-align:right; padding:6px 12px;'>HOMO–LUMO gap (eV)</th>"
         "<th style='text-align:center; padding:6px 12px;'>Converged</th>"
         "<th style='text-align:center; padding:6px 12px;'>Iterations</th>"
         "</tr>"
     )
 
     rows: List[str] = []
-    for s in summaries:
+    for k, s in enumerate(summaries):
+        de_cell = ""
+        if show_de:
+            if k == reference_index:
+                de_txt = "0 (reference)"
+            elif rel[k] is None:
+                de_txt = "—"
+            else:
+                de_txt = f"{rel[k]:+.2f}"
+            de_cell = (
+                "<td style='padding:4px 12px; text-align:right; "
+                f"font-family:monospace;'>{de_txt}</td>"
+            )
         e_str = f"{s.energy_hartree:.8f}" if s.energy_hartree is not None else "—"
         g_str = f"{s.homo_lumo_gap_ev:.4f}" if s.homo_lumo_gap_ev is not None else "—"
         c_str = "✅" if s.converged else ("❌" if s.converged is not None else "—")
@@ -193,10 +315,13 @@ def comparison_table_html(summaries: Sequence[CalcSummary]) -> str:
             # on every other row in Dark theme.
             f"<tr style='background:var(--q-bg-panel, transparent);"
             f"color:var(--q-text-body, inherit)'>"
-            f"<td style='padding:4px 12px;'>{_esc(s.label)}</td>"
-            f"<td style='padding:4px 12px;'>{_esc(s.formula)}</td>"
-            f"<td style='padding:4px 12px;'>{_esc(s.method)} / {_esc(s.basis)}</td>"
+            # The label names formula, method/basis and time ("H2O ·
+            # RHF/3-21G · 20:54"): one line (table-layout:auto below, as
+            # Jupyter's table CSS is fixed-layout).
+            "<td style='padding:4px 12px; white-space:nowrap; text-align:left;'>"
+            f"{_esc(s.label)}</td>"
             f"<td style='padding:4px 12px; text-align:right; font-family:monospace;'>{e_str}</td>"
+            f"{de_cell}"
             f"<td style='padding:4px 12px; text-align:right; font-family:monospace;'>{g_str}</td>"
             f"<td style='padding:4px 12px; text-align:center;'>{c_str}</td>"
             f"<td style='padding:4px 12px; text-align:center;'>{i_str}</td>"
@@ -205,7 +330,8 @@ def comparison_table_html(summaries: Sequence[CalcSummary]) -> str:
 
     return (
         '<div style="overflow-x:auto;">'
-        '<table style="border-collapse:collapse; width:100%; font-size:14px;">'
+        '<table style="border-collapse:collapse; width:100%; font-size:14px; '
+        'table-layout:auto;">'
         "<thead style='background:var(--q-surface-muted-bg, #f0f4f8);"
         f"color:var(--q-text-strong, inherit)'>{header}</thead>"
         f"<tbody>{''.join(rows)}</tbody>"
@@ -305,4 +431,92 @@ def plot_comparison(
 
     fig.suptitle(title or "Calculation Comparison", fontsize=14, fontweight="bold")
     fig.tight_layout()
+    return fig
+
+
+# ============================================================================
+# Plotly comparison chart (in-app; themed by the caller's colours)
+# ============================================================================
+
+
+def plot_comparison_plotly(
+    summaries: Sequence[CalcSummary],
+    *,
+    reference_index: int = 0,
+    bar_color: str = "#2563eb",
+    gap_color: str = "#7c3aed",
+    font_color: Optional[str] = None,
+    grid_color: Optional[str] = None,
+    axis_color: Optional[str] = None,
+):
+    """ΔE (kJ/mol, vs ``summaries[reference_index]``) and HOMO–LUMO gap bars.
+
+    Total energies of a few hundred Hartree differ in the third decimal, so
+    bars of absolute energies all look the same height (UX-18): relative
+    energies in kJ/mol are what a student can read and compare. Bar labels are
+    the summaries' short labels. Colours come from the caller (the app passes
+    theme colours); the defaults suit a light page.
+    """
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+
+    labels = [s.label for s in summaries]
+    rel = relative_energies_kj(summaries, reference_index)
+    gaps = [s.homo_lumo_gap_ev for s in summaries]
+    has_e = any(v is not None for v in rel)
+    has_gap = any(g is not None for g in gaps)
+    panels = [p for p, ok in (("e", has_e), ("gap", has_gap)) if ok]
+    ref_label = labels[reference_index] if labels else ""
+    titles = {
+        "e": f"ΔE vs {ref_label} (kJ/mol)",
+        "gap": "HOMO–LUMO gap (eV)",
+    }
+    fig = make_subplots(
+        rows=1,
+        cols=max(1, len(panels)),
+        subplot_titles=[titles[p] for p in panels] or ["No energies to compare"],
+        horizontal_spacing=0.12,
+    )
+    for col, panel in enumerate(panels, start=1):
+        if panel == "e":
+            ys = [v if v is not None else 0.0 for v in rel]
+            text = [f"{v:+.2f}" if v is not None else "n/a" for v in rel]
+            color = bar_color
+            hover = "%{x}<br>ΔE = %{y:+.2f} kJ/mol<extra></extra>"
+        else:
+            ys = [g if g is not None else 0.0 for g in gaps]
+            text = [f"{g:.2f}" if g is not None else "n/a" for g in gaps]
+            color = gap_color
+            hover = "%{x}<br>gap = %{y:.3f} eV<extra></extra>"
+        fig.add_trace(
+            go.Bar(
+                x=labels,
+                y=ys,
+                text=text,
+                textposition="outside",
+                cliponaxis=False,
+                marker_color=color,
+                hovertemplate=hover,
+                showlegend=False,
+            ),
+            row=1,
+            col=col,
+        )
+    fig.update_layout(
+        height=360,
+        margin=dict(l=60, r=20, t=50, b=90),
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        bargap=0.35,
+    )
+    if font_color:
+        fig.update_layout(font=dict(color=font_color))
+        fig.update_annotations(font=dict(color=font_color))
+    axis = {}
+    if grid_color:
+        axis["gridcolor"] = grid_color
+    if axis_color:
+        axis.update(linecolor=axis_color, zerolinecolor=axis_color)
+    fig.update_xaxes(tickangle=-20, automargin=True, **axis)
+    fig.update_yaxes(automargin=True, zeroline=True, **axis)
     return fig

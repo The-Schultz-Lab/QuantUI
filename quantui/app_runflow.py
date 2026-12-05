@@ -452,6 +452,10 @@ def on_run_clicked(app: Any, btn: Any) -> None:
     # Claim the run on this (main) thread, before the worker starts: the
     # worker used to set the flag itself, leaving a window for a second run.
     app._begin_run_lock()
+    from quantui.app_builders import refresh_results_empty_state
+
+    # The card was just cleared: "A calculation is running…" until it lands.
+    refresh_results_empty_state(app, has_card=False)
     threading.Thread(target=app._run_in_thread, daemon=True).start()
 
 
@@ -2286,22 +2290,46 @@ def on_compare_refresh(app: Any, btn: Any) -> None:
     app._populate_compare_list()
 
 
+def _compare_warning_html(warnings: list) -> str:
+    """Amber box naming why the compared energies are not like with like."""
+    if not warnings:
+        return ""
+    items = "".join(f'<li style="margin:2px 0">{html.escape(w)}</li>' for w in warnings)
+    return (
+        f'<div style="border:1px solid {_theme.css.ACCENT_WARNING};'
+        f"background:{_theme.css.SURFACE_WARNING_BG};border-radius:6px;"
+        f'padding:8px 12px;margin:8px 0;font-size:13px;color:{_theme.css.TEXT_BODY}">'
+        f'<b style="color:{_theme.css.ACCENT_WARNING}">&#9888; These results are '
+        "not directly comparable</b>"
+        f'<ul style="margin:4px 0 0;padding-left:18px">{items}</ul></div>'
+    )
+
+
 def on_compare(app: Any, btn: Any, *, layout_fn: Any) -> None:
-    """Render selected saved results in the Compare tab."""
+    """Render selected saved results in the Compare tab.
+
+    Any selection is allowed, with an amber warning when the molecules or
+    levels of theory differ; energies are shown as ΔE in kJ/mol relative to
+    the first ticked result, with short labels instead of folder IDs, and the
+    chart follows the theme (UX-18; DEC-035 item 4).
+    """
     from pathlib import Path
 
     selected = app.compare_select.value
     if not selected or selected == ("",):
         return
     app.compare_output.clear_output(wait=True)
-    from quantui import (
+    from quantui import summary_from_saved_result
+    from quantui.comparison import (
+        comparison_mismatches,
         comparison_table_html,
-        summary_from_saved_result,
+        unique_short_labels,
     )
     from quantui.results_storage import load_result
 
     summaries = []
     valid_dirs: list[Any] = []
+    datas: list[dict] = []
     for path_str in selected:
         if not path_str:
             continue
@@ -2309,42 +2337,47 @@ def on_compare(app: Any, btn: Any, *, layout_fn: Any) -> None:
             data = load_result(Path(path_str))
             summaries.append(summary_from_saved_result(data))
             valid_dirs.append(Path(path_str))
+            datas.append(data)
         except Exception as exc:
             with app.compare_output:
                 display(
                     HTML(
-                        '<p style="color:#ef4444">Error loading result: '
+                        f'<p style="color:{_theme.css.ACCENT_ERROR}">'
+                        "Error loading result: "
                         f"{html.escape(str(exc))}</p>"
                     )
                 )
     if not summaries:
         return
+    # Repeats of the same calculation get their date (and a counter) added.
+    for s_, lbl in zip(summaries, unique_short_labels(summaries)):
+        s_.label = lbl
+    app._compare_last_selection = tuple(selected)
     # λ comparison: screening candidates by reorganization energy is
     # the workflow this calculation type exists for, and a single λ is hard to
     # judge without others beside it.
-    _reorg_entries = []
-    for d in valid_dirs:
-        try:
-            _rd = load_result(d)
-            if _rd.get("calc_type") == "reorganization_energy":
-                _reorg_entries.append((_rd.get("formula", d.name), _rd))
-        except Exception:  # noqa: BLE001 — already reported above
-            pass
+    _reorg_entries = [
+        (d.get("formula", p.name), d)
+        for p, d in zip(valid_dirs, datas)
+        if d.get("calc_type") == "reorganization_energy"
+    ]
 
     with app.compare_output:
-        display(HTML(comparison_table_html(summaries)))
+        if len(summaries) > 1:
+            display(HTML(_compare_warning_html(comparison_mismatches(summaries))))
+        display(HTML(comparison_table_html(summaries, reference_index=0)))
         if _reorg_entries:
             from quantui.app_formatters import reorg_comparison_html
 
             display(HTML(reorg_comparison_html(_reorg_entries)))
         if len(summaries) > 1:
-            _chart = _comparison_chart_html(summaries)
+            _chart = _comparison_chart_html(summaries, app=app)
             if _chart:
                 display(HTML(_chart))
         if valid_dirs:
             btns = []
             for s, rdir in zip(summaries, valid_dirs):
-                short = f"{s.formula} {s.method}/{s.basis}"
+                short = s.label
                 button = widgets.Button(
                     description=f"→ Analyse  {short}"[:48],
                     button_style="info",
@@ -2366,10 +2399,41 @@ def on_compare(app: Any, btn: Any, *, layout_fn: Any) -> None:
             display(widgets.VBox(btns, layout=layout_fn(gap="4px")))
 
 
+def rerender_compare_for_theme(app: Any) -> None:
+    """Redraw the last comparison so its chart takes the new theme colours."""
+    last = getattr(app, "_compare_last_selection", None)
+    if not last or not getattr(app.compare_output, "outputs", ()):
+        return
+    if tuple(app.compare_select.value) != tuple(last):
+        return
+    app._on_compare(None)
+
+
+def sync_compare_controls(app: Any) -> None:
+    """Empty state / "tick two" hint / Compare button, from the list (UX-17)."""
+    sel = getattr(app, "compare_select", None)
+    if sel is None:
+        return
+    has_results = any(val not in ("", None) for _lbl, val in sel.options)
+    loading = any("loading" in str(lbl) for lbl, _v in sel.options)
+    n = len(sel.value)
+    empty = getattr(app, "_compare_empty_html", None)
+    if empty is not None:
+        empty.layout.display = "none" if (has_results or loading) else ""
+    sel.layout.display = "" if (has_results or loading) else "none"
+    hint = getattr(app, "_compare_hint_html", None)
+    if hint is not None:
+        hint.layout.display = "" if has_results and n < 2 else "none"
+    app.compare_btn.layout.display = "" if n >= 2 else "none"
+    app.compare_clear_btn.layout.display = "" if n >= 1 else "none"
+
+
 def on_compare_clear(app: Any, btn: Any) -> None:
     """Clear Compare tab selection and output area."""
     app.compare_select.value = ()
     app.compare_output.clear_output()
+    app._compare_last_selection = None
+    sync_compare_controls(app)
 
 
 def on_past_refresh(app: Any, btn: Any) -> None:
@@ -3569,34 +3633,39 @@ def refresh_results_browser(app: Any) -> None:
         app._refresh_freq_seed_options()
 
 
-def _comparison_chart_html(summaries: Any) -> str:
-    """Render the comparison chart as an inline PNG ``<img>`` ("" on failure).
+def _comparison_chart_html(summaries: Any, *, app: Any = None) -> str:
+    """The comparison chart as an in-app Plotly figure ("" on failure).
 
-    As a PNG: display(fig) printed "<Figure size 1000x500 with 2 Axes>" under
-    Voila, where no inline backend is active.  The figure is always closed so
-    repeated comparisons do not accumulate open matplotlib figures.
+    ΔE (kJ/mol) relative to the first result plus the HOMO–LUMO gap, in the
+    current theme's colours, rendered through ``plotly_embed.figure_html``
+    (DEC-010). It replaced a white matplotlib PNG of absolute energies
+    (UX-18).
     """
     try:
-        import base64 as _b64
-        import io as _io
+        from quantui.comparison import plot_comparison_plotly
+        from quantui.plotly_embed import figure_html
 
-        import matplotlib.pyplot as plt
-
-        from quantui import plot_comparison
-
-        fig = plot_comparison(summaries)
-        try:
-            _buf = _io.BytesIO()
-            fig.savefig(_buf, format="png", dpi=100, bbox_inches="tight")
-        finally:
-            plt.close(fig)
-        _png = _b64.b64encode(_buf.getvalue()).decode("ascii")
-    except Exception:  # noqa: BLE001 — chart is optional; the table is shown
+        palette_id = str(
+            getattr(getattr(app, "theme_btn", None), "value", "") or "Dark"
+        )
+        palette = _theme.get_palette(palette_id)
+        tc = _theme.plotly_colors(palette_id)
+        fig = plot_comparison_plotly(
+            summaries,
+            reference_index=0,
+            bar_color=palette.accent_info,
+            gap_color=palette.accent_purple,
+            font_color=tc["font_color"],
+            grid_color=tc["grid_color"],
+            axis_color=tc["axis_line_color"],
+        )
+        body = figure_html(fig, config={"displaylogo": False, "responsive": True})
+    except Exception as exc:  # noqa: BLE001 — chart is optional; the table is shown
+        logger.warning("comparison chart failed: %s", exc)
         return ""
     return (
-        f'<img src="data:image/png;base64,{_png}" '
-        'style="max-width:100%;background:#ffffff;'
-        'border-radius:6px;margin:10px 0" alt="Comparison chart">'
+        '<div class="quantui-compare-chart" style="max-width:900px;margin:10px 0" '
+        f'aria-label="Comparison chart">{body}</div>'
     )
 
 
@@ -3609,9 +3678,9 @@ def refresh_comparison(app: Any) -> None:
         return
     summaries = [summary_from_session_result(r) for r in app._results]
     with app.comparison_output:
-        display(HTML(comparison_table_html(summaries)))
+        display(HTML(comparison_table_html(summaries, reference_index=0)))
         if len(summaries) > 1:
-            _chart = _comparison_chart_html(summaries)
+            _chart = _comparison_chart_html(summaries, app=app)
             if _chart:
                 display(HTML(_chart))
 
@@ -3623,8 +3692,9 @@ def populate_compare_list(app: Any) -> None:
 
     dirs = list_results()
     if not dirs:
-        app.compare_select.options = [("(no saved results)", "")]
+        app.compare_select.options = []
         app.compare_btn.disabled = True
+        sync_compare_controls(app)
         return
     options = []
     for d in dirs:
@@ -3642,3 +3712,4 @@ def populate_compare_list(app: Any) -> None:
             options.append((d.name, str(d)))
     app.compare_select.options = options
     app.compare_btn.disabled = False
+    sync_compare_controls(app)

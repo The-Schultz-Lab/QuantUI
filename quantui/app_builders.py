@@ -2191,7 +2191,9 @@ def build_molecule_section(
     app.xyz_btn = widgets.Button(
         description="Load XYZ", button_style="info", icon="upload"
     )
-    app.xyz_msg = widgets.Label()
+    # HTML on its own row (not a Label beside the buttons): an error lists
+    # every bad line and must wrap, not run off the panel (UX-16).
+    app.xyz_msg = widgets.HTML(value="", layout=layout_fn(width="100%"))
 
     # File upload: the bytes travel over the widget
     # channel, so it works on a remote Voilà/OnDemand session too.
@@ -2259,9 +2261,11 @@ def build_molecule_section(
             ),
             app.xyz_area,
             widgets.HBox(
-                [app.xyz_btn, app.xyz_cleanup_btn, app.xyz_msg],
+                [app.xyz_btn, app.xyz_cleanup_btn],
                 layout=layout_fn(gap="8px", align_items="center", flex_wrap="wrap"),
             ),
+            app.xyz_msg,
+            app.xyz_table_note,
             app.xyz_table_header,
             app.xyz_table_box,
             widgets.HBox(
@@ -2831,14 +2835,19 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     # saved in user settings.
     app._ir_axis_dd = widgets.Dropdown(
         options=[
-            ("4000 → 400 cm⁻¹ (high → low)", "descending"),
-            ("400 → 4000 cm⁻¹ (low → high)", "ascending"),
+            # Direction only: the range always covers every computed mode,
+            # which can lie above 4000 cm⁻¹ (UX-20).
+            ("High → low wavenumber", "descending"),
+            ("Low → high wavenumber", "ascending"),
         ],
         value=_persisted_ir_axis(app),
         description="Axis:",
         style={"description_width": "40px"},
         layout=layout_fn(width="270px", margin="0 8px 0 0"),
-        tooltip="Wavenumber direction for the IR and Raman plots; 4000 → 400 is the FTIR convention",
+        tooltip=(
+            "Wavenumber direction for the IR and Raman plots; high → low is "
+            "the FTIR convention"
+        ),
     )
 
     # Line shape (Broadened only), frequency scale factor and y axis.
@@ -4152,7 +4161,23 @@ def build_compare_section(app: Any, *, layout_fn: Any, rdkit_available: bool) ->
     from quantui.checklist_widget import CheckList
 
     # Checkboxes, not a Ctrl/Shift-click list box.
-    app.compare_select = CheckList(options=[("(no saved results)", "")])
+    app.compare_select = CheckList(
+        options=[("(no saved results)", "")],
+        safe_cb=getattr(app, "_safe_cb", None),
+    )
+    # Before any saved result: what to do, instead of an empty list and a
+    # Compare button (UX-17). After: a hint until two are ticked.
+    app._compare_empty_html = widgets.HTML(
+        f'<p style="font-size:14px;color:{_theme.css.TEXT_BODY};margin:4px 0 8px">'
+        "No saved calculations yet. Run or load at least two calculations; "
+        "they appear here automatically.</p>",
+        layout=layout_fn(display="none"),
+    )
+    app._compare_hint_html = widgets.HTML(
+        f'<span style="font-size:12px;color:{_theme.css.TEXT_SECONDARY}">'
+        "Tick at least two results to compare them.</span>",
+        layout=layout_fn(display="none"),
+    )
     app.compare_refresh_btn = widgets.Button(
         description="Refresh",
         button_style="",
@@ -4178,10 +4203,13 @@ def build_compare_section(app: Any, *, layout_fn: Any, rdkit_available: bool) ->
         [
             widgets.HTML(
                 f'<p style="color:{_theme.css.TEXT_SECONDARY};font-size:13px;margin:4px 0 8px">'
-                "Tick two or more saved calculations to compare them side by side.</p>"
+                "Tick two or more saved calculations to compare them side by side. "
+                "Energies are shown relative to the first one ticked.</p>"
             ),
             widgets.HBox([app.compare_refresh_btn]),
+            app._compare_empty_html,
             app.compare_select,
+            app._compare_hint_html,
             widgets.HBox(
                 [app.compare_btn, app.compare_clear_btn],
                 layout=layout_fn(gap="8px", margin="6px 0"),
@@ -4244,6 +4272,10 @@ def build_compare_section(app: Any, *, layout_fn: Any, rdkit_available: bool) ->
     # Deferred to a background startup task (loads every saved result) — see
     # app._start_deferred_startup_tasks. Placeholder until then.
     app.compare_select.options = [("⏳ loading saved results…", "")]
+    from quantui.app_runflow import sync_compare_controls
+
+    app.compare_select.on_change(lambda: sync_compare_controls(app))
+    sync_compare_controls(app)
 
 
 def build_output_tab(app: Any, *, layout_fn: Any) -> None:
@@ -4702,3 +4734,87 @@ def build_issue_widgets(app: Any, *, layout_fn: Any) -> None:
         ),
     )
     app._issue_overlay.add_class("quantui-drawer")
+
+
+# ── Results tab empty state (UX-15) ─────────────────────────────────────────
+
+_RESULTS_EMPTY_TEXT = (
+    "No result yet. Load a molecule and press <b>Run Calculation</b> on the "
+    "Calculate tab, or open a past calculation from History."
+)
+_RESULTS_RUNNING_TEXT = (
+    "A calculation is running. Its result appears here when it finishes."
+)
+
+
+def _results_empty_html(running: bool) -> str:
+    text = _RESULTS_RUNNING_TEXT if running else _RESULTS_EMPTY_TEXT
+    return (
+        f'<p style="font-size:14px;color:{_theme.css.TEXT_BODY};margin:4px 0 8px">'
+        f"{text}</p>"
+    )
+
+
+def build_results_empty_state(app: Any, *, layout_fn: Any) -> None:
+    """The Results tab before any result: what to do, with two shortcuts.
+
+    Before UX-15 the tab showed only the Export accordion. Visibility follows
+    the result card (``result_output``): see :func:`refresh_results_empty_state`.
+    """
+    app._results_empty_html = widgets.HTML(_results_empty_html(running=False))
+    app._results_empty_calc_btn = widgets.Button(
+        description="Go to Calculate",
+        icon="flask",
+        button_style="",
+        layout=layout_fn(width="auto"),
+    )
+    app._results_empty_history_btn = widgets.Button(
+        description="Open History",
+        icon="history",
+        button_style="",
+        layout=layout_fn(width="auto"),
+    )
+    app._results_empty_box = widgets.VBox(
+        [
+            app._results_empty_html,
+            widgets.HBox(
+                [app._results_empty_calc_btn, app._results_empty_history_btn],
+                layout=layout_fn(gap="8px", flex_wrap="wrap"),
+            ),
+        ],
+        layout=layout_fn(
+            border=f"1px dashed {_theme.css.BORDER}",
+            border_radius="6px",
+            padding="12px 16px",
+            margin="0 0 12px",
+        ),
+    )
+    app._results_empty_box.add_class("quantui-results-empty")
+
+    def _to_tab(name: str) -> None:
+        app.root_tab.selected_index = app._tab_index(name)
+
+    app._results_empty_calc_btn.on_click(lambda _b: _to_tab("calculate"))
+    app._results_empty_history_btn.on_click(lambda _b: _to_tab("history"))
+    safe = getattr(app, "_safe_cb", lambda f: f)
+    app.result_output.observe(
+        safe(lambda _ch: refresh_results_empty_state(app)), names="outputs"
+    )
+
+
+def refresh_results_empty_state(app: Any, *, has_card: Any = None) -> None:
+    """Show the empty state while the Results tab has no result card.
+
+    *has_card* overrides the check of ``result_output.outputs`` (a cleared
+    Output only reports empty once the browser syncs it back).
+    """
+    box = getattr(app, "_results_empty_box", None)
+    if box is None:
+        return
+    if has_card is None:
+        has_card = bool(getattr(app.result_output, "outputs", ()))
+    running = bool(getattr(app, "_calc_running", False))
+    app._results_empty_html.value = _results_empty_html(running=running)
+    app._results_empty_calc_btn.layout.display = "none" if running else ""
+    app._results_empty_history_btn.layout.display = "none" if running else ""
+    box.layout.display = "none" if has_card else ""

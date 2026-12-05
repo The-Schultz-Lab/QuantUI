@@ -34,6 +34,23 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   warnings and the time. The complete output is one click away under
   **Show full log**, and is still saved with the result. The log no longer
   jumps back to the banner at the top when a run ends.
+- **Compare shows energy differences.** The chart and table now give ΔE in
+  kJ/mol relative to the first ticked result (plus the HOMO–LUMO gap), with
+  short labels such as "H2O · RHF/3-21G · 20:54" instead of result folder
+  names. Any results can still be compared, but an amber note says when
+  they are for different molecules or at different methods or basis sets,
+  whose total energies are not directly comparable. The chart follows the
+  theme. Before any calculation is saved, Compare says what to do, and the
+  Compare button appears once two results are ticked.
+- **Results tab before the first result** explains what to do, with buttons
+  to the Calculate tab and to History, instead of a blank page.
+- **Energy-level diagram:** fills the panel width (up to 900 px) and by
+  default frames ±15 eV around the HOMO–LUMO gap, so the frontier orbitals
+  are readable; the Y range fields or "Show core orbitals" show the rest.
+  Symmetry labels are subscripted (a₁, b₂).
+- **IR spectrum:** the sticks use the theme's accent colour (the fixed blue
+  was hard to see on dark themes), the highest band no longer sits on the
+  plot edge, and the axis option reads "High → low wavenumber".
 - **One status for the header and the footer.** The status chip in the
   header and the workspace footer now show the same job state (Idle,
   Running…, Done, Done — with warnings, Failed); the chip no longer drops back
@@ -48,6 +65,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   version header, and its [CONFIG]/[INPUT] echo); the saved log keeps them.
 - The first run's output no longer starts glued to the "Output and any
   errors appear here…" placeholder.
+- Invalid XYZ input: the error now lists every bad line ("Line 5: 'Xx' is
+  not an element symbol"), wraps instead of running off the panel, and is
+  shown in the error colour; the atom table is greyed out with a note while
+  it does not match the text, and a successful load fills it with the loaded
+  molecule.
 
 ## [0.13.2] - 2026-12-05
 

@@ -399,16 +399,33 @@ def count_core_orbitals(info: OrbitalInfo) -> int:
     return int(sum(1 for e in info.mo_energies_ev[: info.n_occupied] if e < cutoff))
 
 
+# Default view of the in-app energy diagram: this many eV below the HOMO and
+# above the LUMO. Showing every virtual (up to +95 eV at 3-21G) left HOMO and
+# LUMO in a sliver of the plot (UI/UX review 2026-12-05, UX-19).
+FRONTIER_WINDOW_EV = 15.0
+
+
+def _plotly_irrep(label: str) -> str:
+    """``"4a1"`` → ``"4a<sub>1</sub>"`` (Plotly text supports ``<sub>``)."""
+    from quantui.symmetry import html_irrep
+
+    m = re.fullmatch(r"(\d*)(.+)", str(label))
+    if not m:
+        return _html_escape(str(label))
+    return m.group(1) + html_irrep(m.group(2))
+
+
 def plot_orbital_diagram_plotly(
     info: OrbitalInfo,
     *,
     max_orbitals: int = 20,
     yrange: Optional[Tuple[float, float]] = None,
     title: Optional[str] = None,
-    width: int = 560,
+    width: Optional[int] = 560,
     height: int = 520,
     font_scale: float = 1.0,
     show_core: bool = True,
+    frontier_window_ev: Optional[float] = None,
 ):
     """Interactive Plotly orbital energy-level diagram.
 
@@ -428,7 +445,12 @@ def plot_orbital_diagram_plotly(
     title:
         Custom plot title; defaults to ``"Orbital Energy Levels — {formula}"``.
     width, height:
-        Figure dimensions in pixels.
+        Figure dimensions in pixels. ``width=None`` lets the figure fill its
+        container (the app caps it with CSS).
+    frontier_window_ev:
+        With no explicit *yrange*, limit the automatic Y range to this many
+        eV below the HOMO and above the LUMO; the subtitle says how many
+        levels are outside it. ``None`` (default) fits every level shown.
     show_core:
         When ``False``, leave out core orbitals (:func:`count_core_orbitals`)
         so the auto Y range frames the valence levels; the subtitle says how
@@ -468,7 +490,7 @@ def plot_orbital_diagram_plotly(
     irreps = info.irreps if info.irreps and len(info.irreps) == n_total else None
 
     def _sym(idx: int) -> str:
-        return f" ({irreps[idx]})" if irreps else ""
+        return f" ({_plotly_irrep(irreps[idx])})" if irreps else ""
 
     # One column per spin channel. Restricted: a single centred column.
     # Unrestricted (UHF/UKS): alpha left, beta right, each with its own
@@ -609,11 +631,21 @@ def plot_orbital_diagram_plotly(
 
     span = max(shown) - min(shown)
     margin = max(0.5, span * 0.08 + 0.5)
+    clipped = False
     if yrange is None:
         y_min = min(shown) - margin
         y_max = max(shown) + margin
+        if frontier_window_ev is not None and frontier_window_ev > 0:
+            lo = float(homo_e) - float(frontier_window_ev)
+            hi = float(lumo_e) + float(frontier_window_ev)
+            if y_min < lo or y_max > hi:
+                y_min, y_max = max(y_min, lo), min(y_max, hi)
+                clipped = True
     else:
         y_min, y_max = yrange
+    # Levels drawn but outside the view: say so rather than hide them
+    # silently (the default frontier window, or a Y range set by hand).
+    n_outside = sum(1 for e in shown if e < y_min or e > y_max)
 
     subtitles = []
     if irreps and info.irrep_caption:
@@ -623,10 +655,19 @@ def plot_orbital_diagram_plotly(
         subtitles.append(
             f"{n_core_hidden} core orbital{s_} hidden (tick Show core orbitals)"
         )
+    if n_outside:
+        s_ = "s" if n_outside > 1 else ""
+        where = (
+            f"beyond ±{frontier_window_ev:g} eV of the gap"
+            if clipped
+            else "outside the Y range"
+        )
+        subtitles.append(f"{n_outside} level{s_} {where} not shown (widen Y range)")
 
     fig = go.Figure(data=traces)
     fig.update_layout(
         width=width,
+        autosize=width is None,
         height=height,
         margin=dict(l=60, r=110, t=50 + 18 * len(subtitles), b=30),
         title=dict(

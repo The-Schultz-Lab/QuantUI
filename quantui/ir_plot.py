@@ -79,10 +79,15 @@ def _default_xrange(freqs_real: tuple) -> List[float]:
     """
     if not freqs_real:
         return [float(_DEFAULT_XRANGE[0]), float(_DEFAULT_XRANGE[1])]
-    margin = 100.0
+    # At least 100 cm⁻¹, or 4 % of the span: a 4788 cm⁻¹ stick 100 cm⁻¹ from
+    # the edge of a 4500 cm⁻¹ axis still sat on the frame (UX-20).
+    span = max(_DEFAULT_XRANGE[1], max(freqs_real)) - min(
+        _DEFAULT_XRANGE[0], min(freqs_real)
+    )
+    margin = max(100.0, 0.04 * span)
     lo = min(_DEFAULT_XRANGE[0], min(freqs_real) - margin)
     hi = max(_DEFAULT_XRANGE[1], max(freqs_real) + margin)
-    return [float(lo), float(hi)]
+    return [float(max(0.0, lo)), float(hi)]
 
 
 def _grid_for_range(xrange: List[float]) -> np.ndarray:
@@ -190,6 +195,7 @@ def plot_ir_spectrum(
     scale_factor: float = 1.0,
     lineshape: str = "lorentzian",
     yaxis_mode: str = "intensity",
+    color: str = "#2563eb",
 ) -> go.Figure:
     """Return a Plotly figure for the IR absorption spectrum.
 
@@ -214,6 +220,9 @@ def plot_ir_spectrum(
             and height normalization (see the module docstring).
         yaxis_mode: ``"intensity"`` (default, km/mol) or
             ``"transmittance"`` (%T, bands pointing down).
+        color: Line, stick and marker colour. The app passes the theme's
+            info accent so the spectrum reads on every palette (UX-20); the
+            default suits a white page.
 
     Returns:
         :class:`plotly.graph_objects.Figure` ready for display or wrapping
@@ -288,7 +297,7 @@ def plot_ir_spectrum(
                 x=_xgrid,
                 y=y_plot,
                 mode="lines",
-                line=dict(color="#2563eb", width=1.5),
+                line=dict(color=color, width=1.5),
                 name="IR (broadened)",
                 hovertemplate=hover,
             )
@@ -311,7 +320,7 @@ def plot_ir_spectrum(
                 x=x_stick,
                 y=y_stick,
                 mode="lines",
-                line=dict(color="#2563eb", width=2),
+                line=dict(color=color, width=2),
                 name="IR (stick)",
                 hoverinfo="skip",
             )
@@ -338,7 +347,7 @@ def plot_ir_spectrum(
                 x=list(freqs_real),
                 y=tips,
                 mode="markers",
-                marker=dict(color="#1d4ed8", size=6),
+                marker=dict(color=color, size=6),
                 name="IR (peaks)",
                 showlegend=False,
                 customdata=extra,

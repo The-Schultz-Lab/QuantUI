@@ -136,6 +136,9 @@ from quantui.app_builders import (
     build_output_tab as _bld_build_output_tab,
 )
 from quantui.app_builders import (
+    build_results_empty_state as _bld_build_results_empty_state,
+)
+from quantui.app_builders import (
     build_results_section as _bld_build_results_section,
 )
 from quantui.app_builders import (
@@ -161,6 +164,9 @@ from quantui.app_builders import (
 )
 from quantui.app_builders import (
     mol_input_children as _bld_mol_input_children,
+)
+from quantui.app_builders import (
+    refresh_results_empty_state as _bld_refresh_results_empty_state,
 )
 from quantui.app_exports import (
     export_molecule_and_label as _exp_export_molecule_and_label,
@@ -431,6 +437,9 @@ from quantui.app_runflow import (
 )
 from quantui.app_runflow import (
     refresh_ts_product_options as _run_refresh_ts_product_options,
+)
+from quantui.app_runflow import (
+    rerender_compare_for_theme as _run_rerender_compare_for_theme,
 )
 from quantui.app_runflow import (
     resolve_seed_geometry as _run_resolve_seed_geometry,
@@ -1054,6 +1063,10 @@ button.jupyter-button.quantui-history-recent:not(.mod-info):not(.mod-success):no
 .quantui-completion-banner.is-warning {
     border-color: var(--q-accent-warning);
     background: var(--q-surface-warning-bg);
+}
+/* XYZ atom table that does not match the text above it (UX-16). */
+.quantui-xyz-stale {
+    opacity: 0.45;
 }
 /* The run status line wraps instead of being cut off at the panel edge
    (UX-6): long progress lines ("IR intensities: 9/24 ... remaining"). */
@@ -2104,6 +2117,7 @@ class QuantUIApp:
         charge_mult_suggest_output: Any
         clear_btn: Any
         _completion_banner: Any
+        _results_empty_box: Any
         _completion_mol_lbl: Any
         comparison_output: Any
         export_btn: Any
@@ -2601,6 +2615,8 @@ class QuantUIApp:
         # the current folder.
         if self._is_tab(new, "files"):
             self._refresh_file_browser()
+        if self._is_tab(new, "results"):
+            _bld_refresh_results_empty_state(self)
         # The GPU badge is filled in by a background probe; when it finishes
         # before the browser's widgets connect (instantly, without gpu4pyscf)
         # the update is lost and the row says "checking…" forever. Re-send it.
@@ -3123,6 +3139,9 @@ class QuantUIApp:
         # in _build_compare_section.
         _rtp = list(self.results_tab_panel.children)
         _rtp.insert(_rtp.index(self._to_analysis_btn), self.advanced_accordion)
+        # Empty state first: the tab was blank but for Export (UX-15).
+        _bld_build_results_empty_state(self, layout_fn=_layout)
+        _rtp.insert(0, self._results_empty_box)
         self.results_tab_panel.children = tuple(_rtp)
 
         self._slurm_jobs_tab_index = None
@@ -4486,6 +4505,8 @@ class QuantUIApp:
         _last_pes = getattr(self, "_last_pes_result", None)
         if _last_pes is not None:
             self._show_pes_scan_result(_last_pes)
+        # The Compare chart bakes the palette's colours in too (UX-18).
+        _run_rerender_compare_for_theme(self)
         # Re-render BOTH 3D molecule viewers so scene_bgcolor updates
         # immediately. This used to call _refresh_calc_mol_viewer directly,
         # which covered the Calculate tab only — the Analysis-tab viewer kept

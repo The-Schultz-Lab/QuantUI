@@ -560,6 +560,10 @@ def history_load_results(
             with app.result_output:
                 display(HTML(app._format_past_result(data, result_dir=result_dir)))
             app._result_dir_label.layout.display = "none"
+            # A card is shown: hide the "No result yet" state (UX-15).
+            _empty = getattr(app, "_results_empty_box", None)
+            if _empty is not None:
+                _empty.layout.display = "none"
         with timer.stage("mol_reconstruction"):
             mol = app._mol_from_result_dir(result_dir, data)
         if mol is not None:
