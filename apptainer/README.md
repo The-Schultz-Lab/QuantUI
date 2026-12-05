@@ -316,6 +316,35 @@ shielding, 1D PES scan, and Reorganization Energy; PCM implicit solvent
 
 ---
 
+## Collecting Report Issue submissions
+
+Students can report a problem from the app's **Report Issue** button. By
+default the report (with a snapshot of the session) is saved only on the
+student's own account (`~/.quantui/logs/issues.db`), and the dialog says so.
+
+For a course deployment, for example on NCShare, point
+`QUANTUI_ISSUE_DIR` at a folder you can read and students can write to.
+Every report is then also written there as one JSON file
+(`<UTC time>-<login>-<id>.json`: the description, the login name and the
+session snapshot), and the dialog tells students that **their instructor**
+sees it. If a student's copy cannot be written there, the dialog says so
+and asks them to give you the issue number.
+
+A drop-box folder lets students add reports without reading each other's:
+
+```bash
+mkdir -p /shared/course/quantui-issues
+chmod 1733 /shared/course/quantui-issues   # write + enter for all, no listing, sticky
+```
+
+Set the variable where the students' QuantUI kernel starts, for example in
+the Apptainer image (`%environment` in `quantui.def`), with
+`apptainer exec --env QUANTUI_ISSUE_DIR=/shared/course/quantui-issues …`, or
+in the JupyterHub spawner environment. Students' home folders keep their own
+copy either way.
+
+---
+
 ## Distributing to students
 
 The `.sif` is a single self-contained file — share it however is convenient:

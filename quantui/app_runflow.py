@@ -2535,6 +2535,11 @@ def on_issue_btn(app: Any, _unused: Any = None) -> None:
         return
     app._issue_textarea.value = ""
     app._issue_status_html.value = ""
+    app._issue_cancel_btn.description = "Cancel"
+    # Who sees the report depends on the deployment (DEC-035 item 8).
+    from quantui.app_builders import issue_intro_html
+
+    app._issue_intro_html.value = issue_intro_html()
     app._issue_overlay.layout.display = ""
 
 
@@ -2544,7 +2549,11 @@ def on_issue_cancel(app: Any, _unused: Any = None) -> None:
 
 
 def on_issue_submit(app: Any, *, issue_tracker_mod: Any) -> None:
-    """Persist issue text and hide overlay on success."""
+    """Save the report (and send it to the instructor when configured).
+
+    The dialog stays open with a confirmation that says where the report
+    went; Cancel becomes Close.
+    """
     text = app._issue_textarea.value.strip()
     if not text:
         app._issue_status_html.value = (
@@ -2554,16 +2563,44 @@ def on_issue_submit(app: Any, *, issue_tracker_mod: Any) -> None:
         return
     app._issue_submit_btn.disabled = True
     try:
-        issue_id = issue_tracker_mod.log_issue(
-            description=text,
-            context=app._build_issue_context(),
-            session_id=app._session_id,
-        )
+        context = app._build_issue_context()
+        if hasattr(issue_tracker_mod, "report_issue"):
+            receipt = issue_tracker_mod.report_issue(
+                description=text, context=context, session_id=app._session_id
+            )
+            issue_id, sent_to, send_error = (
+                receipt.issue_id,
+                receipt.sent_to,
+                receipt.send_error,
+            )
+        else:  # a stand-in module with only log_issue (tests, older callers)
+            issue_id = issue_tracker_mod.log_issue(
+                description=text, context=context, session_id=app._session_id
+            )
+            sent_to = send_error = None
+        if sent_to is not None:
+            msg, color = (
+                f"&#10003; Issue #{issue_id} sent to your instructor. Thank you!",
+                _theme.css.ACCENT_SUCCESS,
+            )
+        elif send_error:
+            msg, color = (
+                f"&#9888; Issue #{issue_id} was saved on this computer, but it "
+                "could not be sent to your instructor's folder "
+                f"({html.escape(send_error)}). Please tell your instructor "
+                "the issue number.",
+                _theme.css.ACCENT_WARNING,
+            )
+        else:
+            msg, color = (
+                f"&#10003; Issue #{issue_id} saved on this computer. Thank you!",
+                _theme.css.ACCENT_SUCCESS,
+            )
         app._issue_status_html.value = (
-            f'<span style="color:{_theme.css.ACCENT_SUCCESS};font-size:12px">'
-            f"&#10003; Issue #{issue_id} saved. Thank you!</span>"
+            f'<span style="color:{color};font-size:12px">{msg}</span>'
         )
-        app._issue_overlay.layout.display = "none"
+        app._issue_textarea.value = ""
+        app._issue_cancel_btn.description = "Close"
     except Exception as exc:
         app._issue_status_html.value = f'<span style="color:{_theme.css.ACCENT_ERROR};font-size:12px">Save failed: {html.escape(str(exc))}</span>'
     finally:

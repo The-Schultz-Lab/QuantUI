@@ -794,6 +794,7 @@ Everything incl. the app server and notebook smoke tests: `pip install -e ".[pys
 | `QUANTUI_LOG_DIR` | `~/.quantui/logs` | Where perf_log and event_log live |
 | `QUANTUI_FREQ_PARALLEL` | (unset / off) | When truthy (`1`, `true`, `yes`, `on`), fan out IR-intensity finite-difference SCFs across CPU worker processes. Same as the System Settings checkbox; **overrides** the saved setting when set. Reference SCF + Hessian still use gpu4pyscf when available. Requires ≥4 cores and ≥2 atoms. |
 | `QUANTUI_SETTINGS_PATH` | `~/.quantui/settings.json` | User-preferences file (`user_settings.py`); override for tests |
+| `QUANTUI_ISSUE_DIR` | (unset) | Instructor's folder for Report Issue submissions (`issue_tracker.report_issue` writes one JSON per report); the dialog then says "your instructor" sees it (DEC-035 item 8) |
 | `QUANTUI_DISABLE_GPU` | (unset) | Force CPU even when gpu4pyscf and a device are present |
 | `QUANTUI_CHECKPOINT_DIR` | `~/.quantui/checkpoints` | Interactive checkpoint/resume store |
 | `QUANTUI_ENABLE_SLURM` | (unset / off) | Offer the SLURM batch backend (needs `sbatch`) |

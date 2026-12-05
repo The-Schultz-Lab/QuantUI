@@ -4675,6 +4675,38 @@ def build_help_section(app: Any, *, layout_fn: Any) -> None:
     app.help_tab_panel.add_class("quantui-drawer")
 
 
+def issue_intro_html() -> str:
+    """Report Issue heading plus who will see the report (DEC-035 item 8)."""
+    from quantui import issue_tracker
+
+    audience = issue_tracker.issue_audience()
+    if audience == issue_tracker.AUDIENCE_INSTRUCTOR:
+        who = (
+            "Sent to <b>your instructor</b>, with your username and a snapshot "
+            "of this session (molecule, settings, recent steps). A copy stays "
+            "on this computer."
+        )
+    elif audience == issue_tracker.AUDIENCE_CLUSTER_LOCAL:
+        who = (
+            "Saved in your own QuantUI folder on this cluster, with a snapshot "
+            "of this session. It is <b>not sent to anyone</b> automatically: "
+            "tell your instructor the issue number shown after you submit."
+        )
+    else:
+        who = (
+            "Saved <b>on this computer</b> with a snapshot of the session. "
+            "It is not sent anywhere."
+        )
+    # Theme tokens, not fixed light-theme browns: on dark palettes the panel
+    # background follows the theme and #92400e/#78350f text was unreadable.
+    return (
+        '<p style="font-size:13px;font-weight:600;margin:0 0 6px;'
+        f'color:{_theme.css.ACCENT_WARNING}">&#9872; Report Issue</p>'
+        f'<p style="font-size:12px;color:{_theme.css.TEXT_BODY};margin:0 0 8px">'
+        f"{who}</p>"
+    )
+
+
 def build_issue_widgets(app: Any, *, layout_fn: Any) -> None:
     """Build issue-report widgets shown from the top toolbar."""
     app._issue_btn = widgets.Button(
@@ -4706,18 +4738,12 @@ def build_issue_widgets(app: Any, *, layout_fn: Any) -> None:
     )
     app._issue_cancel_btn.add_class("quantui-issue-cancel")  # Esc target
     app._issue_status_html = widgets.HTML()
+    # Says who sees the report: the instructor (collection folder set, e.g.
+    # on NCShare) or nobody but this computer (DEC-035 item 8).
+    app._issue_intro_html = widgets.HTML(issue_intro_html())
     app._issue_overlay = widgets.VBox(
         [
-            # Theme tokens, not fixed light-theme browns: on dark palettes the
-            # panel background follows the theme and #92400e/#78350f text was
-            # nearly unreadable.
-            widgets.HTML(
-                '<p style="font-size:13px;font-weight:600;margin:0 0 6px;'
-                f'color:{_theme.css.ACCENT_WARNING}">&#9872; Report Issue</p>'
-                f'<p style="font-size:12px;color:{_theme.css.TEXT_BODY};margin:0 0 8px">'
-                "Saved on this computer with a snapshot of the session, for the "
-                "developers.</p>"
-            ),
+            app._issue_intro_html,
             app._issue_textarea,
             widgets.HBox(
                 [app._issue_submit_btn, app._issue_cancel_btn],

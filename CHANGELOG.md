@@ -51,6 +51,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **IR spectrum:** the sticks use the theme's accent colour (the fixed blue
   was hard to see on dark themes), the highest band no longer sits on the
   plot edge, and the axis option reads "High → low wavenumber".
+- **Report Issue can reach your instructor.** A course deployment (for
+  example on NCShare) can set `QUANTUI_ISSUE_DIR` to a folder the instructor
+  reads; each report is then also saved there, and the dialog says that your
+  instructor sees it (with your username and a snapshot of the session).
+  Without it the dialog says the report stays on this computer; on a cluster
+  session without a folder it asks you to tell your instructor the issue
+  number. The confirmation now stays visible after Submit.
 - **One status for the header and the footer.** The status chip in the
   header and the workspace footer now show the same job state (Idle,
   Running…, Done, Done — with warnings, Failed); the chip no longer drops back

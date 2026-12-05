@@ -1719,6 +1719,7 @@ class QuantUIApp:
         _issue_cancel_btn: Any
         _issue_overlay: Any
         _issue_status_html: Any
+        _issue_intro_html: Any
         _issue_submit_btn: Any
         _issue_textarea: Any
         _cal_accordion: Any
