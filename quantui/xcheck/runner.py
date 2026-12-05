@@ -670,6 +670,8 @@ def _check_tddft(case: XCase, path: str, data: Dict[str, Any]) -> List[CheckRow]
     # Degenerate states may come back in either order: compare per
     # degenerate group (sums), which is what a spectrum shows anyway.
     for q in ("oscillator_strengths", "rotatory_strengths_velocity"):
+        if q not in r:
+            continue  # open shell: no closed-shell rotatory-strength reference
         qv = uv.get(q)
         rv = r[q]
         if qv is not None and len(qv) == len(rv):
@@ -681,6 +683,8 @@ def _check_tddft(case: XCase, path: str, data: Dict[str, Any]) -> List[CheckRow]
             if not qv and not any(abs(x) > 1e-6 for x in rv):
                 continue  # achiral: both empty/zero, nothing to compare
         rows.append(compare(case.case_id, path, q, qv, rv, note=note))
+    if "_oscillator_strengths_own" not in r:
+        return rows
     own = r["_oscillator_strengths_own"]
     worst = max(
         (abs(a - b) for a, b in zip(own, r["oscillator_strengths"])), default=0.0

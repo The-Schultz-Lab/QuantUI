@@ -204,6 +204,22 @@ CASES: Tuple[XCase, ...] = (
         description="TD-DFT excitation energies and oscillator strengths.",
     ),
     XCase(
+        "td-nh2-uhf-631g",
+        "tddft",
+        ("N", "H", "H"),
+        (
+            (0.0, 0.0, 0.1478),
+            (0.0, 0.7958, -0.5174),
+            (0.0, -0.7958, -0.5174),
+        ),
+        "UHF",
+        "6-31G",
+        multiplicity=2,
+        options={"nstates": 3},
+        description="Open-shell excitations: the lowest roots, not just the "
+        "ones the solver reaches when asked for exactly nstates.",
+    ),
+    XCase(
         "opt-h2o-rhf-sto3g",
         "geometry_opt",
         ("O", "H", "H"),

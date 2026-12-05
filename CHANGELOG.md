@@ -7,6 +7,23 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-05
+
+### Fixed
+
+- **UV-Vis (TD-DFT) could miss low-lying excited states**, mostly for
+  open-shell molecules: the iterative solver, asked for exactly the number
+  of states wanted, sometimes converged to higher roots and skipped lower
+  ones (for example the 4.5 eV state of the OH radical). QuantUI now solves
+  for a few extra states and reports the lowest ones requested, so spectra
+  include every low-energy band. Open-shell UV-Vis results from earlier
+  versions should be recomputed.
+
+### Changed
+
+- The backend cross-check's TD-DFT reference solves for extra states too and
+  now includes an open-shell case.
+
 ## [0.13.0] - 2026-12-05
 
 This release adds a built-in cross-check of QuantUI's numbers against its
@@ -1706,7 +1723,8 @@ Initial public scaffolding of the QuantUI package: `quantui` package with
 `calculator.py`, basic notebook launcher, Apptainer container definition,
 MIT license, and project metadata.
 
-[Unreleased]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.11.0...v0.11.1

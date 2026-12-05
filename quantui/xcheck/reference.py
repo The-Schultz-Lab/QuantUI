@@ -599,16 +599,28 @@ def tddft(
     mol = build_mol(atoms, coords, basis, charge, multiplicity)
     mf = build_scf(mol, method)
     mf.kernel()
-    if method.upper() in ("RHF",):
+    if method.upper() in ("RHF", "UHF"):
         td = mf.TDHF()
     else:
         td = mf.TDDFT()
-    td.nstates = int(nstates)
+    # The Davidson solver converges to the roots its start vectors reach, so
+    # asking for exactly n states can skip low ones. Solve for plenty more
+    # and keep the lowest n: this is the reference for "the lowest n".
+    td.nstates = int(nstates) + 10
     td.conv_tol = 1e-9
     td.verbose = 0
     td.kernel()
-    omega = np.asarray(td.e, dtype=float)
+    keep = np.argsort(np.asarray(td.e, dtype=float))[: int(nstates)]
+    omega = np.asarray(td.e, dtype=float)[keep]
     hartree_ev = _nist().HARTREE2EV
+    f_all = np.asarray(td.oscillator_strength(gauge="length"), dtype=float)
+    out: Dict[str, Any] = {
+        "energy_hartree": float(mf.e_tot),
+        "excitation_energies_ev": [float(w * hartree_ev) for w in omega],
+        "oscillator_strengths": [float(v) for v in f_all[keep]],
+    }
+    if np.asarray(mf.mo_occ).ndim != 1:
+        return out  # open shell: the closed-shell moment formulas below do not apply
     occ = mf.mo_occ > 0
     orbo = mf.mo_coeff[:, occ]
     orbv = mf.mo_coeff[:, ~occ]
@@ -623,21 +635,17 @@ def tddft(
 
     r_ia, p_ia, l_ia = mo_block(r_ao), mo_block(nabla_ao), mo_block(rxnabla_ao)
     f_own, r_vel = [], []
-    for k, (x, y) in enumerate(td.xy):
+    for k, idx in enumerate(keep):
+        x, y = td.xy[idx]
         d = 2.0 * np.einsum("xia,ia->x", r_ia, x + y)
         p = 2.0 * np.einsum("xia,ia->x", p_ia, x - y)
         g = 2.0 * np.einsum("xia,ia->x", l_ia, x - y)
         f_own.append(2.0 / 3.0 * omega[k] * float(d @ d))
         r_vel.append(float(p @ g) / (2.0 * omega[k]))
-    f_pyscf = [float(v) for v in td.oscillator_strength(gauge="length")]
     conv = rotatory_strength_au_to_cgs40()
-    return {
-        "energy_hartree": float(mf.e_tot),
-        "excitation_energies_ev": [float(w * hartree_ev) for w in omega],
-        "oscillator_strengths": f_pyscf,
-        "_oscillator_strengths_own": f_own,
-        "rotatory_strengths_velocity": [r * conv for r in r_vel],
-    }
+    out["_oscillator_strengths_own"] = f_own
+    out["rotatory_strengths_velocity"] = [r * conv for r in r_vel]
+    return out
 
 
 # ---------------------------------------------------------------------------
