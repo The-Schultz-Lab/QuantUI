@@ -348,3 +348,19 @@ def test_turning_the_layout_off_drops_the_input_preview(app):
     assert app._measure_picks == []
     app.workspace_layout_cb.value = True
     assert app._analysis_displayed_molecule is app._molecule
+
+
+def test_toolbar_is_the_fixed_head_of_the_pane(app):
+    # Only the body (viewer, measurement, atom list) scrolls inside the
+    # height-capped pane; the toolbar + caption head stays visible.
+    from quantui.app_workspace import BODY_CLASS, HEAD_CLASS, WORKSPACE_CSS
+
+    assert app._ws_viewer_block.children == (app._ws_head, app._ws_body)
+    assert app._ws_toolbar in app._ws_head.children
+    assert app._ws_caption in app._ws_head.children
+    assert app._ana_viewer_row in app._ws_body.children
+    assert app._ws_atom_box in app._ws_body.children
+    assert HEAD_CLASS in app._ws_head._dom_classes
+    assert BODY_CLASS in app._ws_body._dom_classes
+    body_rule = WORKSPACE_CSS.split(f".{BODY_CLASS} {{", 1)[1].split("}", 1)[0]
+    assert "overflow-y: auto" in body_rule
