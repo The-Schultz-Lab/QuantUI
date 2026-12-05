@@ -24,9 +24,15 @@ calls :func:`sync_selection_views`, which redraws the list's highlighted rows
 and the footer. The 3D highlight is the measurement overlay
 (``push_highlight``), py3Dmol only.
 
+With the layout on, this viewer is the only 3D structure viewer: the
+Calculate tab's own viewer is hidden, and its two click tools (Edit Structure,
+PES scan atom picking) pick on this viewer through an explicit pick mode
+(``app_pick_mode``) with a banner at the top of the pane.
+
 The layout can be switched off (System Settings → Workspace layout,
 ``ui.workspace_layout``); the viewer block then sits at the top of the
-Analysis tab as before, still with the toolbar and atom list.
+Analysis tab as before, still with the toolbar and atom list, and the
+Calculate tab gets its own viewer back.
 """
 
 from __future__ import annotations
@@ -38,7 +44,19 @@ from typing import Any, Dict, Optional, Sequence
 import ipywidgets as widgets
 
 from quantui import theme as _theme
-from quantui.app_measurement import MEASURE_INBOX_CLASS, on_measure_clear
+from quantui.app_measurement import MEASURE_INBOX_CLASS
+from quantui.app_pick_mode import (
+    PICK_BANNER_CSS,
+    build_pick_banner,
+    inbox_class,
+    leave_pick_mode,
+    mode_picks,
+    on_clear_selection,
+    pick_mode,
+    pick_mode_active,
+    refresh_banner,
+    sync_pick_mode,
+)
 from quantui.config import (
     WORKSPACE_ATOM_LIST_MAX_HEIGHT,
     WORKSPACE_STACK_BELOW_PX,
@@ -221,19 +239,25 @@ WORKSPACE_CSS = f"""
     border-top: 1px solid var(--q-border);
     margin-top: 6px;
 }}
-"""
+""" + PICK_BANNER_CSS
 
-# Row click → the measure inbox (the same transport as a viewer click; see
-# app_measurement.inject_click_js). Event delegation on the table, so one
-# handler serves every row; single quotes only — it sits in a "-quoted
-# attribute. widgets.HTML assigns innerHTML, which keeps inline handlers.
-_ROW_CLICK_JS = (
-    "var r=event.target.closest('tr[data-atom]');if(!r){return;}"
-    f"var b=document.querySelector('.{MEASURE_INBOX_CLASS} textarea');"
-    "if(!b){return;}"
-    "b.value=r.getAttribute('data-atom');"
-    "b.dispatchEvent(new Event('input',{bubbles:true}));"
-)
+
+# Row click → the active pick mode's inbox (the measure inbox normally; the
+# same transport as a viewer click, see app_measurement.inject_click_js).
+# Event delegation on the table, so one handler serves every row; single
+# quotes only — it sits in a "-quoted attribute. widgets.HTML assigns
+# innerHTML, which keeps inline handlers.
+def _row_click_js(inbox: str) -> str:
+    return (
+        "var r=event.target.closest('tr[data-atom]');if(!r){return;}"
+        f"var b=document.querySelector('.{inbox} textarea');"
+        "if(!b){return;}"
+        "b.value=r.getAttribute('data-atom');"
+        "b.dispatchEvent(new Event('input',{bubbles:true}));"
+    )
+
+
+_ROW_CLICK_JS = _row_click_js(MEASURE_INBOX_CLASS)
 
 # Remember the freshly rendered viewer's camera so "Reset view" can return
 # to it without a Python re-render (which would rebuild the viewer).
@@ -295,9 +319,12 @@ def viewer_render_kwargs(app: Any) -> Dict[str, Any]:
     """Extra ``render_molecule_html`` kwargs for the Analysis/workspace viewer.
 
     The pane is narrower than a tab, so the viewer renders smaller there; the
-    single-column fallback keeps the original 600×500 size.
+    single-column fallback keeps the original 600×500 size. A pick mode
+    shows atom numbers, as the Calculate viewer did for its tools.
     """
-    kwargs: Dict[str, Any] = {"show_atom_indices": labels_enabled(app)}
+    kwargs: Dict[str, Any] = {
+        "show_atom_indices": labels_enabled(app) or pick_mode_active(app)
+    }
     if workspace_enabled(app):
         kwargs["width"] = WORKSPACE_VIEWER_WIDTH
         kwargs["height"] = WORKSPACE_VIEWER_HEIGHT
@@ -309,6 +336,10 @@ def _viewed_molecule(app: Any) -> Any:
 
 
 def _picks(app: Any) -> list:
+    """The selection the list and footer show: the active tool's picks in a
+    pick mode, the measurement chain otherwise."""
+    if pick_mode_active(app):
+        return mode_picks(app)
     raw = getattr(app, "_measure_picks", None)
     return list(raw) if isinstance(raw, (list, tuple)) else []
 
@@ -331,12 +362,14 @@ def atom_list_html(
     *,
     mulliken: Optional[Sequence[float]] = None,
     npa: Optional[Sequence[float]] = None,
+    inbox: str = MEASURE_INBOX_CLASS,
 ) -> str:
     """Read-only atom table: 1-based index, element, x/y/z (Å), charges.
 
     Picked atoms (0-based ``picks``) are highlighted and carry their pick
     order, matching the numbered chain the measurement readout describes.
-    Charge columns appear only when given and the right length.
+    Charge columns appear only when given and the right length. A row click
+    writes to *inbox* (the active pick mode's).
     """
     if molecule is None:
         return (
@@ -378,7 +411,7 @@ def atom_list_html(
             f'<tr data-atom="{i}"{cls}>' + "".join(f"<td>{c}</td>" for c in cells)
         )
     return (
-        f'<table onclick="{_ROW_CLICK_JS}">'
+        f'<table onclick="{_row_click_js(inbox)}">'
         f"<thead><tr>{head}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
     )
 
@@ -450,6 +483,12 @@ def footer_html(app: Any) -> str:
             )
             + "</span>"
         )
+        if pick_mode_active(app):
+            tool = "Edit Structure" if pick_mode(app) == "edit" else "PES scan"
+            parts.append(
+                f'<span style="color:{_theme.css.ACCENT_INFO};font-weight:600">'
+                f"Picking for {tool}</span>"
+            )
         parts.append(f"<span>{_html.escape(selection_text(mol, _picks(app)))}</span>")
     else:
         parts.append(
@@ -470,6 +509,11 @@ def caption_html(app: Any) -> str:
     style = f"font-size:12px;color:{_theme.css.TEXT_SECONDARY};margin:2px 0 4px"
     if mol is None:
         text = "No structure yet — load a molecule on the Calculate tab."
+    elif pick_mode_active(app):
+        text = (
+            f"Input structure <b>{_html.escape(mol.get_formula())}</b>, as set up "
+            "on the Calculate tab."
+        )
     elif source == "input":
         text = (
             f"Input structure <b>{_html.escape(mol.get_formula())}</b> — run a "
@@ -583,7 +627,8 @@ def build_workspace(app: Any, *, layout_fn: Any, enabled: bool = True) -> None:
 
     # The block that moves between the pane and the Analysis tab.
     # Head (toolbar + caption) stays put in the pane; the body scrolls.
-    app._ws_head = widgets.VBox([app._ws_toolbar, app._ws_caption])
+    build_pick_banner(app, layout_fn=layout_fn)
+    app._ws_head = widgets.VBox([app._ws_toolbar, app._ws_caption, app._ws_pick_banner])
     app._ws_head.add_class(HEAD_CLASS)
     app._ws_body = widgets.VBox([app._ana_viewer_row, app._ws_atom_box])
     app._ws_body.add_class(BODY_CLASS)
@@ -609,7 +654,7 @@ def build_workspace(app: Any, *, layout_fn: Any, enabled: bool = True) -> None:
         safe(lambda ch: on_labels_toggled(app, ch)), names="value"
     )
     app._ws_reset_btn.on_click(lambda _b: on_reset_view(app))
-    app._ws_atom_clear_btn.on_click(lambda _b: on_measure_clear(app))
+    app._ws_atom_clear_btn.on_click(lambda _b: on_clear_selection(app))
     layout_cb = getattr(app, "workspace_layout_cb", None)
     if layout_cb is not None:
         layout_cb.observe(
@@ -647,7 +692,15 @@ def _drop_child(box: Any, child: Any) -> None:
 
 
 def apply_workspace_layout(app: Any, enabled: bool, *, rerender: bool = True) -> None:
-    """Place the viewer block in the side pane (on) or the Analysis tab (off)."""
+    """Place the viewer block in the side pane (on) or the Analysis tab (off).
+
+    On: the Calculate tab's own viewer is hidden (the pane's is the one
+    viewer). Off: it comes back and the Calculate tools pick on it again.
+    """
+    if not enabled:
+        # Leave any pick mode first; the single-column code below then
+        # handles the restored view like any other.
+        leave_pick_mode(app, render=False)
     block = app._ws_viewer_block
     panel = app.analysis_tab_panel
     row = getattr(app, "_ana_viewer_row", None)
@@ -665,6 +718,8 @@ def apply_workspace_layout(app: Any, enabled: bool, *, rerender: bool = True) ->
         panel.children = tuple(kids)
     app._ws_enabled = bool(enabled)
     app._ws_caption.layout.display = "" if enabled else "none"
+    _show_calc_viewer(app, not enabled)
+    refresh_banner(app)
     if not rerender:
         return
     if not enabled and getattr(app, "_ws_source", None) == "input":
@@ -681,6 +736,32 @@ def apply_workspace_layout(app: Any, enabled: bool, *, rerender: bool = True) ->
         # The viewer changes size with the layout.
         render_viewer(app, keep_picks=True)
     refresh_workspace(app)
+    if enabled:
+        sync_pick_mode(app)
+    elif getattr(app, "_molecule", None) is not None:
+        # The Calculate tab's viewer is back (with its tools' click wiring).
+        app._refresh_calc_mol_viewer()
+
+
+def _show_calc_viewer(app: Any, shown: bool) -> None:
+    """Show or hide the Calculate tab's own 3D viewer and its controls.
+
+    Hidden (workspace on) it is also emptied, so no second live viewer holds
+    a tool's click wiring; the style dropdown is hidden too (the pane's
+    toolbar is linked to it). Lighting stays: it is not in the toolbar.
+    """
+    display = "" if shown else "none"
+    for name in ("viz_output", "_mol_calc_png_status", "viz_backend_toggle"):
+        w = getattr(app, name, None)
+        if isinstance(w, widgets.Widget):
+            w.layout.display = display
+    style_dd = getattr(app, "viz_style_dd", None)
+    if isinstance(style_dd, widgets.Widget):
+        style_dd.layout.display = display
+    out = getattr(app, "viz_output", None)
+    if not shown and isinstance(out, widgets.Output):
+        app._clear_output_widget(out)
+        out.layout.min_height = "0px"
 
 
 def on_workspace_layout_changed(app: Any, change: dict) -> None:
@@ -720,7 +801,8 @@ def render_viewer(app: Any, molecule: Any = None, *, keep_picks: bool) -> bool:
     """(Re)draw the Analysis/workspace viewer through the router.
 
     Same task, render function, PNG-capture slot and click-to-measure wiring
-    as ``app_visualization.show_result_3d``'s Analysis branch. Returns True
+    as ``app_visualization.show_result_3d``'s Analysis branch; in a pick mode
+    the active tool's click wiring instead (``app_pick_mode``). Returns True
     when something was rendered.
     """
     import quantui.app as _app_mod
@@ -748,7 +830,12 @@ def render_viewer(app: Any, molecule: Any = None, *, keep_picks: bool) -> bool:
             show_info=False,
             **viewer_render_kwargs(app),
         )
-        html = finalize_analysis_html(app, html, chosen, keep_picks=keep_picks)
+        if pick_mode_active(app):
+            from quantui.app_pick_mode import finalize_pick_html
+
+            html = finalize_pick_html(app, html, chosen)
+        else:
+            html = finalize_analysis_html(app, html, chosen, keep_picks=keep_picks)
         html = finalize_viewer_html(app, html, chosen)
         app._set_html_output(out, html)
     app._analysis_displayed_molecule = mol
@@ -771,6 +858,10 @@ def show_input_preview(app: Any, *, force: bool = False) -> None:
     if getattr(app, "_ws_source", None) == "result" and not force:
         refresh_footer(app)
         return
+    if force:
+        from quantui.app_pick_mode import forget_view
+
+        forget_view(app)
     app._ws_source = "input"
     app._ws_result_label = ""
     if not render_viewer(app, mol, keep_picks=False):
@@ -817,7 +908,14 @@ def _refresh_atom_list(app: Any) -> None:
     if getattr(app, "_ws_source", None) == "result":
         mull = getattr(app, "_last_mulliken_charges", None)
         npa = getattr(app, "_last_npa_charges", None)
-    app._ws_atom_html.value = atom_list_html(mol, _picks(app), mulliken=mull, npa=npa)
+    inbox = inbox_class(pick_mode(app)) if pick_mode_active(app) else None
+    app._ws_atom_html.value = atom_list_html(
+        mol,
+        _picks(app),
+        mulliken=mull,
+        npa=npa,
+        inbox=inbox or MEASURE_INBOX_CLASS,
+    )
     n = len(getattr(mol, "atoms", []) or []) if mol is not None else 0
     hint = " · click a row or an atom in the viewer" if n else ""
     app._ws_atom_count.value = (

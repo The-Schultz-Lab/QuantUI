@@ -792,8 +792,13 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
     except Exception:  # noqa: BLE001 — a stale hint must not break the tab
         pass
 
-    # PES Scan overlays 1-based atom indices on the Calculate-tab viewer.
+    # PES Scan overlays 1-based atom indices on the Calculate-tab viewer (or
+    # puts the workspace viewer in its scan pick mode, app_pick_mode).
     old_ct = change.get("old")
+    if ct == "PES Scan" and old_ct != "PES Scan":
+        from quantui.app_pick_mode import tool_entered
+
+        tool_entered(app)
     if ct == "PES Scan" or old_ct == "PES Scan":
         try:
             app._refresh_calc_mol_viewer()

@@ -414,8 +414,14 @@ def on_measure_inbox_changed(app: Any, change: dict) -> None:
 def on_measure_clear(app: Any, btn: Any = None) -> None:
     """Clear button: empty the pick chain and its highlights."""
     _ = btn
+    from .app_pick_mode import measuring_off_text, pick_mode_active
+
     app._measure_picks = []
-    _set_readout(app, _PLACEHOLDER_TEXT)
+    # While a Calculate tool owns the workspace viewer's clicks, the readout
+    # keeps saying so (the Clear button is still on screen).
+    _set_readout(
+        app, measuring_off_text(app) if pick_mode_active(app) else _PLACEHOLDER_TEXT
+    )
     push_highlight(app, [])
     _notify_selection(app)
 

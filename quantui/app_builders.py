@@ -1591,7 +1591,7 @@ def build_shared_widgets(
     app._scan_pick_readout = widgets.HTML(
         value=(
             f'<span style="font-size:12px;color:{_theme.css.TEXT_SECONDARY}">'
-            "Click atoms in the viewer above (py3Dmol) to fill the fields.</span>"
+            "Click atoms in the 3D viewer (py3Dmol) to fill the fields.</span>"
         )
     )
     app._scan_pick_clear_btn = widgets.Button(
