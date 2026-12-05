@@ -42,6 +42,7 @@ Reach for the CLI when you want to:
 | [`quantui results`](#quantui-results) | Summarize a batch job folder's newest finished result |
 | [`quantui jobs`](#quantui-jobs) | List your batch jobs and where each one is |
 | [`quantui install-launcher`](#quantui-install-launcher) | Write the `quantui-batch` launcher for submitting from a login node |
+| [`quantui xcheck`](#quantui-xcheck) | Check QuantUI's saved results against PySCF run on its own |
 
 ---
 
@@ -548,6 +549,50 @@ runs without you needing to remember which calc ran where.
 ```bash
 # Daily snapshot, no auto-open (headless)
 quantui analytics build -o /var/reports/quantui-$(date +%F).html
+```
+
+---
+
+## `quantui xcheck`
+
+Cross-checks QuantUI against its backend. Each reference case (a small
+molecule, a method, a basis and a calculation type) runs through QuantUI the
+way a student's calculation does: through the batch worker and, for single
+points, through the app's engine and save path. The numbers are then read back
+from the saved `result.json` and compared with the same quantity computed
+directly with PySCF, by recipes that use only PySCF and NumPy
+(`quantui/xcheck/reference.py`; a test keeps them from importing QuantUI code).
+
+Compared: total energy, HOMO-LUMO gap, ⟨S²⟩, dipole, Mulliken and natural
+(NPA) charges, the SCF class used, harmonic frequencies, IR intensities, ZPE,
+H, S and G, TD-DFT excitation energies, oscillator and rotatory strengths, NMR
+shieldings and the shift arithmetic, and whether an optimized geometry is a
+stationary point of the backend. Tolerances are in `quantui/xcheck/cases.py`.
+A difference QuantUI makes on purpose (for example the dispersion term it adds
+to wB97X-D) is reported as an *allowance* with its reason, never as a pass.
+
+### Flags
+
+| Flag | Meaning |
+| --- | --- |
+| `--tier quick\|full` | `quick` (default) takes seconds; `full` takes minutes and includes `quick` |
+| `--case ID` | Run one case (repeatable); `--list` shows the ids |
+| `--path worker\|session` | Audit only the batch-worker or the app single-point path |
+| `--engine pyscf\|pyfock` | `pyfock`: single points through PyFock, compared with PySCF |
+| `--json FILE`, `--markdown FILE` | Write the full report |
+| `--quiet` | No per-case progress lines |
+
+Exit code: `0` when everything agrees, `1` on any disagreement or error, `2`
+for bad arguments. The CPU image runs the quick tier in its `%test` section,
+and `apptainer/verify-gpu.sh` runs it on a GPU node (step 7), so GPU-offloaded
+results are compared with the CPU reference.
+
+### Examples
+
+```bash
+quantui xcheck                          # quick tier
+quantui xcheck --tier full --markdown xcheck.md
+quantui xcheck --case freq-h2o-rhf-sto3g
 ```
 
 ---

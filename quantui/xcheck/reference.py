@@ -1,0 +1,497 @@
+"""Independent backend recipes for the cross-check (M-XCHECK, DEC-032).
+
+Every function here computes a quantity with the backend's public API only:
+PySCF, NumPy and the case data in :mod:`quantui.xcheck.cases`. Nothing else
+from QuantUI may be imported (``tests/test_xcheck.py`` enforces this), so a
+bug in QuantUI's own wrappers cannot also be in the reference.
+
+The recipes encode what each method and quantity *should* mean (the literature
+definition of the functional, the standard formulas for IR intensities and
+rotatory strengths), written separately from QuantUI's implementation of the
+same thing. Settings QuantUI declares in a result (density fitting, solvent)
+are taken from the result and applied here the plain PySCF way.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, List, Optional, Sequence
+
+import numpy as np
+
+# Method name -> PySCF/LibXC functional. Literature definitions:
+# PBE0 = PBE1PBE (25 % HF exchange); M06-2X; CAM-B3LYP (Yanai 2004);
+# wB97X-D = Chai & Head-Gordon 2008, whose LibXC entry carries only the
+# exchange-correlation part (no dispersion; see the wB97X-D allowance in
+# cases.py); HSE06 = HSE with omega = 0.11; PBE-D3 = PBE (+ D3, not applied
+# here: no D3 backend is required by the reference).
+_FUNCTIONALS: Dict[str, str] = {
+    "B3LYP": "b3lyp",
+    "PBE": "pbe",
+    "PBE0": "pbe0",
+    "M06-2X": "m062x",
+    "M06-L": "m06l",
+    "wB97X-D": "hyb_gga_xc_wb97x_d",
+    "CAM-B3LYP": "camb3lyp",
+    "HSE06": "hse06",
+    "PBE-D3": "pbe",
+}
+_HF_LIKE = {"RHF", "UHF", "MP2", "CCSD", "CCSD(T)"}
+
+CONV_TOL = 1e-11
+
+
+def _nist() -> Any:
+    from pyscf.data import nist
+
+    return nist
+
+
+def build_mol(
+    atoms: Sequence[str],
+    coords: Sequence[Sequence[float]],
+    basis: str,
+    charge: int = 0,
+    multiplicity: int = 1,
+) -> Any:
+    """A PySCF ``Mole`` from Ångström coordinates."""
+    from pyscf import gto
+
+    return gto.M(
+        atom=[(a, tuple(float(x) for x in c)) for a, c in zip(atoms, coords)],
+        basis=basis,
+        charge=int(charge),
+        spin=int(multiplicity) - 1,
+        unit="Angstrom",
+        verbose=0,
+    )
+
+
+def expected_variant(method: str, multiplicity: int) -> str:
+    """The SCF class a method should dispatch to for this multiplicity.
+
+    RHF/post-HF on an open shell -> ROHF (PySCF's ``scf.RHF`` factory);
+    UHF -> UHF always; DFT -> RKS for singlets, UKS otherwise.
+    """
+    m = method.upper()
+    open_shell = int(multiplicity) != 1
+    if m == "UHF":
+        return "UHF"
+    if method in _FUNCTIONALS:
+        return "UKS" if open_shell else "RKS"
+    return "ROHF" if open_shell else "RHF"
+
+
+def build_scf(
+    mol: Any,
+    method: str,
+    *,
+    solvent_eps: Optional[float] = None,
+    density_fit: bool = False,
+) -> Any:
+    """An unconverged SCF object for *method* (see :func:`expected_variant`)."""
+    from pyscf import dft, scf
+
+    variant = expected_variant(method, mol.spin + 1)
+    if variant == "UHF":
+        mf = scf.UHF(mol)
+    elif variant in ("RHF", "ROHF"):
+        mf = scf.RHF(mol)  # ROHF for an open shell
+    elif variant == "RKS":
+        mf = dft.RKS(mol)
+        mf.xc = _FUNCTIONALS[method]
+    else:
+        mf = dft.UKS(mol)
+        mf.xc = _FUNCTIONALS[method]
+    mf.conv_tol = CONV_TOL
+    mf.max_cycle = 300
+    mf.verbose = 0
+    if density_fit:
+        mf = mf.density_fit()
+    if solvent_eps is not None:
+        mf = mf.PCM()
+        mf.with_solvent.method = "C-PCM"
+        mf.with_solvent.eps = float(solvent_eps)
+    return mf
+
+
+def variant_name(mf: Any) -> str:
+    """RHF / ROHF / UHF / RKS / UKS for a (possibly wrapped) SCF object."""
+    from pyscf import dft, scf
+
+    if isinstance(mf, dft.uks.UKS):
+        return "UKS"
+    if isinstance(mf, dft.rks.RKS):
+        return "RKS"
+    if isinstance(mf, scf.uhf.UHF):
+        return "UHF"
+    if isinstance(mf, scf.rohf.ROHF):
+        return "ROHF"
+    return "RHF"
+
+
+def _gap_ev(mf: Any) -> Optional[float]:
+    """Frontier HOMO-LUMO gap in eV.
+
+    Restricted: lowest empty minus highest occupied orbital (for ROHF the
+    singly occupied orbital counts as occupied). Unrestricted: the same
+    across both spin channels together (highest occupied of either spin to
+    lowest empty of either spin), except for a one-electron system, whose
+    empty spin channel has no two-electron potential and is ignored.
+    """
+    e = np.asarray(mf.mo_energy, dtype=float)
+    occ = np.asarray(mf.mo_occ, dtype=float)
+    if e.ndim == 1:
+        e, occ = e[None, :], occ[None, :]
+    elif occ.sum() <= 1.0 + 1e-8:
+        keep = [k for k in range(e.shape[0]) if (occ[k] > 0).any()]
+        e, occ = e[keep], occ[keep]
+    occupied = np.concatenate([ek[ok > 0] for ek, ok in zip(e, occ)])
+    virtual = np.concatenate([ek[ok == 0] for ek, ok in zip(e, occ)])
+    if occupied.size == 0 or virtual.size == 0:
+        return None
+    return float((virtual.min() - occupied.max()) * _nist().HARTREE2EV)
+
+
+def npa_charges(mf: Any) -> List[float]:
+    """Natural charges from PySCF's natural atomic orbitals.
+
+    With ``C`` the AO->NAO coefficients (orthonormal in the AO metric ``S``),
+    the NAO-basis density is ``C^T S P S C``; atom populations are sums of its
+    diagonal over each atom's NAOs. Charge = nuclear charge (ECP-reduced) -
+    population.
+    """
+    from pyscf.lo import nao
+
+    mol = mf.mol
+    c = nao.nao(mol, mf)
+    s = mol.intor_symmetric("int1e_ovlp")
+    dm = mf.make_rdm1()
+    if np.asarray(dm).ndim == 3:
+        dm = dm[0] + dm[1]
+    p_nao = c.T @ s @ dm @ s @ c
+    pop = np.diag(p_nao)
+    charges = []
+    for ia, (_, _, p0, p1) in enumerate(mol.aoslice_by_atom()):
+        charges.append(float(mol.atom_charge(ia) - pop[p0:p1].sum()))
+    return charges
+
+
+def _post_hf(mf: Any, method: str) -> float:
+    """Total energy for MP2 / CCSD / CCSD(T) on a converged reference."""
+    m = method.upper()
+    if m == "MP2":
+        from pyscf import mp
+
+        pt = mp.MP2(mf)
+        pt.verbose = 0
+        e_corr, _ = pt.kernel()
+        return float(mf.e_tot + e_corr)
+    from pyscf import cc
+
+    mycc = cc.CCSD(mf)
+    mycc.verbose = 0
+    mycc.conv_tol = 1e-9
+    mycc.kernel()
+    total = float(mycc.e_tot)
+    if m == "CCSD(T)":
+        total += float(mycc.ccsd_t())
+    return total
+
+
+def single_point(
+    atoms: Sequence[str],
+    coords: Sequence[Sequence[float]],
+    method: str,
+    basis: str,
+    charge: int = 0,
+    multiplicity: int = 1,
+    *,
+    solvent_eps: Optional[float] = None,
+    density_fit: bool = False,
+) -> Dict[str, Any]:
+    """Ground-state quantities for one geometry."""
+    mol = build_mol(atoms, coords, basis, charge, multiplicity)
+    mf = build_scf(mol, method, solvent_eps=solvent_eps, density_fit=density_fit)
+    mf.kernel()
+    if not mf.converged:
+        raise RuntimeError(f"reference SCF did not converge ({method}/{basis})")
+    out: Dict[str, Any] = {
+        "scf_variant": variant_name(mf),
+        "energy_hartree": float(mf.e_tot),
+        "homo_lumo_gap_ev": _gap_ev(mf),
+        "mulliken_charges": [float(q) for q in mf.mulliken_pop(verbose=0)[1]],
+        "dipole_vector_debye": [
+            float(x) for x in mf.dip_moment(unit="Debye", verbose=0)
+        ],
+    }
+    out["dipole_moment_debye"] = float(np.linalg.norm(out["dipole_vector_debye"]))
+    if out["scf_variant"] in ("UHF", "UKS", "ROHF"):
+        out["spin_square"] = float(mf.spin_square()[0])
+    try:
+        out["npa_charges"] = npa_charges(mf)
+    except Exception as exc:  # noqa: BLE001 — report, don't abort the case
+        out["npa_charges"] = None
+        out["_npa_error"] = str(exc)
+    if method.upper() in ("MP2", "CCSD", "CCSD(T)"):
+        out["energy_hartree"] = _post_hf(mf, method)
+    out["_mf"] = mf
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Frequencies, IR intensities, thermochemistry
+# ---------------------------------------------------------------------------
+
+
+def _signed_wavenumbers(freq: Any) -> List[float]:
+    """Real -> positive, imaginary -> negative (the usual display convention)."""
+    out = []
+    for f in np.asarray(freq).ravel():
+        c = complex(f)
+        out.append(float(c.real) if abs(c.imag) <= abs(c.real) else -abs(c.imag))
+    return out
+
+
+def _dipole_au(mf: Any) -> np.ndarray:
+    return np.asarray(mf.dip_moment(unit="AU", verbose=0), dtype=float)
+
+
+def dipole_derivatives(
+    atoms: Sequence[str],
+    coords: Sequence[Sequence[float]],
+    method: str,
+    basis: str,
+    charge: int,
+    multiplicity: int,
+    step_bohr: float = 2e-3,
+) -> np.ndarray:
+    """d(mu)/d(x) by central differences, shape (3N, 3), au (e)."""
+    bohr = _nist().BOHR  # Å per bohr
+    x0 = np.asarray(coords, dtype=float)
+    natm = len(atoms)
+    out = np.zeros((3 * natm, 3))
+    dm0 = None
+    for i in range(natm):
+        for a in range(3):
+            mus = []
+            for sgn in (+1.0, -1.0):
+                x = x0.copy()
+                x[i, a] += sgn * step_bohr * bohr
+                mol = build_mol(atoms, x, basis, charge, multiplicity)
+                mf = build_scf(mol, method)
+                mf.kernel(dm0) if dm0 is not None else mf.kernel()
+                if dm0 is None:
+                    dm0 = mf.make_rdm1()
+                mus.append(_dipole_au(mf))
+            out[3 * i + a] = (mus[0] - mus[1]) / (2.0 * step_bohr)
+    return out
+
+
+def ir_intensity_km_mol(dmu_dx: np.ndarray, norm_modes: np.ndarray) -> List[float]:
+    """IR intensities (km/mol) from Cartesian dipole derivatives.
+
+    ``norm_modes``: (n_modes, natm, 3) Cartesian displacements per unit
+    mass-weighted normal coordinate (amu^-1/2), as PySCF's
+    ``harmonic_analysis`` returns them. I = N_A / (12 eps0 c^2) |dmu/dQ|^2,
+    which for dmu/dQ in e·amu^-1/2 is ~974.9 km/mol.
+    """
+    nist = _nist()
+    e = nist.E_CHARGE
+    amu = nist.ATOMIC_MASS
+    eps0 = 8.8541878128e-12
+    c = nist.LIGHT_SPEED_SI
+    factor_m_mol = nist.AVOGADRO / (12.0 * eps0 * c**2) * e**2 / amu
+    factor_km_mol = factor_m_mol / 1000.0
+    out = []
+    for mode in norm_modes:
+        dmu_dq = mode.reshape(-1) @ dmu_dx  # e per amu^1/2 (bohr cancels)
+        out.append(float(factor_km_mol * float(dmu_dq @ dmu_dq)))
+    return out
+
+
+def frequency(
+    atoms: Sequence[str],
+    coords: Sequence[Sequence[float]],
+    method: str,
+    basis: str,
+    charge: int = 0,
+    multiplicity: int = 1,
+    *,
+    temperature_k: float = 298.15,
+    pressure_atm: float = 1.0,
+    with_ir: bool = True,
+) -> Dict[str, Any]:
+    """Harmonic frequencies, IR intensities and thermochemistry."""
+    from pyscf.hessian import thermo
+
+    mol = build_mol(atoms, coords, basis, charge, multiplicity)
+    mf = build_scf(mol, method)
+    mf.kernel()
+    if not mf.converged:
+        raise RuntimeError("reference SCF did not converge")
+    hess = mf.Hessian().kernel()
+    ha = thermo.harmonic_analysis(mol, hess)
+    out: Dict[str, Any] = {
+        "energy_hartree": float(mf.e_tot),
+        "frequencies_cm1": _signed_wavenumbers(ha["freq_wavenumber"]),
+    }
+    tout = thermo.thermo(mf, ha["freq_au"], temperature_k, pressure_atm * 101325.0)
+
+    def val(key: str) -> float:
+        v = tout[key]
+        return float(v[0] if isinstance(v, (tuple, list)) else v)
+
+    eh_to_jmol = _nist().HARTREE2J * _nist().AVOGADRO
+    out["zpve_hartree"] = val("ZPE")
+    out["H_hartree"] = val("H_tot")
+    out["S_jmol"] = val("S_tot") * eh_to_jmol
+    out["G_hartree"] = val("G_tot")
+    out["symmetry_number"] = int(round(val("sym_number")))
+    out["temperature_k"] = temperature_k
+    if with_ir:
+        dmu = dipole_derivatives(atoms, coords, method, basis, charge, multiplicity)
+        out["ir_intensities"] = ir_intensity_km_mol(dmu, np.asarray(ha["norm_mode"]))
+    return out
+
+
+def entropy_sigma_shift_jmol(sigma_from: int, sigma_to: int) -> float:
+    """S(sigma_to) - S(sigma_from) in J/(mol K): -R ln(sigma_to / sigma_from)."""
+    nist = _nist()
+    r = nist.BOLTZMANN * nist.AVOGADRO
+    return -r * math.log(sigma_to / sigma_from)
+
+
+# ---------------------------------------------------------------------------
+# Geometry optimization: is QuantUI's final geometry a backend stationary point?
+# ---------------------------------------------------------------------------
+
+
+def stationary_point(
+    atoms: Sequence[str],
+    coords: Sequence[Sequence[float]],
+    method: str,
+    basis: str,
+    charge: int = 0,
+    multiplicity: int = 1,
+) -> Dict[str, Any]:
+    """Energy and the largest per-atom gradient norm (Eh/bohr) at *coords*."""
+    mol = build_mol(atoms, coords, basis, charge, multiplicity)
+    mf = build_scf(mol, method)
+    mf.kernel()
+    g = np.asarray(mf.nuc_grad_method().kernel())
+    return {
+        "energy_hartree": float(mf.e_tot),
+        "max_gradient_hartree_bohr": float(np.linalg.norm(g, axis=1).max()),
+    }
+
+
+def fmax_ev_ang_to_hartree_bohr(fmax: float) -> float:
+    nist = _nist()
+    return float(fmax) * nist.BOHR / nist.HARTREE2EV
+
+
+# ---------------------------------------------------------------------------
+# TD-DFT: excitation energies, oscillator strengths, rotatory strengths
+# ---------------------------------------------------------------------------
+
+
+def rotatory_strength_au_to_cgs40() -> float:
+    """Atomic units of R (with m = -L/2) -> 10^-40 esu^2 cm^2.
+
+    One atomic unit is e^2 a0 hbar / (m_e c) in CGS-esu units (~471.44).
+    """
+    e_esu = 4.803204712570263e-10
+    a0_cm = _nist().BOHR * 1e-8
+    hbar = 1.054571817e-27  # erg s
+    m_e = 9.1093837015e-28  # g
+    c = 2.99792458e10  # cm/s
+    return e_esu**2 * a0_cm * hbar / (m_e * c) / 1e-40
+
+
+def tddft(
+    atoms: Sequence[str],
+    coords: Sequence[Sequence[float]],
+    method: str,
+    basis: str,
+    nstates: int,
+    charge: int = 0,
+    multiplicity: int = 1,
+) -> Dict[str, Any]:
+    """Singlet excitations of a closed-shell molecule (full TDDFT / TDHF).
+
+    Transition moments are built here from the X, Y amplitudes and AO
+    integrals rather than PySCF's helpers; the oscillator strength from them
+    is checked against PySCF's own ``oscillator_strength`` to pin the
+    normalisation. For a restricted reference PySCF normalises
+    X·X - Y·Y = 1/2, so <0|O|n> = 2 sum_ia (X ± Y)_ia <i|O|a>.
+    """
+    mol = build_mol(atoms, coords, basis, charge, multiplicity)
+    mf = build_scf(mol, method)
+    mf.kernel()
+    if method.upper() in ("RHF",):
+        td = mf.TDHF()
+    else:
+        td = mf.TDDFT()
+    td.nstates = int(nstates)
+    td.conv_tol = 1e-9
+    td.verbose = 0
+    td.kernel()
+    omega = np.asarray(td.e, dtype=float)
+    hartree_ev = _nist().HARTREE2EV
+    occ = mf.mo_occ > 0
+    orbo = mf.mo_coeff[:, occ]
+    orbv = mf.mo_coeff[:, ~occ]
+    with mol.with_common_orig((0.0, 0.0, 0.0)):
+        r_ao = mol.intor_symmetric("int1e_r", comp=3)
+        nabla_ao = -mol.intor("int1e_ipovlp", comp=3)  # <mu|d/dx|nu>
+        rxnabla_ao = mol.intor("int1e_cg_irxp", comp=3)  # <mu|r x nabla|nu>
+
+    def mo_block(ints: np.ndarray) -> np.ndarray:
+        return np.einsum("xpq,pi,qa->xia", ints, orbo, orbv)
+
+    r_ia, p_ia, l_ia = mo_block(r_ao), mo_block(nabla_ao), mo_block(rxnabla_ao)
+    f_own, r_vel = [], []
+    for k, (x, y) in enumerate(td.xy):
+        d = 2.0 * np.einsum("xia,ia->x", r_ia, x + y)
+        p = 2.0 * np.einsum("xia,ia->x", p_ia, x - y)
+        g = 2.0 * np.einsum("xia,ia->x", l_ia, x - y)
+        f_own.append(2.0 / 3.0 * omega[k] * float(d @ d))
+        r_vel.append(float(p @ g) / (2.0 * omega[k]))
+    f_pyscf = [float(v) for v in td.oscillator_strength(gauge="length")]
+    conv = rotatory_strength_au_to_cgs40()
+    return {
+        "energy_hartree": float(mf.e_tot),
+        "excitation_energies_ev": [float(w * hartree_ev) for w in omega],
+        "oscillator_strengths": f_pyscf,
+        "_oscillator_strengths_own": f_own,
+        "rotatory_strengths_velocity": [r * conv for r in r_vel],
+    }
+
+
+# ---------------------------------------------------------------------------
+# NMR
+# ---------------------------------------------------------------------------
+
+
+def nmr(
+    atoms: Sequence[str],
+    coords: Sequence[Sequence[float]],
+    method: str,
+    basis: str,
+    charge: int = 0,
+    multiplicity: int = 1,
+) -> Dict[str, Any]:
+    """GIAO isotropic shieldings (ppm) from ``pyscf.prop.nmr``."""
+    from pyscf.prop import nmr as pnmr
+
+    mol = build_mol(atoms, coords, basis, charge, multiplicity)
+    mf = build_scf(mol, method)
+    mf.kernel()
+    variant = variant_name(mf)
+    driver = {"RHF": pnmr.RHF, "RKS": pnmr.RKS}.get(variant)
+    if driver is None:
+        raise RuntimeError(f"reference NMR supports closed-shell only ({variant})")
+    tensors = np.asarray(driver(mf).kernel())
+    iso = [float(np.trace(t) / 3.0) for t in tensors]
+    return {"energy_hartree": float(mf.e_tot), "shielding_iso_ppm": iso}

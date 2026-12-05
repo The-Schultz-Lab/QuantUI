@@ -232,4 +232,6 @@ EOF
   python -c "from xtb.ase.calculator import XTB; print('xtb (GFN-FF) OK')" || exit 1
   python -c "from quantui import Molecule; print('Molecule OK')" || exit 1
   python -c "from quantui.app import QuantUIApp; print('QuantUIApp OK')" || exit 1
+  # M-XCHECK quick tier: QuantUI's saved results vs plain PySCF (~10 s).
+  python -m quantui.cli xcheck --tier quick --quiet || exit 1
   echo "All tests passed!"
