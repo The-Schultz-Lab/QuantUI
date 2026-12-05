@@ -587,7 +587,8 @@ def _cmd_xcheck(args: argparse.Namespace) -> int:
     if args.list:
         for case in cases_for("full"):
             print(
-                f"{case.case_id:32s} {case.tier:5s} {case.calc_type:13s} "
+                f"{case.case_id:32s} {case.tier:5s} {'/'.join(case.engines):7s} "
+                f"{case.calc_type:13s} "
                 f"{case.method}/{case.basis}"
             )
         return 0

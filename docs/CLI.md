@@ -595,9 +595,18 @@ to wB97X-D) is reported as an *allowance* with its reason, never as a pass.
 | `--quiet` | No per-case progress lines |
 
 Exit code: `0` when everything agrees, `1` on any disagreement or error, `2`
-for bad arguments. The CPU image runs the quick tier in its `%test` section,
-and `apptainer/verify-gpu.sh` runs it on a GPU node (step 7), so GPU-offloaded
-results are compared with the CPU reference.
+for bad arguments. The quick tier runs with the test suite on every pull
+request, in the CPU image's `%test` section, and in `apptainer/verify-gpu.sh`
+on a GPU node (step 7), so GPU-offloaded results are compared with the CPU
+reference. The full tier and the PyFock cases run once a week in the
+`Backend cross-check (weekly)` workflow (`.github/workflows/xcheck-weekly.yml`,
+also runnable by hand from the Actions tab); each run keeps its JSON and
+Markdown reports as artifacts.
+
+`--engine pyfock` runs the PyFock cases (PBE with def2-SVP: single point and
+optimization, through the app's path) and compares them with PySCF using
+density fitting, which is what PyFock computes. It needs both PyFock and
+PySCF installed.
 
 ### Examples
 

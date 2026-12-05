@@ -153,6 +153,10 @@ class UISettings:
     # column of tabs, with the viewer at the top of the Analysis tab.
     workspace_layout: bool = True
 
+    # Menu bar (File / Calculate / View / Results / Help) under the app
+    # header. Off hides it; the tabs work the same either way.
+    menu_bar: bool = True
+
 
 @dataclass
 class UserSettings:
@@ -393,6 +397,16 @@ class UserSettings:
                     "Invalid ui.workspace_layout %r; using %r",
                     candidate_ws,
                     ui.workspace_layout,
+                )
+        if "menu_bar" in ui_section:
+            candidate_mb = ui_section["menu_bar"]
+            if isinstance(candidate_mb, bool):
+                ui.menu_bar = candidate_mb
+            else:
+                _LOG.warning(
+                    "Invalid ui.menu_bar %r; using %r",
+                    candidate_mb,
+                    ui.menu_bar,
                 )
 
         return cls(viz=viz, theme=theme, compute=compute, ui=ui)

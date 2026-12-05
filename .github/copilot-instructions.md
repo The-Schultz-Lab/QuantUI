@@ -38,6 +38,9 @@ QuantUI/
 │   ├── app_runflow.py        ← run / calc-type / seed / calibration UI handlers
 │   ├── app_launcher.py       ← `quantui run app` / `quantui view` Voilà launch
 │   ├── app_viewer.py         ← read-only viewer mode (History + Analysis only)
+│   ├── app_workspace.py      ← two-pane workspace: persistent viewer pane, view toolbar, atom list, status footer
+│   ├── app_menubar.py        ← menu bar (File / Calculate / View / Results / Help); items call existing handlers
+│   ├── app_setup_dialog.py   ← modal dialog that moves calc_setup_panel in and back out
 │   ├── app_slurm.py          ← Cluster Jobs tab + SLURM result ingestion
 │   ├── app_structure_edit.py ← Edit Structure tools (set bond/angle/dihedral, delete atoms…)
 │   ├── app_measurement.py    ← click-to-measure distances/angles in the viewer
@@ -366,6 +369,8 @@ Current schema (`_schema_version = 1`):
 | `compute` | `slurm_job_root` | `""` | SLURM job-folder root (empty = default) |
 | `compute` | `quantum_engine` | `"auto"` | `auto / pyscf / pyfock` |
 | `compute` | `freq_parallel` | `False` | Parallel IR/Raman displacement workers |
+| `ui` | `workspace_layout` | `True` | Two-pane workspace around the tabs |
+| `ui` | `menu_bar` | `True` | Menu bar under the app header |
 
 **Robustness rules:** atomic writes (`.tmp` + rename); missing file, malformed
 JSON, unknown schema version, missing sections, or invalid values all fall

@@ -264,6 +264,9 @@ from quantui.app_measurement import (
 from quantui.app_measurement import (
     on_measure_inbox_changed as _measure_on_inbox_changed,
 )
+from quantui.app_menubar import MENUBAR_CSS as _MB_CSS
+from quantui.app_menubar import build_menubar as _mb_build_menubar
+from quantui.app_menubar import menubar_js as _mb_menubar_js
 from quantui.app_pes2d import scan2d_enabled as _scan2d_enabled
 from quantui.app_runflow import (
     apply_scan_range_around_current as _run_apply_scan_range_around_current,
@@ -446,6 +449,7 @@ from quantui.app_runflow import (
     update_ts_product_ui as _run_update_ts_product_ui,
 )
 from quantui.app_scf_options import scf_run_options as _scf_run_options
+from quantui.app_setup_dialog import SETUP_DIALOG_CSS as _SD_CSS
 from quantui.app_slurm import (
     on_slurm_job_root_changed as _slurm_on_job_root_changed,
 )
@@ -2002,6 +2006,28 @@ class QuantUIApp:
         _analysis_empty_html: Any
         _analysis_mol_output: Any
         _ws_shell: Any
+        _mb_host: Any
+        _mb_row: Any
+        _mb_js_bridge: Any
+        _mb_open: Any
+        _mb_titles: Any
+        _mb_lists: Any
+        _mb_items: Any
+        _mb_entries: Any
+        _setup_dialog: Any
+        _sd_open: Any
+        _sd_slot: Any
+        _sd_title: Any
+        _sd_body: Any
+        _sd_close_btn: Any
+        _sd_run_btn: Any
+        _sd_done_btn: Any
+        _sd_hint: Any
+        _sd_back_btn: Any
+        _sd_placeholder: Any
+        _sd_open_btn: Any
+        _sd_open_row: Any
+        menu_bar_cb: Any
         _ana_unavail_html: Any
         accumulate_btn: Any
         analysis_tab_panel: Any
@@ -2330,9 +2356,15 @@ class QuantUIApp:
 
     def display(self) -> None:
         """Inject global CSS and render the application widget."""
-        app_css = _APP_CSS.removeprefix("<style>").removesuffix("</style>") + _WS_CSS
+        app_css = (
+            _APP_CSS.removeprefix("<style>").removesuffix("</style>")
+            + _WS_CSS
+            + _MB_CSS
+            + _SD_CSS
+        )
         display(HTML(_theme.theme_injection_html(app_css, style_id="quantui-app-css")))
         display(Javascript(_HELP_ESC_JS))
+        display(Javascript(_mb_menubar_js()))
         display(Javascript(_PLOT_RESIZE_JS))
         # NOTE: 3Dmol.js is loaded offline per-view via py3Dmol's own loader
         # (``viz_assets.make_view`` passes ``js=<vendored data: URI>``), NOT a
@@ -2385,6 +2417,8 @@ class QuantUIApp:
                             border_bottom=f"1px solid {_theme.css.BORDER}",
                         ),
                     ),
+                    # Menu bar + calculation setup dialog (app_menubar).
+                    self._mb_host,
                     self._issue_overlay,
                     self._exit_output,
                     self._theme_style,
@@ -2569,6 +2603,7 @@ class QuantUIApp:
             slurm_job_root_env_locked=_cluster_cfg.staging_root_env_configured(),
             slurm_job_root_effective=str(_cluster_cfg.default_staging_root()),
             workspace_layout=self._user_settings.ui.workspace_layout,
+            menu_bar=self._user_settings.ui.menu_bar,
         )
 
     # ── Welcome header ────────────────────────────────────────────────────
@@ -3047,6 +3082,10 @@ class QuantUIApp:
             self,
             layout_fn=_layout,
             enabled=self._user_settings.ui.workspace_layout,
+        )
+        # Menu bar + setup dialog (after the workspace: View drives its toolbar).
+        _mb_build_menubar(
+            self, layout_fn=_layout, enabled=self._user_settings.ui.menu_bar
         )
 
     # ══ CALLBACK WIRING ══════════════════════════════════════════════════════

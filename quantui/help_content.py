@@ -1461,6 +1461,44 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "<b>Revert</b> to discard. Nothing is changed unless you Keep it.</p>"
         ),
     },
+    "menu_bar": {
+        "title": "Menus and the setup dialog",
+        "body": (
+            "<p>The menu bar under the title reaches every part of QuantUI "
+            "without hunting through the tabs. Click a menu to open it; click "
+            "it again, click elsewhere or press <b>Esc</b> to close it. Greyed "
+            "items are not available yet &mdash; hover over one to see why "
+            "(for example, <i>Run</i> needs a molecule and is off while a "
+            "calculation is running).</p>"
+            "<ul>"
+            "<li><b>File</b> &mdash; load a molecule or upload a structure "
+            "file, open a saved result from History, export the structure, a "
+            "PySCF script, an input file or a zip of the result, and "
+            "exit.</li>"
+            "<li><b>Calculate</b> &mdash; <i>Set up calculation&hellip;</i> "
+            "opens the setup dialog; <i>Run</i> and <i>Cancel run</i> work "
+            "like the buttons on the Calculate tab.</li>"
+            "<li><b>View</b> &mdash; structure style, atom labels and reset "
+            "view for the 3D viewers, the two-pane workspace, and the colour "
+            "theme.</li>"
+            "<li><b>Results</b> &mdash; the Results, Analysis, Compare and "
+            "History tabs, and a list of analysis panels: pick one to jump "
+            "straight to it.</li>"
+            "<li><b>Help</b> &mdash; these topics, reporting a problem, and "
+            "the version numbers.</li>"
+            "</ul>"
+            "<p><b>The setup dialog</b> shows Calculation Setup (method, "
+            "basis, charge, multiplicity, calculation type and its options) "
+            "in a larger window. These are the Calculate tab's own settings, "
+            "not a copy: whatever you change is kept when the dialog closes. "
+            "<i>Run Calculation</i> in the dialog starts the run, closes the "
+            "dialog and shows the live output on the Calculate tab. To pick "
+            "scan atoms by clicking the structure (PES Scan), close the "
+            "dialog first.</p>"
+            "<p>The menu bar can be turned off in <b>System Settings</b> "
+            "(<i>Menu bar</i>); the tabs work the same either way.</p>"
+        ),
+    },
 }
 
 

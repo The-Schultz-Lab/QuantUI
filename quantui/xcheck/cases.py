@@ -78,6 +78,9 @@ class XCase:
     options: Mapping[str, Any] = field(default_factory=dict)
     allowances: Mapping[str, str] = field(default_factory=dict)
     paths: Tuple[str, ...] = ("worker",)
+    # Quantum engine(s) the case runs QuantUI with. PyFock cases use the app
+    # path (the batch worker is PySCF-only) and PyFock's own method/basis set.
+    engines: Tuple[str, ...] = ("pyscf",)
     description: str = ""
 
 
@@ -355,6 +358,33 @@ CASES: Tuple[XCase, ...] = (
         tier="full",
         description="GIAO isotropic shieldings; shift = reference - sigma.",
     ),
+    # ---- PyFock engine (PBE with def2 sets only): QuantUI's PyFock path vs
+    # PySCF with density fitting, which is what PyFock computes. -----------
+    XCase(
+        "pf-sp-h2o-pbe-def2svp",
+        "single_point",
+        ("O", "H", "H"),
+        _H2O,
+        "PBE",
+        "def2-SVP",
+        tier="full",
+        paths=("session",),
+        engines=("pyfock",),
+        description="PyFock single point vs PySCF (density-fitted) PBE.",
+    ),
+    XCase(
+        "pf-opt-h2o-pbe-def2svp",
+        "geometry_opt",
+        ("O", "H", "H"),
+        _H2O,
+        "PBE",
+        "def2-SVP",
+        tier="full",
+        options={"fmax": 0.05},
+        paths=("session",),
+        engines=("pyfock",),
+        description="PyFock optimization ends at a PySCF (density-fitted) stationary point.",
+    ),
     XCase(
         "nmrj-ch4-b3lyp-631g",
         "nmr",
@@ -371,18 +401,35 @@ CASES: Tuple[XCase, ...] = (
 
 
 def cases_for(
-    tier: str = "quick", ids: Optional[Sequence[str]] = None
+    tier: str = "quick",
+    ids: Optional[Sequence[str]] = None,
+    engine: Optional[str] = None,
 ) -> Tuple[XCase, ...]:
     """Cases for *tier* (``quick`` or ``full``; ``full`` includes quick).
 
-    *ids* restricts the selection to those case ids (any tier).
+    *ids* restricts the selection to those case ids (any tier). *engine*
+    (``pyscf`` / ``pyfock``) keeps only cases that run on that engine; an
+    explicitly requested id for another engine is an error.
     """
     if ids:
         wanted = set(ids)
         unknown = wanted - {c.case_id for c in CASES}
         if unknown:
             raise ValueError(f"Unknown xcheck case id(s): {', '.join(sorted(unknown))}")
-        return tuple(c for c in CASES if c.case_id in wanted)
+        picked = tuple(c for c in CASES if c.case_id in wanted)
+        if engine:
+            other = [c.case_id for c in picked if engine not in c.engines]
+            if other:
+                raise ValueError(
+                    f"case(s) {', '.join(other)} do not run on {engine}; "
+                    f"use --engine {picked[0].engines[0]}"
+                )
+        return picked
     if tier not in ("quick", "full"):
         raise ValueError(f"tier must be 'quick' or 'full', not {tier!r}")
-    return tuple(c for c in CASES if tier == "full" or c.tier == "quick")
+    return tuple(
+        c
+        for c in CASES
+        if (tier == "full" or c.tier == "quick")
+        and (engine is None or engine in c.engines)
+    )

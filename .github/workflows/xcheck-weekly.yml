@@ -1,0 +1,98 @@
+name: Backend cross-check (weekly)
+
+# `quantui xcheck` runs QuantUI's calculation paths on reference molecules and
+# compares every saved number with the backend (PySCF, or PyFock) computed
+# directly by independent recipes. The quick tier (~10 s) also runs in ci.yml
+# on every pull request; the full tier and the PyFock cases take minutes, so
+# they run here once a week (and on demand) instead. A red run means QuantUI
+# and its backend disagree somewhere: open the report artifact.
+
+on:
+  schedule:
+    # Sundays 05:23 UTC (off the hour to dodge the scheduler's top-of-hour rush).
+    - cron: "23 5 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  xcheck-pyscf:
+    name: Cross-check vs PySCF (full tier, ubuntu-24.04, Python 3.11)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install QuantUI with PySCF
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[pyscf,ase,xtb,ts]"
+
+      - name: Run the full cross-check
+        run: |
+          quantui xcheck --tier full --quiet \
+            --json xcheck-pyscf.json --markdown xcheck-pyscf.md
+
+      - name: Show the report on the run page
+        if: always()
+        run: |
+          if [ -f xcheck-pyscf.md ]; then cat xcheck-pyscf.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcheck-pyscf
+          path: |
+            xcheck-pyscf.json
+            xcheck-pyscf.md
+          if-no-files-found: ignore
+
+  xcheck-pyfock:
+    name: Cross-check PyFock vs PySCF (ubuntu-24.04, Python 3.11)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install QuantUI with PyFock and PySCF
+        # PySCF supplies the reference: PyFock's PBE with density fitting is
+        # compared with PySCF's density-fitted PBE.
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[pyscf,pyfock,ase]"
+
+      - name: Run the PyFock cross-check
+        run: |
+          quantui xcheck --engine pyfock --tier full --quiet \
+            --json xcheck-pyfock.json --markdown xcheck-pyfock.md
+
+      - name: Show the report on the run page
+        if: always()
+        run: |
+          if [ -f xcheck-pyfock.md ]; then cat xcheck-pyfock.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcheck-pyfock
+          path: |
+            xcheck-pyfock.json
+            xcheck-pyfock.md
+          if-no-files-found: ignore

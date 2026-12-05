@@ -307,16 +307,20 @@ def run_worker_case(case: XCase, workdir: Path) -> Dict[str, Any]:
 
 
 def run_session_case(case: XCase, workdir: Path, engine: str) -> Dict[str, Any]:
-    """Run a single point the way the app does: engine layer + save_result."""
+    """Run *case* the way the app does: engine layer + ``save_result``.
+
+    Single points and geometry optimizations (the calc types the engine layer
+    owns, and the only ones PyFock supports).
+    """
     from quantui.engines import EngineRequest, run_calc
     from quantui.molecule import Molecule
     from quantui.results_storage import load_result, save_result
 
-    if case.calc_type != "single_point":
-        raise ValueError("the session path covers single points only")
+    if case.calc_type not in ("single_point", "geometry_opt"):
+        raise ValueError("the session path covers single points and optimizations")
     req = EngineRequest(
         request_id=f"xcheck-{case.case_id}",
-        calc_type="single_point",
+        calc_type=case.calc_type,
         method=case.method,
         basis=case.basis,
         charge=case.charge,
@@ -335,12 +339,47 @@ def run_session_case(case: XCase, workdir: Path, engine: str) -> Dict[str, Any]:
     )
     pref: Any = engine if engine in ("pyscf", "pyfock") else "auto"
     result = run_calc(req, pref).to_session_result()
-    mol = Molecule(
-        list(case.atoms), [list(c) for c in case.coords], case.charge, case.multiplicity
-    )
-    saved = save_result(
-        result, calc_type="single_point", results_dir=workdir / "results", molecule=mol
-    )
+    if case.calc_type == "geometry_opt":
+        # The app runs a required single point at the optimized geometry and
+        # reports its energy as the last step's (app.py _run_calc_geometry_opt).
+        sp = run_calc(
+            EngineRequest(
+                request_id=f"xcheck-{case.case_id}-sp",
+                calc_type="single_point",
+                method=case.method,
+                basis=case.basis,
+                charge=case.charge,
+                multiplicity=case.multiplicity,
+                molecule={
+                    "atoms": list(result.molecule.atoms),
+                    "coordinates": [list(c) for c in result.molecule.coordinates],
+                },
+                solvent=case.solvent,
+                progress_stream=io.StringIO(),
+                warm_start=False,
+            ),
+            pref,
+        ).to_session_result()
+        if result.energies_hartree:
+            result.energies_hartree[-1] = float(sp.energy_hartree)
+    if case.calc_type == "geometry_opt":
+        # As the app saves it: the geometry block is the final structure.
+        saved = save_result(
+            result, calc_type="geometry_opt", results_dir=workdir / "results"
+        )
+    else:
+        mol = Molecule(
+            list(case.atoms),
+            [list(c) for c in case.coords],
+            case.charge,
+            case.multiplicity,
+        )
+        saved = save_result(
+            result,
+            calc_type="single_point",
+            results_dir=workdir / "results",
+            molecule=mol,
+        )
     data: Dict[str, Any] = load_result(saved)
     return data
 
@@ -407,6 +446,17 @@ def _check_single_point(case: XCase, path: str, data: Dict[str, Any]) -> List[Ch
                 note = "post-HF: compared with the HF reference's value"
         if q == "npa_charges" and r.get("_npa_error"):
             note = f"backend NAO failed: {r['_npa_error']}"
+        if q == "npa_charges" and "pyfock" in case.engines:
+            rows.append(
+                CheckRow(
+                    case.case_id,
+                    path,
+                    q,
+                    "skip",
+                    note="natural charges are not computed on the PyFock path",
+                )
+            )
+            continue
         rows.append(
             compare(
                 case.case_id,
@@ -728,7 +778,7 @@ def _check_geometry_opt(case: XCase, path: str, data: Dict[str, Any]) -> List[Ch
     from . import reference as ref
 
     final = data.get("final_molecule") or {}
-    coords = final.get("coords")
+    coords = final.get("coords") or (data.get("geometry") or {}).get("coordinates")
     if not coords:
         return [
             CheckRow(
@@ -742,7 +792,14 @@ def _check_geometry_opt(case: XCase, path: str, data: Dict[str, Any]) -> List[Ch
             )
         ]
     r = ref.stationary_point(
-        case.atoms, coords, case.method, case.basis, case.charge, case.multiplicity
+        case.atoms,
+        coords,
+        case.method,
+        case.basis,
+        case.charge,
+        case.multiplicity,
+        # PyFock always fits the density; compare with PySCF doing the same.
+        density_fit="pyfock" in case.engines,
     )
     fmax = float(case.options.get("fmax", 0.05))
     limit = ref.fmax_ev_ang_to_hartree_bohr(fmax)
@@ -933,7 +990,7 @@ def run_xcheck(
     when PyFock is not installed). *paths* limits the QuantUI paths
     (``worker``, ``session``).
     """
-    cases = cases_for(tier, ids)
+    cases = cases_for(tier, ids, engine)
     report = XcheckReport(tier=tier if not ids else "selected", engine=engine)
     report.started_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     report.environment = _environment(engine)
@@ -949,8 +1006,6 @@ def run_xcheck(
         stack.enter_context(isolated_quantui_home(Path(workdir) / "home"))
         for case in cases:
             case_paths = [p for p in case.paths if not paths or p in paths]
-            if engine == "pyfock":
-                case_paths = ["session"] if case.calc_type == "single_point" else []
             for path in case_paths:
                 say(f"{case.case_id} [{path}]")
                 report.rows.extend(_run_one(case, path, engine, Path(workdir)))
@@ -990,6 +1045,6 @@ def _run_one(case: XCase, path: str, engine: str, workdir: Path) -> List[CheckRo
     if engine == "pyfock":
         for row in rows:
             row.note = (row.note + "; " if row.note else "") + (
-                "PyFock result vs PySCF reference (cross-engine)"
+                "PyFock result vs PySCF with density fitting (cross-engine)"
             )
     return rows
