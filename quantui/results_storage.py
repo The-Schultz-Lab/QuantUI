@@ -719,7 +719,7 @@ def save_molden(
     try:
         from pyscf import gto
         from pyscf.tools import molden as _molden
-    except Exception:
+    except ImportError:  # no PySCF (the Viewer): no Molden file
         return None
 
     has_mo = (
@@ -916,7 +916,7 @@ def save_trajectory_ase(
         from ase import Atoms
         from ase.calculators.singlepoint import SinglePointCalculator
         from ase.io.trajectory import Trajectory
-    except Exception:
+    except ImportError:  # no ASE: no .traj file
         return None
 
     _HARTREE_TO_EV = 27.211386245988  # ASE uses eV for the calculator energy
@@ -973,7 +973,7 @@ def export_cube(
     dest = result_dir / f"{safe_label}.cube"
     try:
         shutil.copy2(src_cube_path, dest)
-    except Exception:
+    except OSError:  # shutil.Error / SameFileError are OSErrors too
         return None
     return dest
 
@@ -1020,7 +1020,7 @@ def export_result_bundle(
             root_dir=str(result_dir.parent),
             base_dir=result_dir.name,
         )
-    except Exception:
+    except (OSError, ValueError):  # I/O; zipfile: a timestamp before 1980
         return None
     return Path(archive_path)
 
