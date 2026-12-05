@@ -175,6 +175,9 @@ from quantui.app_exports import (
     on_export_bundle as _exp_on_export_bundle,
 )
 from quantui.app_exports import (
+    on_export_gaussian as _exp_on_export_gaussian,
+)
+from quantui.app_exports import (
     on_export_mol as _exp_on_export_mol,
 )
 from quantui.app_exports import (
@@ -1949,6 +1952,7 @@ class QuantUIApp:
         _completion_mol_lbl: Any
         comparison_output: Any
         export_btn: Any
+        export_gjf_btn: Any
         export_mol_btn: Any
         export_pdb_btn: Any
         export_status: Any
@@ -3218,6 +3222,7 @@ class QuantUIApp:
         self._cal_stop_btn.on_click(self._on_cal_stop)
         self._cal_skip_btn.on_click(self._on_cal_skip)
         self.export_btn.on_click(self._on_export)
+        self.export_gjf_btn.on_click(self._on_export_gaussian)
         self.export_xyz_btn.on_click(self._on_export_xyz)
         self.export_mol_btn.on_click(self._on_export_mol)
         self.export_pdb_btn.on_click(self._on_export_pdb)
@@ -5165,6 +5170,9 @@ class QuantUIApp:
     def _on_export(self, btn) -> None:
         _exp_on_export(self, btn)
 
+    def _on_export_gaussian(self, btn) -> None:
+        _exp_on_export_gaussian(self, btn)
+
     def _on_export_xyz(self, btn) -> None:
         _exp_on_export_xyz(self, btn)
 
@@ -6015,6 +6023,7 @@ class QuantUIApp:
             or getattr(self, "_cal_running", False)
         )
         self.export_btn.disabled = False
+        self.export_gjf_btn.disabled = False
         self.export_xyz_btn.disabled = False
         self.export_mol_btn.disabled = not _RDKIT_AVAILABLE
         self.export_pdb_btn.disabled = not _RDKIT_AVAILABLE

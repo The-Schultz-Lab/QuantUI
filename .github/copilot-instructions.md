@@ -46,7 +46,8 @@ QuantUI/
 │   ├── app_visualization.py  ← Trajectory / vib / IR / orbital / PES rendering
 │   ├── app_history.py        ← History tab loaders, replay context
 │   ├── app_formatters.py     ← Result-card and text formatters
-│   ├── app_exports.py        ← Export handlers (XYZ/MOL/PDB/script)
+│   ├── app_exports.py        ← Export handlers (XYZ/MOL/PDB/script/Gaussian .gjf)
+│   ├── gaussian_input.py     ← Pure Gaussian-format (.gjf) input writer
 │   ├── molecule.py           ← Molecule dataclass + XYZ/SMILES parsing
 │   ├── session_calc.py       ← In-session PySCF runner (run_in_session)
 │   ├── optimizer.py          ← QM geometry optimization (ASE-BFGS + PySCF)

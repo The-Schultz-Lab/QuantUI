@@ -1831,6 +1831,16 @@ def build_shared_widgets(
         disabled=True,
         layout=layout_fn(width="160px"),
     )
+    app.export_gjf_btn = widgets.Button(
+        description="Export Gaussian input (.gjf)",
+        icon="download",
+        disabled=True,
+        tooltip=(
+            "A Gaussian-format input file (.gjf) with this method, basis, "
+            "calculation type and solvent, for use with other software."
+        ),
+        layout=layout_fn(width="230px"),
+    )
     app.export_status = widgets.Label()
     rdkit_tip = (
         "" if rdkit_available else "Requires RDKit (conda install -c conda-forge rdkit)"
@@ -3979,9 +3989,14 @@ def build_compare_section(app: Any, *, layout_fn: Any, rdkit_available: bool) ->
         [
             widgets.HTML(
                 f'<p style="color:{_theme.css.TEXT_SECONDARY};font-size:13px;margin:0 0 8px">'
-                "Download a self-contained PySCF script you can study or run outside the notebook.</p>"
+                "Download a self-contained PySCF script you can study or run outside "
+                "the notebook, or a Gaussian-format input file (.gjf) for the same setup.</p>"
             ),
-            widgets.HBox([app.export_btn, app.export_status]),
+            widgets.HBox(
+                [app.export_btn, app.export_gjf_btn],
+                layout=layout_fn(flex_wrap="wrap", gap="6px"),
+            ),
+            app.export_status,
             widgets.HTML('<hr style="margin:10px 0 8px">'),
             widgets.HTML(
                 f'<p style="color:{_theme.css.TEXT_SECONDARY};font-size:13px;margin:0 0 6px">'
