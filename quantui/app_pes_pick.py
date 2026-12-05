@@ -1,8 +1,10 @@
-"""Click-to-pick atom selection for PES Scan setup (Calculate-tab viewer).
+"""Click-to-pick atom selection for PES Scan setup.
 
 Reuses the py3Dmol click transport and highlight overlay from
 :mod:`quantui.app_measurement`, but fills the PES scan atom dropdowns instead
-of the measure readout.
+of the measure readout. The viewer clicked is the Calculate tab's own one, or
+— with the two-pane workspace on — the pane's viewer in its "pick scan atoms"
+mode (``app_pick_mode``).
 """
 
 from __future__ import annotations
@@ -34,7 +36,10 @@ def _scan_pick_indices(app: Any) -> List[int]:
 
 
 def push_scan_highlight(app: Any, indices: Sequence[int]) -> None:
-    """Highlight scan atoms on the live Calculate-tab viewer."""
+    """Highlight scan atoms on the live viewer that takes the scan clicks."""
+    from .app_pick_mode import notify_pick_views
+
+    notify_pick_views(app)  # workspace atom list / footer, in the scan mode
     bridge = getattr(app, "_scan_pick_bridge", None)
     if bridge is None:
         return
@@ -124,6 +129,6 @@ def clear_pes_pick(app: Any) -> None:
     if readout is not None:
         readout.value = (
             '<span style="font-size:12px;color:#64748b">'
-            "Click atoms in the viewer above (py3Dmol) to fill the fields.</span>"
+            "Click atoms in the 3D viewer (py3Dmol) to fill the fields.</span>"
         )
     push_scan_highlight(app, _scan_pick_indices(app))

@@ -1,10 +1,14 @@
 """Edit Structure panel on the Calculate tab.
 
-Pick atoms by clicking the Calculate-tab viewer (py3Dmol; same click bridge
-as click-to-measure and PES picking) or by typing their numbers, then set a
+Pick atoms by clicking the 3D viewer (py3Dmol; same click bridge as
+click-to-measure and PES picking) or by typing their numbers, then set a
 bond length / angle / dihedral, delete atoms, add a hydrogen, change an
 element, or mark atoms frozen for a Geometry Opt. Every edit replaces the
 working molecule (charge and multiplicity unchanged) and can be undone.
+
+The viewer clicked is the Calculate tab's own one, or — with the two-pane
+workspace on — the pane's viewer in its "edit structure" pick mode
+(``app_pick_mode``), entered while this panel is open.
 """
 
 from __future__ import annotations
@@ -136,7 +140,7 @@ def wire_edit_widgets(app: Any) -> None:
     )
     app._edit_pick_inbox.observe(safe(lambda c: on_edit_pick(app, c)), names="value")
     app._edit_accordion.observe(
-        safe(lambda c: app._refresh_calc_mol_viewer()), names="selected_index"
+        safe(lambda c: on_edit_panel_toggled(app, c)), names="selected_index"
     )
     for btn, fn in (
         (app._edit_bond_btn, on_set_bond),
@@ -150,6 +154,15 @@ def wire_edit_widgets(app: Any) -> None:
         (app._edit_clear_btn, on_clear_picks),
     ):
         btn.on_click(safe(lambda _b, _fn=fn: _fn(app)))
+
+
+def on_edit_panel_toggled(app: Any, change: Any = None) -> None:
+    """Panel opened or closed: redraw the viewer that takes the clicks."""
+    if (change or {}).get("new") == 0:
+        from .app_pick_mode import tool_entered
+
+        tool_entered(app)
+    app._refresh_calc_mol_viewer()
 
 
 def editing_active(app: Any) -> bool:
@@ -167,6 +180,9 @@ def finalize_edit_calc_html(app: Any, html: str, backend: Any) -> str:
 
 
 def _push_edit_highlight(app: Any, indices: Sequence[int]) -> None:
+    from .app_pick_mode import notify_pick_views
+
+    notify_pick_views(app)  # workspace atom list / footer, in the edit mode
     bridge = getattr(app, "_edit_pick_bridge", None)
     if bridge is None:
         return

@@ -170,6 +170,13 @@ def show_result_3d(
                 )
                 app._set_html_output(app.result_viz_output, html)
 
+    # A result replaces whatever a Calculate tool was picking on in the
+    # workspace viewer; it shows normally (click-to-measure).
+    if is_analysis_output:
+        from quantui.app_pick_mode import pause_for_result
+
+        pause_for_result(app)
+
     # Optional second viewer (typically the Analysis tab).
     if extra_output is not None:
         task = (

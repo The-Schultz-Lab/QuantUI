@@ -268,6 +268,8 @@ from quantui.app_menubar import MENUBAR_CSS as _MB_CSS
 from quantui.app_menubar import build_menubar as _mb_build_menubar
 from quantui.app_menubar import menubar_js as _mb_menubar_js
 from quantui.app_pes2d import scan2d_enabled as _scan2d_enabled
+from quantui.app_pick_mode import pick_mode_active as _pm_active
+from quantui.app_pick_mode import sync_pick_mode as _pm_sync
 from quantui.app_runflow import (
     apply_scan_range_around_current as _run_apply_scan_range_around_current,
 )
@@ -639,8 +641,10 @@ from quantui.app_workspace import WORKSPACE_CSS as _WS_CSS
 from quantui.app_workspace import build_workspace as _ws_build_workspace
 from quantui.app_workspace import finalize_viewer_html as _ws_finalize_viewer_html
 from quantui.app_workspace import labels_enabled as _ws_labels_enabled
+from quantui.app_workspace import render_viewer as _ws_render_viewer
 from quantui.app_workspace import show_input_preview as _ws_show_input_preview
 from quantui.app_workspace import viewer_render_kwargs as _ws_viewer_render_kwargs
+from quantui.app_workspace import workspace_enabled as _ws_workspace_on
 from quantui.app_xyz_input import (
     on_load_xyz as _xyz_on_load_xyz,
 )
@@ -2006,6 +2010,13 @@ class QuantUIApp:
         _analysis_empty_html: Any
         _analysis_mol_output: Any
         _ws_shell: Any
+        _ws_pick_mode: str
+        _ws_pick_paused: bool
+        _ws_pick_snapshot: Any
+        _ws_pick_backend: str
+        _ws_pick_banner: Any
+        _ws_pick_banner_html: Any
+        _ws_pick_btn: Any
         _mb_host: Any
         _mb_row: Any
         _mb_js_bridge: Any
@@ -2539,6 +2550,9 @@ class QuantUIApp:
         new = change.get("new")
         if self._is_tab(new, "analysis"):
             _ana_scroll_analysis_tab_to_top(self)
+        # The Calculate tab's click tools own the workspace viewer only while
+        # that tab is selected (app_pick_mode).
+        _pm_sync(self)
         if _slurm_jobs_tab_visible(self) and self._is_tab(new, "slurm_jobs"):
             _slurm_refresh_jobs_tab(self)
         # Runs save new result folders while Files is out of view; re-list on
@@ -4349,6 +4363,11 @@ class QuantUIApp:
         """
         if self._molecule is None or _render_molecule_html is None:
             return
+        if _ws_workspace_on(self):
+            # Two-pane workspace: no Calculate viewer; Edit Structure and PES
+            # scan picking use the pane's viewer through a pick mode.
+            _pm_sync(self)
+            return
         # Reserve the viewer's height only once there is a viewer, so the
         # empty Calculate tab has no blank block.
         self.viz_output.layout.min_height = _CALC_VIEWER_MIN_HEIGHT
@@ -4564,7 +4583,10 @@ class QuantUIApp:
                 self._refresh_calc_mol_viewer(backend=str(chosen))
 
         # Analysis-tab molecule viewer (ANALYSIS_STRUCTURE_VIEW task).
-        if self._analysis_displayed_molecule is not None:
+        if self._analysis_displayed_molecule is not None and _pm_active(self):
+            # A Calculate tool owns the workspace viewer: its click wiring.
+            _ws_render_viewer(self, keep_picks=True)
+        elif self._analysis_displayed_molecule is not None:
             chosen = self._resolve_backend(VizTask.ANALYSIS_STRUCTURE_VIEW)
             if chosen is not None:
                 # Same render path as the first draw (app_visualization.
@@ -4903,7 +4925,11 @@ class QuantUIApp:
 
     def _on_viz_lighting_changed(self, change) -> None:
         self._viz_lighting = change["new"]
-        self._refresh_calc_mol_viewer()
+        if _ws_workspace_on(self):
+            # The workspace viewer is the only one on screen.
+            self._rerender_3d_views(keep_picks=True)
+        else:
+            self._refresh_calc_mol_viewer()
 
     # ── Molecule input ────────────────────────────────────────────────────
 

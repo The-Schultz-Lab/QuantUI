@@ -542,6 +542,27 @@ def _resume_start_geometry(checkpoint: Optional[Any]) -> Optional[Molecule]:
         return None
 
 
+def ev_per_hartree_for(engine_id: str) -> float:
+    """eV per Hartree the engine's ASE calculator used to report energies.
+
+    PyFock's calculator converts with its own constant
+    (``pyfock.Data.au2eVFactor`` = 27.211324570273 in PyFock 0.2), not the
+    CODATA 2018 value QuantUI and ASE use (27.2113862...). Dividing PyFock's
+    eV energies by QuantUI's factor shifted every optimization step energy by
+    2.3e-6 of the total energy (1.7e-4 Eh for water, about 1.4 kcal/mol at
+    -1000 Eh). Converting back with the engine's own factor recovers its
+    Hartree values exactly. Found by the backend cross-check (M-XCHECK).
+    """
+    if engine_id == "pyfock":
+        try:
+            from pyfock import Data as _PyfockData
+
+            return float(_PyfockData.au2eVFactor)
+        except (ImportError, AttributeError):
+            pass
+    return float(HARTREE_TO_EV)
+
+
 def optimize_geometry(
     molecule: Molecule,
     method: str = "RHF",
@@ -966,6 +987,7 @@ def optimize_geometry(
 
     trajectory: List[Molecule] = []
     energies_hartree: List[float] = []
+    _ev_per_ha = ev_per_hartree_for(engine_id)
 
     for frame in traj_frames:
         mol_frame = atoms_to_molecule(frame, charge=charge, multiplicity=mult)
@@ -973,7 +995,7 @@ def optimize_geometry(
         # Each frame has a SinglePointCalculator with the stored energy (eV)
         try:
             e_ev = frame.get_potential_energy()
-            energies_hartree.append(e_ev / HARTREE_TO_EV)
+            energies_hartree.append(e_ev / _ev_per_ha)
         except Exception:  # noqa: BLE001 — NaN fallback for missing per-frame energy
             energies_hartree.append(float("nan"))
 
@@ -982,7 +1004,7 @@ def optimize_geometry(
         trajectory = [atoms_to_molecule(atoms, charge=charge, multiplicity=mult)]
         try:
             e_ev = atoms.get_potential_energy()
-            energies_hartree = [e_ev / HARTREE_TO_EV]
+            energies_hartree = [e_ev / _ev_per_ha]
         except Exception:  # noqa: BLE001 — NaN fallback for missing final energy
             energies_hartree = [float("nan")]
 

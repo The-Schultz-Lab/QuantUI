@@ -45,6 +45,7 @@ QuantUI/
 │   ├── app_structure_edit.py ← Edit Structure tools (set bond/angle/dihedral, delete atoms…)
 │   ├── app_measurement.py    ← click-to-measure distances/angles in the viewer
 │   ├── app_pes_pick.py       ← pick PES-scan atoms in the viewer
+│   ├── app_pick_mode.py      ← workspace viewer pick mode (measure / edit structure / pick scan atoms)
 │   ├── app_xyz_input.py      ← XYZ Input tab handlers
 │   ├── app_visualization.py  ← Trajectory / vib / IR / orbital / PES rendering
 │   ├── app_history.py        ← History tab loaders, replay context
