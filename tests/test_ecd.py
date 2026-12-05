@@ -214,9 +214,12 @@ class TestRotatoryStrengthPhysics:
         assert len(ra) == len(a.excitation_energies_ev) == 4
         assert a.excitation_energies_ev == pytest.approx(b.excitation_energies_ev)
         assert max(abs(x) for x in ra) > 1.0  # genuinely chiral
-        assert ra == pytest.approx([-x for x in rb], abs=1e-6)
+        # Relative bound: the Davidson vectors converge to ~1e-7 relative at
+        # PySCF's default tolerance, which a fixed 1e-6 absolute bound on
+        # |R| ~ 15 does not always allow.
+        assert ra == pytest.approx([-x for x in rb], rel=1e-6, abs=1e-6)
         assert a.rotatory_strengths_length == pytest.approx(
-            [-x for x in b.rotatory_strengths_length], abs=1e-6
+            [-x for x in b.rotatory_strengths_length], rel=1e-6, abs=1e-6
         )
 
     def test_achiral_water_has_zero_rotatory_strength(self):

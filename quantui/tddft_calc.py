@@ -116,6 +116,46 @@ def rotatory_strengths(td: Any) -> tuple[List[float], List[float]]:
 # ============================================================================
 
 
+# The iterative (Davidson) excited-state solver converges to the roots its
+# start vectors overlap with, so asking it for exactly n states can return n
+# roots that are not the lowest n: UHF OH/6-31G with 2 states misses its
+# 4.5 eV state, and NH2 its 7.5 eV state with 2 or 3. Solving for a few
+# extra states and keeping the lowest n fixed every case checked (UHF, UKS,
+# RKS; 2, 5 and 10 states needed at most +3).
+def solver_nstates(nstates: int, mo_occ: Any) -> int:
+    """States to ask the solver for so the lowest *nstates* are found.
+
+    ``nstates + max(3, ceil(0.3 * nstates))``, capped at the number of
+    single excitations (occupied x virtual, per spin channel).
+    """
+    import math
+
+    import numpy as np
+
+    occ = np.asarray(mo_occ)
+    dim: int
+    if occ.ndim == 1:
+        n_occ = int((occ > 0).sum())
+        dim = n_occ * (int(occ.size) - n_occ)
+    else:
+        dim = int(sum(int((o > 0).sum()) * int((o == 0).sum()) for o in occ))
+    want = int(nstates) + max(3, math.ceil(0.3 * int(nstates)))
+    return max(int(nstates), min(want, dim)) if dim > 0 else int(nstates)
+
+
+def _keep_lowest(td: Any, nstates: int) -> None:
+    """Trim a solved TD object to its lowest *nstates* roots, in place."""
+    import numpy as np
+
+    e = np.asarray(td.e)
+    order = np.argsort(e)[: int(nstates)]
+    td.e = e[order]
+    td.xy = [td.xy[i] for i in order]
+    conv = getattr(td, "converged", None)
+    if conv is not None and np.ndim(conv) > 0 and len(conv) == len(e):
+        td.converged = np.asarray(conv)[order]
+
+
 @dataclass
 class TDDFTResult:
     """Structured output from a TD-DFT excited-state calculation.
@@ -497,7 +537,7 @@ def _run_tddft_calc_body(
         td = mf.TDHF() if using_hf else mf.TDDFT()
         if pcm_solvent:
             _use_optical_dielectric(td, pcm_solvent, stream)
-        td.nstates = nstates
+        td.nstates = solver_nstates(nstates, mf.mo_occ)
         # verbose=5 (DEBUG) is what surfaces PySCF's per-root "root %d
         # converged" lines during the Davidson solve — the only progress
         # signal available while it runs. _LogCapture.write in app.py greps
@@ -505,6 +545,16 @@ def _run_tddft_calc_body(
         td.verbose = 5
         td.stdout = stream
         td.kernel()
+        if td.nstates > nstates:
+            _keep_lowest(td, nstates)
+            try:
+                stream.write(
+                    f"\nSolved for {td.nstates} states and kept the lowest "
+                    f"{nstates} (the solver can skip low roots when asked for "
+                    "exactly the number wanted).\n"
+                )
+            except Exception:  # noqa: BLE001 — cleanup (stream may be closed)
+                pass
 
         excitation_energies_ev = [float(e) * HARTREE_TO_EV for e in td.e]
         osc = td.oscillator_strength()
