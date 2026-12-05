@@ -435,7 +435,7 @@ Source of truth: `_PANEL_META` / `_PANEL_REGISTRY` in `app.py`.
 | `quantui/tddft_calc.py` | `run_tddft_calc()` — excited states via `pyscf.tddft` |
 | `quantui/nmr_calc.py` | `run_nmr_calc()` — GIAO shielding; returns `NMRResult` |
 | `quantui/pes_scan.py` | `run_pes_scan()` — bond/angle/dihedral PES; returns `PESScanResult` |
-| `quantui/ir_plot.py` | `plot_ir_spectrum()` — Plotly stick/broadened IR chart |
+| `quantui/ir_plot.py` | `plot_ir_spectrum()` — Plotly stick/broadened IR chart (scale factor, Lorentzian/Gaussian bands, %T axis) |
 | `quantui/ecd_plot.py` | `ecd_delta_epsilon()` / `plot_ecd_spectrum()` — Gaussian Δε broadening (Stephens–Harada) and ECD chart |
 | `notebooks/molecule_computations.ipynb` | Thin launcher — 3 cells only (do not add logic here) |
 | your project `STATUS.md` | **Read this first every session** — current state, git log, open tasks |

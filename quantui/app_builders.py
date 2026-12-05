@@ -2730,11 +2730,60 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
         tooltip="Wavenumber direction for the IR and Raman plots; 4000 → 400 is the FTIR convention",
     )
 
-    ir_controls = widgets.HBox(
-        [app._ir_mode_toggle, app._ir_axis_dd, app._ir_fwhm_slider],
-        layout=layout_fn(align_items="center", margin="0 0 6px 0"),
+    # Line shape (Broadened only), frequency scale factor and y axis.
+    app._ir_shape_dd = widgets.Dropdown(
+        options=[("Lorentzian", "lorentzian"), ("Gaussian", "gaussian")],
+        value="lorentzian",
+        description="Shape:",
+        style={"description_width": "45px"},
+        layout=layout_fn(width="170px", margin="0 0 0 8px", display="none"),
+        tooltip="Band shape for the broadened spectrum (same line width)",
     )
-    ir_body_children = [ir_controls, ir_export_row, app._ir_fig]
+    app._ir_scale_fi = widgets.BoundedFloatText(
+        value=1.0,
+        min=0.5,
+        max=1.5,
+        step=0.001,
+        description="Scale factor:",
+        style={"description_width": "85px"},
+        layout=layout_fn(width="175px", margin="0 8px 0 0"),
+        tooltip="Multiply every frequency by this factor (1 = unscaled)",
+    )
+    app._ir_yaxis_dd = widgets.Dropdown(
+        options=[
+            ("Intensity (km/mol)", "intensity"),
+            ("Transmittance (%T)", "transmittance"),
+        ],
+        value="intensity",
+        description="Y axis:",
+        style={"description_width": "50px"},
+        layout=layout_fn(width="240px"),
+    )
+    app._ir_scale_hint = widgets.HTML(
+        value=(
+            f'<p style="font-size:12px;color:{_theme.css.TEXT_SECONDARY};margin:0 0 6px">'
+            "Calculated (harmonic) frequencies run a few percent high. To compare "
+            "with an experimental spectrum, enter the scale factor for your "
+            "method and basis — the NIST CCCBDB lists precomputed vibrational "
+            "scaling factors. The frequency table is not scaled.</p>"
+        )
+    )
+
+    ir_controls = widgets.HBox(
+        [app._ir_mode_toggle, app._ir_axis_dd, app._ir_fwhm_slider, app._ir_shape_dd],
+        layout=layout_fn(align_items="center", margin="0 0 6px 0", flex_wrap="wrap"),
+    )
+    ir_options = widgets.HBox(
+        [app._ir_scale_fi, app._ir_yaxis_dd],
+        layout=layout_fn(align_items="center", margin="0 0 2px 0", flex_wrap="wrap"),
+    )
+    ir_body_children = [
+        ir_controls,
+        ir_options,
+        app._ir_scale_hint,
+        ir_export_row,
+        app._ir_fig,
+    ]
     app._ir_accordion = widgets.Accordion(
         children=[
             widgets.VBox(
@@ -3336,6 +3385,26 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
         # to scroll back to the top mid-drag.
         continuous_update=False,
     )
+    # Energy axis: Gaussian bands in eV (constant width in energy), the
+    # physically consistent broadening; its width slider replaces the nm one.
+    app._uv_xunit_dd = widgets.Dropdown(
+        options=[("Wavelength (nm)", "nm"), ("Energy (eV)", "ev")],
+        value="nm",
+        description="X axis:",
+        style={"description_width": "50px"},
+        layout=layout_fn(width="210px", margin="0 8px 0 0"),
+    )
+    app._uv_fwhm_ev_slider = widgets.FloatSlider(
+        value=0.3,
+        min=0.05,
+        max=1.0,
+        step=0.05,
+        description="Line width (eV):",
+        readout_format=".2f",
+        style={"description_width": "110px"},
+        layout=layout_fn(width="290px", display="none"),
+        continuous_update=False,
+    )
     app._uv_xmin_input = widgets.BoundedFloatText(
         value=200.0,
         min=1.0,
@@ -3357,7 +3426,10 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     app._uv_range_hint = widgets.HTML(
         value=(
             f'<p style="font-size:12px;color:{_theme.css.TEXT_SECONDARY};margin:0 0 6px">'
-            "Drag an end of the λ axis to zoom, or type exact bounds above.</p>"
+            "Drag an end of the axis to zoom, or type exact λ bounds above "
+            "(they also set the eV window). Broadening: Lorentzian of fixed "
+            "width in nm, or Gaussian of fixed width in eV on the energy "
+            "axis.</p>"
         )
     )
     # min_height matches the Plotly UV-Vis figure height (320px) so the
@@ -3368,8 +3440,13 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     )
     uv_export_row = _plot_export_row("uv")
     uv_controls = widgets.HBox(
-        [app._uv_mode_toggle, app._uv_fwhm_slider],
-        layout=layout_fn(align_items="center", margin="0 0 4px 0"),
+        [
+            app._uv_mode_toggle,
+            app._uv_xunit_dd,
+            app._uv_fwhm_slider,
+            app._uv_fwhm_ev_slider,
+        ],
+        layout=layout_fn(align_items="center", margin="0 0 4px 0", flex_wrap="wrap"),
     )
     uv_range_row = widgets.HBox(
         [app._uv_xmin_input, app._uv_xmax_input],
