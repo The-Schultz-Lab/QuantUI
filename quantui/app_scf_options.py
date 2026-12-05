@@ -76,7 +76,8 @@ def build_scf_options(app: Any, *, layout_fn: Any) -> None:
     def _toggle(change: Any) -> None:
         app._bs_detail.layout.display = "" if change["new"] else "none"
 
-    app._bs_cb.observe(_toggle, names="value")
+    safe = getattr(app, "_safe_cb", lambda f: f)
+    app._bs_cb.observe(safe(_toggle), names="value")
     app._scf_options_box = widgets.VBox(
         [app._stab_cb, app._bs_cb, app._bs_detail],
         layout=layout_fn(margin="2px 0 4px 0"),
