@@ -527,7 +527,7 @@ M06-L, HSE06, PBE-D3, MP2, CCSD, CCSD(T) (defined in `config.SUPPORTED_METHODS`;
 post-HF subset in `config.POST_HF_METHODS`, single point only).
 
 **Supported basis sets:** STO-3G, 3-21G, 6-31G, 6-31G\*, 6-31+G\*, 6-31G\*\*,
-6-31++G\*\*, cc-pVDZ, aug-cc-pVDZ, cc-pVTZ, def2-SVP, def2-SVPD, def2-TZVP, LANL2DZ
+6-31++G\*\*, 6-311G\*\*, cc-pVDZ, aug-cc-pVDZ, cc-pVTZ, def2-SVP, def2-SVPD, def2-TZVP, LANL2DZ
 (defined in `config.SUPPORTED_BASIS_SETS`; diffuse subset in `config.DIFFUSE_BASIS_SETS`).
 
 ---
