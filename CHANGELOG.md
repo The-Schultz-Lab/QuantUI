@@ -7,6 +7,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-05
+
+This release adds a built-in cross-check of QuantUI's numbers against its
+calculation backend (`quantui xcheck`, also run weekly in CI), a two-pane
+workspace with a menu bar and a calculation-setup dialog, and new
+calculation and analysis features (SCF stability, 2-D scans, NMR
+couplings, Compare tools, Keep symmetry). Open-shell result cards now name
+the gap they show (both spin channels).
+
 ### Added
 
 - **Menu bar** (File · Calculate · View · Results · Help) under the title:
@@ -1697,7 +1706,8 @@ Initial public scaffolding of the QuantUI package: `quantui` package with
 `calculator.py`, basic notebook launcher, Apptainer container definition,
 MIT license, and project metadata.
 
-[Unreleased]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.10.0...v0.11.0

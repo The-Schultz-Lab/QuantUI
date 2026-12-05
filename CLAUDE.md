@@ -58,13 +58,15 @@ Supported Python: **3.9 / 3.10 / 3.11**.
 ## Test & lint
 
 ```bash
-pytest -m "not network"       # what CI runs; add "and not slow and not notebook" for the fast inner loop
+pytest -m "not network and not weekly"   # what PR CI runs; add "and not slow and not notebook" for the fast inner loop
 pytest tests/test_foo.py -n0  # one test, serial (breakpoints work; -n=auto is on by default)
 pre-commit run --all-files    # file hygiene + nbstripout + black (26.5.1) + ruff (v0.16.0); mypy runs on pre-push and in CI
 ```
 
-Test baseline (see STATUS): **~4930 passed / 11 skipped** for
-`pytest -m "not network"` (cloud, Python 3.11, 2026-11). `network`-marked tests
+Test baseline (see STATUS): **~5410 passed / 11 skipped** for
+`pytest -m "not network and not weekly"` (what PR CI runs; cloud, Python 3.11,
+2026-12). `weekly`-marked tests (full backend cross-check, PyFock cases) run in
+`.github/workflows/xcheck-weekly.yml`. `network`-marked tests
 need internet (live PubChem) — skip them in the cloud.
 
 ---
@@ -91,6 +93,13 @@ That line **is** the cloud/local boundary:
   container is reclaimed. (This has bitten the project before — see STATUS on
   stale/uncommitted branches.)
 - **Commit identity.** Commits are authored and committed by `Claude <noreply@anthropic.com>` (`git config user.name Claude; git config user.email noreply@anthropic.com`; the cloud environment signs them, so GitHub shows them as Verified), with the maintainer credited by a `Co-authored-by: Jonathan Schultz <nccu-schultz-lab@users.noreply.github.com>` trailer. Never put a personal email or a Claude session link in this public repo's history.
+- **Releasing.** Open a "Release X.Y.Z" PR (version in `pyproject.toml` and
+  `quantui/__init__.py`, a `## [X.Y.Z] - date` CHANGELOG section). When it
+  merges, `.github/workflows/release.yml` tags `vX.Y.Z`, creates the GitHub
+  Release from that CHANGELOG section, publishes to TestPyPI then PyPI, and
+  starts the installer build. To release an older commit: Actions → Release →
+  Run workflow with `publish` ticked and `ref` set to the commit. A cloud
+  session cannot push tags or create releases itself.
 - **Keep planning and code in sync.** If a code change resolves or changes a
   roadmap item, update the planning repo in the same session.
 - Do not create a PR unless asked.
