@@ -252,11 +252,16 @@ def test_no_bare_scf_kernel_outside_rescue_helper():
         download and run outside QuantUI — the "mf.kernel()" text there,
         including its own embedded rescue helper, is generated-script
         content, not a live call in this process).
+      - ``xcheck/reference.py`` (the backend cross-check's independent
+        reference recipes: plain PySCF on purpose, so they share no code
+        with what they audit, rescue helper included; DEC-032).
     """
     pattern = re.compile(r"\b(?:mf|_mf_d|mf_d)\.kernel\(")
     hits = []
     for path in SRC.rglob("*.py"):
         if path.name in ("scf_robust.py", "config.py"):
+            continue
+        if path.parent.name == "xcheck" and path.name == "reference.py":
             continue
         for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             code_part = line.split("#", 1)[0]  # ignore trailing comments
