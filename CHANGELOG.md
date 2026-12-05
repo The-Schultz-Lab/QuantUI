@@ -7,6 +7,18 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-05
+
+### Changed
+
+- **One molecule viewer with the two-pane workspace.** The Calculate tab no
+  longer shows a second copy of the molecule: Edit Structure and atom
+  picking for PES scans now use the workspace pane's viewer. Opening Edit
+  Structure or choosing PES Scan switches the pane into a pick mode with a
+  banner ("Clicking picks atoms for … [Done]"); the atom list, highlights
+  and the status footer follow it, and Done returns to measuring. With the
+  workspace turned off, the Calculate tab keeps its own viewer as before.
+
 ### Fixed
 
 - **PyFock geometry optimizations:** every step energy except the final one
@@ -1733,7 +1745,8 @@ Initial public scaffolding of the QuantUI package: `quantui` package with
 `calculator.py`, basic notebook launcher, Apptainer container definition,
 MIT license, and project metadata.
 
-[Unreleased]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.13.2...HEAD
+[0.13.2]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/The-Schultz-Lab/QuantUI/compare/v0.11.1...v0.12.0
