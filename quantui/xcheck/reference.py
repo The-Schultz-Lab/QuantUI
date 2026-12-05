@@ -495,3 +495,52 @@ def nmr(
     tensors = np.asarray(driver(mf).kernel())
     iso = [float(np.trace(t) / 3.0) for t in tensors]
     return {"energy_hartree": float(mf.e_tot), "shielding_iso_ppm": iso}
+
+
+# ---------------------------------------------------------------------------
+# Relaxed scans: energy and constrained coordinates at each saved geometry
+# ---------------------------------------------------------------------------
+
+
+def internal_coordinate(
+    coords: Sequence[Sequence[float]], atoms: Sequence[int]
+) -> float:
+    """Bond (Å), angle or dihedral (degrees) from Cartesian coordinates.
+
+    2 atoms: distance. 3 atoms: the angle at the middle atom. 4 atoms: the
+    IUPAC dihedral a-b-c-d in (-180°, 180°], from the two plane normals.
+    """
+    x = np.asarray(coords, dtype=float)[list(atoms)]
+    if len(atoms) == 2:
+        return float(np.linalg.norm(x[1] - x[0]))
+    if len(atoms) == 3:
+        u, v = x[0] - x[1], x[2] - x[1]
+        c = float(u @ v / (np.linalg.norm(u) * np.linalg.norm(v)))
+        return math.degrees(math.acos(max(-1.0, min(1.0, c))))
+    b0, b1, b2 = x[0] - x[1], x[2] - x[1], x[3] - x[2]
+    n1 = np.cross(b0, b1)
+    n2 = np.cross(b1, b2)
+    m = np.cross(n1, b1 / np.linalg.norm(b1))
+    return math.degrees(math.atan2(float(m @ n2), float(n1 @ n2)))
+
+
+def scan_points(
+    atoms: Sequence[str],
+    frames: Sequence[Sequence[Sequence[float]]],
+    method: str,
+    basis: str,
+    charge: int = 0,
+    multiplicity: int = 1,
+) -> Dict[str, Any]:
+    """Backend energy (Eh) at each given geometry (Å)."""
+    energies: List[float] = []
+    dm0 = None
+    for coords in frames:
+        mol = build_mol(atoms, coords, basis, charge, multiplicity)
+        mf = build_scf(mol, method)
+        mf.kernel(dm0) if dm0 is not None else mf.kernel()
+        if not mf.converged:
+            raise RuntimeError("reference SCF did not converge at a scan point")
+        dm0 = mf.make_rdm1()
+        energies.append(float(mf.e_tot))
+    return {"scan_energies_hartree": energies}

@@ -1600,6 +1600,11 @@ def build_shared_widgets(
         )
     )
 
+    # 2-D relaxed scan: a second coordinate, hidden until switched on.
+    from quantui.app_pes2d import build_scan2d_widgets
+
+    build_scan2d_widgets(app, layout_fn)
+
     # Reorganization energy (Marcus 4-point). The mode selector chooses which
     # charge-transfer channel(s) to compute; "Both" shares the neutral geometry
     # optimization across the hole and electron channels.

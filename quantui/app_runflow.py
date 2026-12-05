@@ -753,6 +753,8 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
                 layout=layout_fn(gap="4px", align_items="center", flex_wrap="wrap"),
             ),
             _scan_more_range_options(app, layout_fn),
+            app._scan_2d_cb,
+            app._scan2_box,
             widgets.HBox(
                 [app.fmax_fi, app.max_steps_si],
                 layout=layout_fn(gap="8px"),
@@ -1027,8 +1029,11 @@ def refresh_pes_scan_widgets(
 
 def validate_pes_scan_before_run(app: Any) -> list[str]:
     """Pre-run validation for PES Scan; empty list means OK to proceed."""
+    from quantui.app_pes2d import scan2d_enabled, validate_scan2d_before_run
     from quantui.pes_scan_ui import validate_pes_scan_inputs
 
+    if scan2d_enabled(app):
+        return validate_scan2d_before_run(app)
     return validate_pes_scan_inputs(
         getattr(app, "_molecule", None),
         app._scan_type_dd.value,
@@ -2807,6 +2812,14 @@ def checkpoint_identity(app: Any) -> Any:
                 )
             except Exception:  # noqa: BLE001 — checkpointing is never load-bearing
                 extra = ()
+            try:
+                from quantui.app_pes2d import scan2d_enabled, scan2d_identity_extra
+
+                if scan2d_enabled(app):
+                    # A 2-D grid must never resume a 1-D scan, or another grid.
+                    extra = extra + scan2d_identity_extra(app)
+            except Exception:  # noqa: BLE001 — checkpointing is never load-bearing
+                pass
         # Frozen atoms change the optimization path, so a constrained run
         # must not resume an unconstrained one (or another constraint set).
         if _ct == "geometry_opt":
@@ -3071,6 +3084,16 @@ def _restore_calc_settings(app: Any, settings: dict) -> None:
     ):
         if key in settings:
             _assign_widget_value(getattr(app, attr, None), settings[key])
+    try:
+        from quantui.app_pes2d import restore_scan2d_settings
+
+        restore_scan2d_settings(app, settings)
+    except Exception as exc:  # noqa: BLE001 — a partial restore still helps
+        from quantui import calc_log as _calc_log_mod
+
+        _calc_log_mod.log_event(
+            "scan2d_restore_failed", f"{type(exc).__name__}: {exc}"[:200]
+        )
 
 
 def _assign_widget_value(widget: Any, value: Any) -> None:

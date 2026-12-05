@@ -475,7 +475,7 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
         ),
     },
     "pes_scan": {
-        "title": "PES Scan — potential energy surface along one coordinate",
+        "title": "PES Scan — potential energy surface along one or two coordinates",
         "body": (
             "<p>A <b>PES scan</b> computes the energy while varying one "
             "internal coordinate. At each point all other degrees of freedom "
@@ -513,6 +513,24 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "<p>In the Analysis tab, click a point on the energy curve to jump "
             "the Trajectory viewer to that geometry. Failed points appear as red "
             "× markers; the gold star marks the minimum.</p>"
+            "<p><b>2-D scan.</b> Tick <b>Add a second coordinate (2-D scan)</b> "
+            "to scan a grid of two coordinates — for example the O–H bond "
+            "against the H–O–H angle of water, or two dihedrals of a chain. "
+            "Coordinate 1 is the set-up above; coordinate 2 has its own type, "
+            "atom numbers (typed in order, e.g. <code>2 1 3</code> for the "
+            "angle with atom 1 as the vertex), Start/Stop and Points. Both "
+            "coordinates are held at their grid values while everything else "
+            "relaxes. The grid is visited row by row, every other row "
+            "reversed, so each point starts from the geometry of its "
+            "neighbour. Cost ≈ (points 1 × points 2) × (time per point); the "
+            "grid is limited to 400 points. The Analysis tab shows a contour "
+            "map of the energy relative to the lowest point: click a grid "
+            "point to see its geometry, the gold star marks the minimum, and "
+            "<b>Copy data</b> gives one CSV row per grid point. Batch jobs "
+            "take the same scan with <code>--option scan2_type=angle "
+            "--option scan2_atom_indices=[1,0,2] --option scan2_start=95 "
+            "--option scan2_stop=115 --option scan2_steps=5</code> (0-based "
+            "atom indices, like <code>atom_indices</code>).</p>"
         ),
     },
     "frequency": {

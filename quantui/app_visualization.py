@@ -4706,6 +4706,11 @@ def show_pes_scan_result(app: Any, result: Any) -> bool:
     """Render PES energy profile chart and stash latest PES result."""
     import math
 
+    if int(getattr(result, "dimensions", 1) or 1) == 2:
+        from quantui.app_pes2d import show_pes_scan_2d_result
+
+        return show_pes_scan_2d_result(app, result)
+
     app._last_pes_result = result
     try:
         import plotly.graph_objects as go

@@ -304,7 +304,11 @@ def estimate_slurm_resources(request: CalculationRequest) -> Dict[str, Any]:
         if request.calc_type == "tddft":
             extra_steps = _walltime_steps_for(int(options.get("nstates", 10)), 10)
         elif request.calc_type == "pes_scan":
-            extra_steps = _walltime_steps_for(int(options.get("steps", 10)), 10)
+            # A 2-D scan's points are steps × scan2_steps optimizations.
+            n_points = int(options.get("steps", 10))
+            if options.get("scan2_type"):
+                n_points *= int(options.get("scan2_steps", 1))
+            extra_steps = _walltime_steps_for(n_points, 10)
     except (TypeError, ValueError):
         extra_steps = 0
     for _ in range(extra_steps):

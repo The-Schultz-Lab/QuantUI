@@ -405,6 +405,22 @@ def nmr_result_payload(result) -> Dict[str, Any]:
 
 
 def pes_scan_result_payload(result, *, trajectory_file: str) -> Dict[str, Any]:
+    if int(getattr(result, "dimensions", 1) or 1) == 2:
+        # 2-D scan: its own spectra block (grid, both coordinates); failed
+        # points are null rather than NaN.
+        return {
+            "calc_type": "pes_scan",
+            "final_molecule": final_molecule_field(result),
+            "energy_hartree": result.energy_hartree,
+            "homo_lumo_gap_ev": None,
+            "converged": result.converged_all,
+            "n_iterations": -1,
+            "method": result.method,
+            "basis": result.basis,
+            "formula": result.formula,
+            "trajectory_file": trajectory_file,
+            "spectra": {"pes_scan": result.to_spectra()},
+        }
     return {
         "calc_type": "pes_scan",
         "final_molecule": final_molecule_field(result),

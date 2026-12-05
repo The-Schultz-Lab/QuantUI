@@ -895,6 +895,8 @@ def _run_pes_scan(request: CalculationRequest, staging_dir: Path, log_stream) ->
     _log_seed_context(request, staging_dir)
     molecule = molecule_from_request(request)
     options = request.options or {}
+    if options.get("scan2_type"):
+        return _run_pes_scan_2d(request, staging_dir, log_stream, molecule)
     scan_type = str(options.get("scan_type", "bond"))
     atom_indices = list(options.get("atom_indices") or [0, 1])
     _write_progress(staging_dir, "running", "Running PES scan", 10.0)
@@ -941,6 +943,60 @@ def _run_pes_scan(request: CalculationRequest, staging_dir: Path, log_stream) ->
         stop=float(options.get("stop", 2.0)),
         steps=int(options.get("steps", 10)),
         grid=str(options.get("grid", "linear")),
+        fmax=float(options.get("fmax", 0.05)),
+        max_opt_steps=int(options.get("max_opt_steps", 100)),
+        progress_stream=log_stream,
+        scf_rescue=bool(options.get("scf_rescue", True)),
+        checkpoint=ckpt,
+        resume=resumable,
+    )
+    return _ran_at(result, molecule)
+
+
+def _run_pes_scan_2d(
+    request: CalculationRequest, staging_dir: Path, log_stream, molecule
+) -> Any:
+    """2-D relaxed scan (a ``pes_scan`` request with ``scan2_*`` options)."""
+    from quantui.pes_scan_2d import run_pes_scan_2d, scan_axes_from_options
+
+    options = request.options or {}
+    axis1, axis2 = scan_axes_from_options(options)
+    _write_progress(staging_dir, "running", "Running 2-D PES scan", 10.0)
+    molecule, _pre_opt = _maybe_run_preopt(
+        request,
+        molecule,
+        staging_dir,
+        log_stream,
+        stage_label="PES scan",
+        write_preopt_trajectory=False,
+    )
+    # Both coordinates (and their ranges) identify the scan: a different grid
+    # must never pick up these points.
+    ckpt, resumable = _begin_worker_checkpoint(
+        molecule,
+        calc_type="pes_scan",
+        method=request.method,
+        basis=request.basis,
+        staging_dir=staging_dir,
+        log_stream=log_stream,
+        extra=(
+            "2d",
+            json.dumps([axis1.to_dict(), axis2.to_dict()], sort_keys=True),
+        ),
+    )
+    if resumable:
+        n_points = len(ckpt.completed_points())
+        _append_log(
+            staging_dir,
+            "[checkpoint] Resuming 2-D PES scan from a previous attempt's "
+            f"checkpoint ({n_points} point(s) already computed).",
+        )
+    result = run_pes_scan_2d(
+        molecule=molecule,
+        method=request.method,
+        basis=request.basis,
+        axis1=axis1,
+        axis2=axis2,
         fmax=float(options.get("fmax", 0.05)),
         max_opt_steps=int(options.get("max_opt_steps", 100)),
         progress_stream=log_stream,

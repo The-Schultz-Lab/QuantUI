@@ -300,6 +300,8 @@ def run_worker_case(case: XCase, workdir: Path) -> Dict[str, Any]:
     data: Dict[str, Any] = json.loads(
         (job_dir / "result.json").read_text(encoding="utf-8")
     )
+    # Where result.json's sidecars (e.g. its ``trajectory_file``) live.
+    data["_xcheck_result_dir"] = str(job_dir)
     return data
 
 
@@ -688,7 +690,105 @@ def _check_geometry_opt(case: XCase, path: str, data: Dict[str, Any]) -> List[Ch
     return rows
 
 
+def _check_pes_scan(case: XCase, path: str, data: Dict[str, Any]) -> List[CheckRow]:
+    """Relaxed scan: at every grid point, the backend energy at QuantUI's saved
+    constrained geometry, and the constrained coordinates measured on it."""
+    from . import reference as ref
+
+    pes = (data.get("spectra") or {}).get("pes_scan") or {}
+    traj_name = data.get("trajectory_file")
+    result_dir = data.get("_xcheck_result_dir")
+    if not traj_name or not result_dir:
+        return [
+            CheckRow(
+                case.case_id,
+                path,
+                "trajectory_file",
+                "fail",
+                note="result.json names no trajectory file with the scan geometries",
+            )
+        ]
+    traj = json.loads((Path(result_dir) / traj_name).read_text(encoding="utf-8"))
+    frames = [step["coords"] for step in traj["steps"]]
+    q_energies = list(pes.get("energies_hartree") or [])
+    if int(pes.get("dimensions") or 1) == 2:
+        coord_specs = list(pes.get("coordinates") or [])
+        grid_values = [list(pes.get("values1") or []), list(pes.get("values2") or [])]
+        n2 = len(grid_values[1])
+
+        def targets(k: int) -> List[float]:
+            i, j = divmod(k, n2)
+            return [grid_values[0][i], grid_values[1][j]]
+
+    else:
+        coord_specs = [
+            {"scan_type": pes.get("scan_type"), "atom_indices": pes.get("atom_indices")}
+        ]
+        x_vals = list(pes.get("scan_parameter_values") or [])
+
+        def targets(k: int) -> List[float]:
+            return [x_vals[k]]
+
+    # QuantUI must have scanned the coordinates the case asked for.
+    for n, spec in enumerate(coord_specs):
+        key = "" if n == 0 else "scan2_"
+        want = case.options.get(f"{key}atom_indices")
+        if want is not None and list(spec.get("atom_indices") or []) != list(want):
+            return [
+                CheckRow(
+                    case.case_id,
+                    path,
+                    "scan_coordinates",
+                    "fail",
+                    spec.get("atom_indices"),
+                    want,
+                    note=f"coordinate {n + 1} scanned other atoms than requested",
+                )
+            ]
+    r = ref.scan_points(
+        case.atoms, frames, case.method, case.basis, case.charge, case.multiplicity
+    )
+    rows = [
+        compare(
+            case.case_id,
+            path,
+            "scan_energies_hartree",
+            q_energies,
+            r["scan_energies_hartree"],
+            note=f"backend energy at each of QuantUI's {len(frames)} saved "
+            "constrained geometries vs QuantUI's energy for that point",
+        )
+    ]
+    for n, spec in enumerate(coord_specs):
+        idx = [int(i) for i in spec.get("atom_indices") or []]
+        bond = spec.get("scan_type") == "bond"
+        measured, wanted = [], []
+        for k, coords in enumerate(frames):
+            m = ref.internal_coordinate(coords, idx)
+            t = float(targets(k)[n])
+            if not bond:
+                # Put the measured angle on the same 360-degree branch as t.
+                m = t + ((m - t + 180.0) % 360.0 - 180.0)
+            measured.append(m)
+            wanted.append(t)
+        atoms_txt = "-".join(str(i + 1) for i in idx)
+        rows.append(
+            compare(
+                case.case_id,
+                path,
+                "scan_bond_angstrom" if bond else "scan_angle_degree",
+                measured,
+                wanted,
+                note=f"coordinate {n + 1} ({spec.get('scan_type')} {atoms_txt}) "
+                "measured on each saved geometry (QuantUI column) vs the "
+                "requested grid value",
+            )
+        )
+    return rows
+
+
 _CHECKS: Dict[str, Callable[[XCase, str, Dict[str, Any]], List[CheckRow]]] = {
+    "pes_scan": _check_pes_scan,
     "single_point": _check_single_point,
     "frequency": _check_frequency,
     "tddft": _check_tddft,

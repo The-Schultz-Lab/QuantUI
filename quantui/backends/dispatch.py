@@ -165,6 +165,12 @@ def build_calculation_request(
                 "max_opt_steps": int(app.max_steps_si.value),
             }
         )
+        from quantui.app_pes2d import scan2d_enabled, scan2d_request_options
+
+        if scan2d_enabled(app):
+            # 2-D scan: coordinate 2 as scan2_* options, linear grid only.
+            options.update(scan2d_request_options(app))
+            options["grid"] = "linear"
 
     run_context: dict[str, object] = {}
     seed_path = seed_path_from_app(app)
