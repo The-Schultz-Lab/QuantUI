@@ -92,6 +92,14 @@ _CATEGORY_LABELS = {
 #: (Transition State from reactant + product, TS.4).
 TS_PRODUCT_XYZ = "__xyz__"
 
+#: Tooltip of the two thermochemistry sigma inputs (audit SCF-4).
+SIGMA_OVERRIDE_TOOLTIP = (
+    "Rotational symmetry number σ used for the rotational entropy. 0 = "
+    "detect it from the point group. Set it when a slightly distorted "
+    "geometry hides the true symmetry, e.g. 12 for benzene (D6h), 2 for "
+    "water (C2v), 3 for NH3 (C3v)."
+)
+
 
 def _category_label(cat: str) -> str:
     return _CATEGORY_LABELS.get(cat, cat.replace("-", " ").title())
@@ -1433,6 +1441,22 @@ def build_shared_widgets(
     ) = app._seed_refresh_btn
     app._geo_seed_note = app._freq_seed_note = app._tddft_seed_note = app._seed_note
 
+    # Thermochemistry sigma for a Frequency run (audit SCF-4): 0 = detect it.
+    app._freq_sigma_si = widgets.BoundedIntText(
+        value=0,
+        min=0,
+        max=120,
+        step=1,
+        description="Symmetry number σ:",
+        tooltip=SIGMA_OVERRIDE_TOOLTIP,
+        style={"description_width": "130px"},
+        layout=layout_fn(width="210px"),
+    )
+    app._freq_sigma_note = widgets.HTML(
+        f'<span style="color:{_theme.css.TEXT_SECONDARY};font-size:12px">'
+        "0 = detect from the point group (thermochemistry only).</span>"
+    )
+
     app._freq_preopt_cb = widgets.Checkbox(
         value=False,
         description="Geometry optimization before calculation (QM, slower)",
@@ -2585,6 +2609,17 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
         style={"description_width": "55px"},
         layout=layout_fn(width="170px"),
     )
+    # Rotational symmetry number override (audit SCF-4): 0 = detect it.
+    app._thermo_sigma = widgets.BoundedIntText(
+        value=0,
+        min=0,
+        max=120,
+        step=1,
+        description="σ:",
+        tooltip=SIGMA_OVERRIDE_TOOLTIP,
+        style={"description_width": "20px"},
+        layout=layout_fn(width="110px"),
+    )
     app._thermo_html = widgets.HTML(value="")
     app._thermo_box = widgets.VBox(
         [
@@ -2592,7 +2627,7 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
                 f'<div style="font-size:15px;color:{_theme.css.TEXT_STRONG};'
                 'font-weight:600;margin:4px 0 4px">Thermochemistry</div>'
             ),
-            widgets.HBox([app._thermo_T, app._thermo_P]),
+            widgets.HBox([app._thermo_T, app._thermo_P, app._thermo_sigma]),
             app._thermo_html,
         ],
         layout=layout_fn(display="none", margin="8px 0 0 0"),

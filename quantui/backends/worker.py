@@ -120,6 +120,7 @@ _SADDLE_RETRY_START = "saddle_retry_start.json"
 # where it stopped or, once it finished, runs only the frequency check.
 _TS_PROGRESS = "ts_search_progress.json"
 _TS_SEARCH_DONE = "ts_search_result.json"
+_TS_GUESS = "ts_guess.json"
 _SADDLE_RETRY_GEOMETRY = "saddle_retry_geometry.json"
 
 
@@ -609,6 +610,30 @@ def _run_geometry_opt(
 def _run_frequency(
     request: CalculationRequest, staging_dir: Path, log_stream
 ) -> tuple[Any, Any]:
+    """Frequency job; ``options["symmetry_number"]`` overrides thermo sigma.
+
+    The override (audit SCF-4) is checked before any compute, so a bad value
+    fails the job at once, and applied to whichever result is kept (the
+    first run or the saddle-point retry).
+    """
+    from quantui.freq_calc import apply_symmetry_number, normalize_symmetry_number
+
+    sigma = normalize_symmetry_number((request.options or {}).get("symmetry_number"))
+    result, molecule = _run_frequency_body(request, staging_dir, log_stream)
+    if sigma is not None and getattr(result, "thermo", None) is not None:
+        result.thermo = apply_symmetry_number(result.thermo, sigma)
+        _append_log(
+            staging_dir,
+            f"Thermochemistry uses the rotational symmetry number σ = {sigma} "
+            "given in the request (symmetry_number option), not the detected "
+            f"σ = {result.thermo.symmetry_number_detected}.",
+        )
+    return result, molecule
+
+
+def _run_frequency_body(
+    request: CalculationRequest, staging_dir: Path, log_stream
+) -> tuple[Any, Any]:
     from quantui.freq_calc import (
         announce_saddle_retry,
         displace_off_saddle,
@@ -1002,8 +1027,12 @@ def _run_reorganization_energy(
 
 
 def _ts_state_key(request: CalculationRequest) -> dict[str, Any]:
-    """What a saved search must match to be resumed (the same calculation)."""
-    return {
+    """What a saved search must match to be resumed (the same calculation).
+
+    A search started from reactant + product (TS.4) also records the
+    product and the image count, which decide where it starts.
+    """
+    key: dict[str, Any] = {
         "atoms": [str(a) for a in (request.molecule.get("atoms") or [])],
         "method": request.method,
         "basis": request.basis,
@@ -1011,6 +1040,88 @@ def _ts_state_key(request: CalculationRequest) -> dict[str, Any]:
         "multiplicity": int(request.multiplicity),
         "solvent": request.solvent,
     }
+    product = (request.options or {}).get("product")
+    if product:
+        key["product"] = [
+            [float(v) for v in row]
+            for row in (product.get("coords") or product.get("coordinates") or [])
+        ]
+        key["n_images"] = _ts_n_images(request)
+    return key
+
+
+def _ts_n_images(request: CalculationRequest) -> int:
+    from quantui.ts_guess import DEFAULT_N_IMAGES
+
+    return int((request.options or {}).get("n_images", DEFAULT_N_IMAGES))
+
+
+def _ts_product_from_request(request: CalculationRequest, reactant: Any) -> Any:
+    """``options["product"]`` as a Molecule, or None for a plain search.
+
+    Charge and multiplicity default to the reactant's, as for a product
+    pasted in the app; the guess builder refuses a mismatch.
+    """
+    data = (request.options or {}).get("product")
+    if not data:
+        return None
+    if not isinstance(data, dict):
+        raise ValueError(
+            "options.product must be a molecule: {'atoms': [...], 'coords': [...]}"
+        )
+    data = dict(data)
+    data.setdefault("charge", reactant.charge)
+    data.setdefault("multiplicity", reactant.multiplicity)
+    return molecule_from_dict(data)
+
+
+def _ts_guess_start(
+    request: CalculationRequest,
+    reactant: Any,
+    product: Any,
+    staging_dir: Path,
+    log_stream,
+    key: dict[str, Any],
+    scf_rescue: bool,
+) -> tuple[list, dict[str, Any]]:
+    """Starting geometry and ``ts_guess`` block for a reactant + product job.
+
+    The guess (an IDPP path and one single point per image) is saved in the
+    job folder, so an attempt killed before the search's first step does
+    not rebuild it.
+    """
+    from quantui.ts_guess import build_ts_guess, check_search_possible
+
+    path = _job_state_dir(staging_dir) / _TS_GUESS
+    saved = _read_ts_state(path, key)
+    if saved is not None:
+        _append_log(
+            staging_dir,
+            "[checkpoint] Using the transition-state guess built from reactant "
+            "+ product in an earlier attempt.",
+        )
+        return saved["guess"], saved["spectra"]
+    check_search_possible(request.method)
+    _write_progress(
+        staging_dir,
+        "running",
+        "Building a transition-state guess from reactant + product",
+        5.0,
+    )
+    guess = build_ts_guess(
+        reactant,
+        product,
+        request.method,
+        request.basis,
+        n_images=_ts_n_images(request),
+        solvent=request.solvent,
+        scf_rescue=scf_rescue,
+        progress_stream=log_stream,
+    )
+    coords = [[float(v) for v in row] for row in guess.guess.coordinates]
+    spectra = guess.to_spectra()
+    _write_json_atomic(path, {"key": key, "guess": coords, "spectra": spectra})
+    return coords, spectra
 
 
 def _read_ts_state(path: Path, key: dict[str, Any]) -> dict[str, Any] | None:
@@ -1060,6 +1171,14 @@ def _run_transition_state(
     progress_path = state_dir / _TS_PROGRESS
     done_path = state_dir / _TS_SEARCH_DONE
     key = _ts_state_key(request)
+    # Reactant + product (TS.4): the search starts from the highest image
+    # of an interpolated path instead of the request's geometry.
+    product = _ts_product_from_request(request, molecule)
+    guess_spectra: dict[str, Any] | None = None
+    if product is not None:
+        saved_guess = _read_ts_state(state_dir / _TS_GUESS, key)
+        if saved_guess is not None:
+            guess_spectra = saved_guess["spectra"]
 
     def _mol(coords: list) -> Molecule:
         return Molecule(
@@ -1106,6 +1225,11 @@ def _run_transition_state(
                 f"{len(energies) - 1} from an earlier attempt.",
             )
         resumed = bool(coords)
+        if product is not None and not resumed:
+            guess_coords, guess_spectra = _ts_guess_start(
+                request, molecule, product, staging_dir, log_stream, key, scf_rescue
+            )
+            molecule = _mol(guess_coords)
         remaining = max(max_steps - max(len(energies) - 1, 0), 0)
         skip_start = [resumed]  # a resumed search re-records the saved last step
 
@@ -1188,6 +1312,10 @@ def _run_transition_state(
         checkpoint=ckpt,
         resume=resumable,
     )
+    if guess_spectra is not None:
+        # The payload saves it as spectra["ts_guess"], the block the app
+        # saves for the same run (result card row, PES-panel profile).
+        result.guess = guess_spectra
     return result
 
 

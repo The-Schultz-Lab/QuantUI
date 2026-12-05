@@ -28,6 +28,7 @@ from quantui.backends.base import CalculationRequest
 from quantui.backends.batch_input import (
     BatchInputError,
     check_method,
+    check_options,
     load_request,
     parse_option_pairs,
     request_from_xyz,
@@ -690,6 +691,82 @@ class TestLauncherMatchesQuantUI:
         theirs = CalculationRequest.from_dict(dict(req))
         with pytest.raises(BatchInputError, match=refusal):
             check_method(theirs)
+
+    @pytest.mark.parametrize(
+        "product_xyz, n_images, ok",
+        [
+            ("3\n\nO 0 0 0\nH 0 0.76 -0.47\nH 0 -0.76 -0.47\n", 5, True),
+            ("3\n\nH 0 0.76 -0.47\nO 0 0 0\nH 0 -0.76 -0.47\n", None, False),
+            ("2\n\nO 0 0 0\nH 0 0.76 -0.47\n", None, False),
+            ("3\n\nO 0 0 0\nH 0 0.76 -0.47\nH 0 -0.76 -0.47\n", 40, False),
+        ],
+    )
+    def test_product_matches_quantui(
+        self, launcher, water, tmp_path, product_xyz, n_images, ok
+    ):
+        # Transition state from reactant + product (TS.4): same request,
+        # same refusals as quantui submit --product.
+        product = tmp_path / "product.xyz"
+        product.write_text(product_xyz)
+        extra = {} if n_images is None else {"n_images": n_images}
+        argv = [str(water), "--calc", "transition_state", "--product", str(product)]
+        args = _args(launcher, argv)
+        ours, _ = launcher.build_request(water, args, dict(extra))
+        if not ok:
+            with pytest.raises(launcher.InputError):
+                launcher.add_product(ours, args.product)
+            with pytest.raises(BatchInputError):
+                load_request(
+                    water,
+                    calc_type="transition_state",
+                    options=dict(extra),
+                    product=product,
+                )
+            return
+        launcher.add_product(ours, args.product)
+        theirs, _ = load_request(
+            water, calc_type="transition_state", options=dict(extra), product=product
+        )
+        theirs = theirs.to_dict()
+        ours.pop("request_id"), theirs.pop("request_id")
+        assert ours == theirs
+        assert ours["options"]["product"]["atoms"] == ["O", "H", "H"]
+
+    def test_product_reaches_the_job_folder(self, roots, water, tmp_path):
+        product = tmp_path / "product.xyz"
+        product.write_text("3\n\nO 0 0 0\nH 0 0.80 -0.40\nH 0 -0.80 -0.40\n")
+        rc, out, err = _capture(
+            [
+                "submit",
+                str(water),
+                "--prepare-only",
+                "--calc",
+                "transition_state",
+                "--product",
+                str(product),
+            ]
+        )
+        assert rc == 0, err
+        request = json.loads(
+            (Path(out.splitlines()[0]).parent / "request.json").read_text()
+        )
+        assert request["options"]["product"]["coords"][1] == [0.0, 0.8, -0.4]
+
+    @pytest.mark.parametrize("value", ["12", 2, 0, "auto", 1.5, "x", -3])
+    def test_symmetry_number_option_matches_quantui(self, launcher, water, value):
+        # Thermo sigma override (audit SCF-4): same normalisation/refusal.
+        args = _args(launcher, [str(water), "--calc", "frequency"])
+        req, _ = launcher.build_request(water, args, {"symmetry_number": value})
+        theirs = CalculationRequest.from_dict(json.loads(json.dumps(req)))
+        try:
+            ours_warn = launcher.check_options(req)
+        except launcher.InputError as exc:
+            with pytest.raises(BatchInputError) as theirs_exc:
+                check_options(theirs)
+            assert str(exc) == str(theirs_exc.value)
+            return
+        assert ours_warn == check_options(theirs) == []
+        assert req["options"] == theirs.options
 
     def test_method_spelling_is_normalised(self, launcher, water):
         args = _args(launcher, [str(water), "--calc", "geometry_opt"])

@@ -863,9 +863,10 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "<p><b>Long searches on a cluster</b> can run as a batch job "
             "instead: <code>quantui-batch submit guess.xyz --calc "
             "transition_state --method B3LYP --basis def2-SVP</code>. A killed "
-            "job resumes the search where it stopped when it is run again. A "
-            "batch job starts from the single geometry it is given; the "
-            "reactant + product option is in the app only.</p>"
+            "job resumes the search where it stopped when it is run again. To "
+            "start from reactant + product there, add <code>--product "
+            "product.xyz</code> (the input file is the reactant; "
+            "<code>--option n_images=N</code> sets the image count).</p>"
         ),
     },
     "surfaces": {

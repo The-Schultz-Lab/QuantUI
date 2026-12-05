@@ -108,13 +108,15 @@ class TestCalcModuleSignatures:
         import quantui.app as A
 
         src = Path(A.__file__).read_text(encoding="utf-8")
-        assert src.count("checkpoint=_ckpt") >= 4
+        # The per-calc-type helpers of _do_run read it from the run context
+        # (audit LEAD-2).
+        assert src.count("checkpoint=rc.ckpt") >= 4
 
     def test_app_passes_resume_to_the_resumable_calc_types(self):
         import quantui.app as A
 
         src = Path(A.__file__).read_text(encoding="utf-8")
-        assert src.count("resume=_resume") >= 3
+        assert src.count("resume=rc.resume") >= 3
 
     def test_frequency_run_receives_the_actual_checkpoint_and_resume(self):
         """AUDIT F16 — a source-text occurrence count can pass even if
