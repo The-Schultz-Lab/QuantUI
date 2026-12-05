@@ -360,6 +360,11 @@ def run_session_case(case: XCase, workdir: Path, engine: str) -> Dict[str, Any]:
             ),
             pref,
         ).to_session_result()
+        first_step = (
+            float(result.energies_hartree[0])
+            if len(result.energies_hartree) > 1
+            else None
+        )
         if result.energies_hartree:
             result.energies_hartree[-1] = float(sp.energy_hartree)
     if case.calc_type == "geometry_opt":
@@ -381,6 +386,10 @@ def run_session_case(case: XCase, workdir: Path, engine: str) -> Dict[str, Any]:
             molecule=mol,
         )
     data: Dict[str, Any] = load_result(saved)
+    if case.calc_type == "geometry_opt" and first_step is not None:
+        # Step energies are what the optimization plot shows; the saved
+        # result keeps only the final (single-point) energy.
+        data["_first_step_energy_hartree"] = first_step
     return data
 
 
@@ -805,6 +814,27 @@ def _check_geometry_opt(case: XCase, path: str, data: Dict[str, Any]) -> List[Ch
         # PyFock always fits the density; compare with PySCF doing the same.
         density_fit="pyfock" in case.engines,
     )
+    first_rows: List[CheckRow] = []
+    if data.get("_first_step_energy_hartree") is not None:
+        r0 = ref.stationary_point(
+            case.atoms,
+            case.coords,
+            case.method,
+            case.basis,
+            case.charge,
+            case.multiplicity,
+            density_fit="pyfock" in case.engines,
+        )
+        first_rows.append(
+            compare(
+                case.case_id,
+                path,
+                "energy_hartree",
+                data["_first_step_energy_hartree"],
+                r0["energy_hartree"],
+                note="first optimization step (starting geometry)",
+            )
+        )
     fmax = float(case.options.get("fmax", 0.05))
     limit = ref.fmax_ev_ang_to_hartree_bohr(fmax)
     g = r["max_gradient_hartree_bohr"]
@@ -846,7 +876,7 @@ def _check_geometry_opt(case: XCase, path: str, data: Dict[str, Any]) -> List[Ch
                 ),
             )
         )
-    return rows
+    return first_rows + rows
 
 
 def _check_pes_scan(case: XCase, path: str, data: Dict[str, Any]) -> List[CheckRow]:
