@@ -40,6 +40,36 @@ _MONITOR_MAX_FAILURES = 3
 _SUPPORTED_SLURM_CALC_TYPES = frozenset(CALC_TYPES)
 _ACTIVE_SLURM_STATUSES = frozenset({"queued", "pending", "running", "submitted"})
 _DISMISSABLE_SLURM_STATUSES = frozenset({"success", "error", "cancelled", "prepared"})
+# One Cluster Jobs refresh at a time: two at once could ingest the same
+# finished attempt into History twice.
+_REFRESH_LOCK = threading.Lock()
+
+
+def _in_background(app: Any, work: Any, on_done: Any, *, name: str) -> None:
+    """Run *work()* off the kernel thread, then ``on_done(value, error)`` on it.
+
+    squeue/sacct/scancel are subprocesses, and a cancel waits up to
+    ``cancel_confirm_timeout_seconds()`` (30 s) for SLURM to confirm, so they
+    must not run in a widget callback, which would freeze every other
+    widget in the app meanwhile (audit HPC-21). Widget updates go through
+    ``app._queue_main_thread_callback``, as the run and monitor threads do.
+    Where threads are unavailable (Pyodide) it runs inline.
+    """
+
+    def _target() -> None:
+        value: Any = None
+        error: BaseException | None = None
+        try:
+            value = work()
+        except Exception as exc:  # noqa: BLE001 — handed to on_done to show
+            logger.exception("Background SLURM task %s failed", name)
+            error = exc
+        app._queue_main_thread_callback(on_done, value, error)
+
+    try:
+        threading.Thread(target=_target, daemon=True, name=name).start()
+    except RuntimeError:
+        _target()
 
 
 def max_concurrent_slurm_jobs() -> int:
@@ -295,17 +325,31 @@ def submit_slurm_run(app: Any) -> None:
 
 
 def cancel_slurm_job(app: Any, request_id: str) -> bool:
-    """Cancel a SLURM job by registry request id. Returns True when confirmed."""
+    """Cancel a SLURM job by registry request id. Returns True when confirmed.
+
+    Blocks until SLURM confirms (up to the cancel timeout): the UI calls it
+    through :func:`cancel_slurm_job_in_background`.
+    """
     ensure_job_registry(app)
-    backend = slurm_backend_for_app(app)
-    if getattr(app, "_slurm_active_request_id", None) == request_id:
-        stop = getattr(app, "_slurm_monitor_stop", None)
-        if stop is not None:
-            stop.set()
-    ok = backend.cancel(request_id)
-    refresh_slurm_jobs_tab(app)
-    _update_slurm_jobs_tab_title(app)
-    return ok
+    return bool(slurm_backend_for_app(app).cancel(request_id))
+
+
+def cancel_slurm_job_in_background(app: Any, request_id: str, on_done: Any) -> None:
+    """:func:`cancel_slurm_job` off the kernel thread; ``on_done(ok)`` on it.
+
+    A cancel that raises counts as not confirmed. A monitor following this
+    job keeps running meanwhile; *on_done* decides whether to stop it.
+    """
+
+    def _done(ok: Any, error: BaseException | None) -> None:
+        on_done(bool(ok) and error is None)
+
+    _in_background(
+        app,
+        lambda: cancel_slurm_job(app, request_id),
+        _done,
+        name=f"quantui-slurm-cancel-{request_id}",
+    )
 
 
 def slurm_cancel_user_message(app: Any, request_id: str) -> str:
@@ -322,17 +366,43 @@ def slurm_cancel_user_message(app: Any, request_id: str) -> str:
 
 
 def cancel_slurm_run(app: Any) -> bool:
-    """Cancel the active SLURM job if one is being monitored."""
+    """Start cancelling the monitored SLURM job; True when a cancel started.
+
+    Returns at once: scancel and the wait for SLURM's confirmation run on a
+    background thread (audit HPC-21). The Cancel button stays disabled
+    meanwhile, and the monitor's status lines are held back so they do not
+    overwrite "Cancelling…". Confirmed: the monitor stops and Run is
+    released. Not confirmed: the error is shown, Cancel comes back and the
+    monitor keeps following the job.
+    """
     request_id = getattr(app, "_slurm_active_request_id", None)
     if not request_id:
         return False
-    ok = cancel_slurm_job(app, request_id)
-    app.run_status.value = slurm_cancel_user_message(app, request_id)
-    if ok:
-        _finish_slurm_monitor(app)
-    else:
-        _append_run_html(app, format_error_html(app.run_status.value))
-    return ok
+    if getattr(app, "_slurm_cancel_in_flight", None) == request_id:
+        return True
+    app._slurm_cancel_in_flight = request_id
+    app.cancel_btn.disabled = True
+    app.cancel_btn.description = "Cancelling…"
+    app.run_status.value = f"Cancelling SLURM job {request_id}…"
+
+    def _done(ok: bool) -> None:
+        app._slurm_cancel_in_flight = None
+        message = slurm_cancel_user_message(app, request_id)
+        still_followed = getattr(app, "_slurm_active_request_id", None) == request_id
+        if still_followed or not ok:
+            app.run_status.value = message
+        if ok:
+            if still_followed:
+                _finish_slurm_monitor(app, request_id)
+            return
+        _append_run_html(app, format_error_html(message))
+        if still_followed:
+            app.cancel_btn.disabled = False
+            app.cancel_btn.description = "Cancel"
+        refresh_slurm_jobs_tab_in_background(app)
+
+    cancel_slurm_job_in_background(app, request_id, _done)
+    return True
 
 
 def remove_slurm_job_record(app: Any, request_id: str) -> bool:
@@ -344,10 +414,7 @@ def remove_slurm_job_record(app: Any, request_id: str) -> bool:
     if record.status.lower() in _ACTIVE_SLURM_STATUSES:
         return False
     if getattr(app, "_slurm_active_request_id", None) == request_id:
-        stop = getattr(app, "_slurm_monitor_stop", None)
-        if stop is not None:
-            stop.set()
-        _finish_slurm_monitor(app)
+        _finish_slurm_monitor(app, request_id)
     return registry.delete(request_id)
 
 
@@ -418,23 +485,112 @@ def ingest_new_slurm_attempts(app: Any) -> list[Path]:
     return saved
 
 
+def _slurm_jobs_widgets_present(app: Any) -> bool:
+    return all(
+        getattr(app, name, None) is not None
+        for name in (
+            "_slurm_jobs_summary_html",
+            "_slurm_jobs_table_html",
+            "_slurm_jobs_select",
+        )
+    )
+
+
+def _gather_slurm_jobs_view(app: Any) -> dict[str, Any]:
+    """The slow half of a Cluster Jobs refresh; touches no widget.
+
+    squeue/sacct status refresh, ingesting finished attempts into History
+    (file I/O) and sacct accounting. Safe on a background thread.
+    """
+    with _REFRESH_LOCK:
+        if is_slurm_available():
+            _reconcile_slurm_registry(app)
+            backend = slurm_backend_for_app(app)
+            try:
+                backend.refresh_registry_statuses()
+            except Exception:  # noqa: BLE001 — UI refresh must not crash the app
+                logger.exception("Failed to refresh SLURM registry statuses")
+
+        new_saved = ingest_new_slurm_attempts(app)
+        records = list_slurm_jobs(app)
+
+        accounting: dict[str, Any] = {}
+        if is_slurm_available():
+            slurm_ids = [r.slurm_job_id for r in records if r.slurm_job_id]
+            if slurm_ids:
+                try:
+                    accounting = slurm_backend_for_app(app).batch_job_accounting(
+                        slurm_ids  # type: ignore[arg-type]
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.exception("Failed to load SLURM job accounting")
+    return {"new_saved": new_saved, "records": records, "accounting": accounting}
+
+
 def refresh_slurm_jobs_tab(app: Any) -> None:
-    """Re-render the Cluster Jobs tab from the on-disk registry."""
+    """Re-render the Cluster Jobs tab from the on-disk registry.
+
+    Synchronous (squeue/sacct run in the caller's thread). Widget callbacks
+    use :func:`refresh_slurm_jobs_tab_in_background` instead.
+    """
+    if not _slurm_jobs_widgets_present(app):
+        return
+    _render_slurm_jobs_tab(app, _gather_slurm_jobs_view(app))
+
+
+def refresh_slurm_jobs_tab_in_background(app: Any) -> None:
+    """Refresh the Cluster Jobs tab without blocking the kernel (HPC-21).
+
+    The squeue/sacct half runs on a background thread and the tab is
+    re-rendered on the kernel thread. The Refresh button is disabled while
+    one runs; a request made meanwhile runs once that one ends.
+    """
+    if not _slurm_jobs_widgets_present(app):
+        return
+    if getattr(app, "_slurm_refresh_running", False):
+        app._slurm_refresh_again = True
+        return
+    app._slurm_refresh_running = True
+    app._slurm_refresh_again = False
+    btn = getattr(app, "_slurm_jobs_refresh_btn", None)
+    if btn is not None:
+        btn.disabled = True
+
+    def _done(view: Any, error: BaseException | None) -> None:
+        app._slurm_refresh_running = False
+        if btn is not None:
+            btn.disabled = False
+        if error is None and view is not None:
+            _render_slurm_jobs_tab(app, view)
+            _update_slurm_jobs_tab_title(app)
+        else:
+            status = getattr(app, "_slurm_jobs_status_html", None)
+            if status is not None:
+                status.value = (
+                    f'<span style="color:{_theme.css.ACCENT_ERROR};font-size:12px">'
+                    f"Could not refresh cluster jobs: {html.escape(str(error))}"
+                    "</span>"
+                )
+        if getattr(app, "_slurm_refresh_again", False):
+            refresh_slurm_jobs_tab_in_background(app)
+
+    _in_background(
+        app,
+        lambda: _gather_slurm_jobs_view(app),
+        _done,
+        name="quantui-slurm-refresh",
+    )
+
+
+def _render_slurm_jobs_tab(app: Any, view: dict[str, Any]) -> None:
+    """Widget half of a Cluster Jobs refresh (kernel thread)."""
     summary = getattr(app, "_slurm_jobs_summary_html", None)
     table = getattr(app, "_slurm_jobs_table_html", None)
     select = getattr(app, "_slurm_jobs_select", None)
     if summary is None or table is None or select is None:
         return
 
-    if is_slurm_available():
-        _reconcile_slurm_registry(app)
-        backend = slurm_backend_for_app(app)
-        try:
-            backend.refresh_registry_statuses()
-        except Exception:  # noqa: BLE001 — UI refresh must not crash the app
-            logger.exception("Failed to refresh SLURM registry statuses")
-
-    new_saved = ingest_new_slurm_attempts(app)
+    new_saved = view["new_saved"]
     if new_saved:
         from quantui.app_runflow import refresh_results_browser
 
@@ -449,20 +605,12 @@ def refresh_slurm_jobs_tab(app: Any) -> None:
                 f"Saved {len(new_saved)} finished cluster run(s) to History.</span>"
             )
 
-    records = list_slurm_jobs(app)
-    active = active_slurm_job_count(app)
+    records = view["records"]
+    active = sum(
+        1 for record in records if record.status.lower() in _ACTIVE_SLURM_STATUSES
+    )
     limit = max_concurrent_slurm_jobs()
-
-    accounting: dict[str, Any] = {}
-    if is_slurm_available():
-        slurm_ids = [r.slurm_job_id for r in records if r.slurm_job_id]
-        if slurm_ids:
-            try:
-                accounting = slurm_backend_for_app(app).batch_job_accounting(
-                    slurm_ids  # type: ignore[arg-type]
-                )
-            except Exception:  # noqa: BLE001
-                logger.exception("Failed to load SLURM job accounting")
+    accounting = view["accounting"]
 
     summary.value = (
         f'<div style="font-size:13px;color:{_theme.css.TEXT_STRONG};margin:4px 0 8px">'
@@ -541,8 +689,7 @@ def _update_slurm_jobs_tab_title(app: Any) -> None:
 
 
 def on_slurm_jobs_refresh_clicked(app: Any, _btn: Any = None) -> None:
-    refresh_slurm_jobs_tab(app)
-    _update_slurm_jobs_tab_title(app)
+    refresh_slurm_jobs_tab_in_background(app)
 
 
 def on_slurm_jobs_view_clicked(app: Any, _btn: Any = None) -> None:
@@ -572,14 +719,39 @@ def on_slurm_jobs_cancel_clicked(app: Any, _btn: Any = None) -> None:
                 f"Job {request_id} is not active (status: {record.status}).</span>"
             )
         return
-    ok = cancel_slurm_job(app, request_id)
     status = getattr(app, "_slurm_jobs_status_html", None)
+    if getattr(app, "_slurm_active_request_id", None) == request_id:
+        # The job the Calculate tab follows: same path as its Cancel button.
+        cancel_slurm_run(app)
+        if status is not None:
+            status.value = (
+                f'<span style="color:{_theme.css.TEXT_SUBTLE};font-size:12px">'
+                f"Cancelling job {html.escape(request_id)}; the outcome is "
+                "shown on the Calculate tab.</span>"
+            )
+        return
+    btn = getattr(app, "_slurm_jobs_cancel_btn", None)
+    if btn is not None:
+        btn.disabled = True
     if status is not None:
-        message = slurm_cancel_user_message(app, request_id)
-        color = _theme.css.TEXT_STRONG if ok else _theme.css.ACCENT_ERROR
         status.value = (
-            f'<span style="color:{color};font-size:12px">{html.escape(message)}</span>'
+            f'<span style="color:{_theme.css.TEXT_SUBTLE};font-size:12px">'
+            f"Cancelling job {html.escape(request_id)}…</span>"
         )
+
+    def _done(ok: bool) -> None:
+        if btn is not None:
+            btn.disabled = False
+        if status is not None:
+            message = slurm_cancel_user_message(app, request_id)
+            color = _theme.css.TEXT_STRONG if ok else _theme.css.ACCENT_ERROR
+            status.value = (
+                f'<span style="color:{color};font-size:12px">'
+                f"{html.escape(message)}</span>"
+            )
+        refresh_slurm_jobs_tab_in_background(app)
+
+    cancel_slurm_job_in_background(app, request_id, _done)
 
 
 def resubmit_slurm_job(app: Any, request_id: str) -> tuple[bool, str]:
@@ -685,7 +857,7 @@ def _monitor_slurm_job(app: Any, request_id: str) -> None:
     except Exception:  # noqa: BLE001 — logged; the finally releases the UI
         logger.exception("SLURM monitor for %s stopped on an error", request_id)
     finally:
-        app._queue_main_thread_callback(_finish_slurm_monitor, app)
+        app._queue_main_thread_callback(_finish_slurm_monitor, app, request_id)
 
 
 def _monitor_slurm_loop(app: Any, request_id: str) -> None:
@@ -753,6 +925,8 @@ def _monitor_slurm_poll(
     app: Any, backend: Any, request_id: str, last_log_size: int
 ) -> tuple[bool, int]:
     """One monitor pass. Returns (finished, new live.log offset)."""
+    # While a cancel of this job is in flight the status reads "Cancelling…".
+    cancelling = getattr(app, "_slurm_cancel_in_flight", None) == request_id
     backend.refresh_registry_statuses()
     record = app._job_registry.load(request_id)
     if record is None:
@@ -773,7 +947,7 @@ def _monitor_slurm_poll(
             prog = json.loads(progress_path.read_text(encoding="utf-8"))
             msg = prog.get("message", "")
             pct = prog.get("percent")
-            if msg:
+            if msg and not cancelling:
                 status = f"SLURM: {msg}"
                 if pct is not None:
                     status += f" ({pct:.0f}%)"
@@ -787,7 +961,8 @@ def _monitor_slurm_poll(
 
     slurm_id = record.slurm_job_id or "?"
     status_line = f"SLURM job {slurm_id}: {record.status}"
-    app._queue_main_thread_callback(_set_run_status, app, status_line)
+    if not cancelling:
+        app._queue_main_thread_callback(_set_run_status, app, status_line)
     return False, last_log_size
 
 
@@ -844,18 +1019,29 @@ def _ingest_success(app: Any, record: Any) -> None:
         app.run_status.value = f"SLURM finished but save failed: {exc}"
 
 
-def _finish_slurm_monitor(app: Any) -> None:
+def _finish_slurm_monitor(app: Any, request_id: str | None = None) -> None:
+    """Stop following a SLURM job and release the Run/Cancel UI.
+
+    With *request_id*, only if that job is still the one followed: a late
+    call from an older monitor (or after a cancel already finished it) must
+    not release the UI of a job submitted since. Each monitor has its own
+    stop event, set here, so its thread ends at its next check.
+    """
+    active = getattr(app, "_slurm_active_request_id", None)
+    if request_id is not None and active != request_id:
+        return
+    stop = getattr(app, "_slurm_monitor_stop", None)
+    if stop is not None:
+        stop.set()
     app._calc_running = False
     app._slurm_active_request_id = None
     app.run_btn.disabled = False
     app.cancel_btn.disabled = True
+    app.cancel_btn.description = "Cancel"
     app.log_clear_btn.disabled = False
     _hide_slurm_banner(app)
-    refresh_slurm_jobs_tab(app)
+    refresh_slurm_jobs_tab_in_background(app)
     _update_slurm_jobs_tab_title(app)
-    stop = getattr(app, "_slurm_monitor_stop", None)
-    if stop is not None:
-        stop.clear()
 
 
 def _show_slurm_banner(app: Any, message: str, *, request_id: str) -> None:

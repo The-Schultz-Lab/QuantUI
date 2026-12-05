@@ -463,7 +463,7 @@ from quantui.app_slurm import (
     on_slurm_reconnect_clicked as _slurm_on_reconnect_clicked,
 )
 from quantui.app_slurm import (
-    refresh_slurm_jobs_tab as _slurm_refresh_jobs_tab,
+    refresh_slurm_jobs_tab_in_background as _slurm_refresh_jobs_tab,
 )
 from quantui.app_slurm import (
     slurm_jobs_tab_visible as _slurm_jobs_tab_visible,
@@ -5102,9 +5102,9 @@ class QuantUIApp:
         if getattr(self, "_slurm_active_request_id", None):
             from quantui.app_slurm import cancel_slurm_run
 
-            if cancel_slurm_run(self):
-                self.cancel_btn.disabled = True
-                self.cancel_btn.description = "Cancelling…"
+            # Returns at once; scancel runs on a background thread (HPC-21)
+            # and the button shows "Cancelling…" until SLURM confirms.
+            cancel_slurm_run(self)
             return
         if not self._calc_running:
             return
