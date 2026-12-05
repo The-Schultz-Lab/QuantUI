@@ -175,6 +175,9 @@ from quantui.app_exports import (
     on_export_bundle as _exp_on_export_bundle,
 )
 from quantui.app_exports import (
+    on_export_gaussian as _exp_on_export_gaussian,
+)
+from quantui.app_exports import (
     on_export_mol as _exp_on_export_mol,
 )
 from quantui.app_exports import (
@@ -483,6 +486,9 @@ from quantui.app_visualization import (
     build_vib_export_html as _viz_build_vib_export_html,
 )
 from quantui.app_visualization import (
+    ir_copy_title as _viz_ir_copy_title,
+)
+from quantui.app_visualization import (
     on_ecd_mode_changed as _viz_on_ecd_mode_changed,
 )
 from quantui.app_visualization import (
@@ -493,6 +499,9 @@ from quantui.app_visualization import (
 )
 from quantui.app_visualization import (
     on_ir_mode_changed as _viz_on_ir_mode_changed,
+)
+from quantui.app_visualization import (
+    on_ir_option_changed as _viz_on_ir_option_changed,
 )
 from quantui.app_visualization import (
     on_iso_appearance_changed as _viz_on_iso_appearance_changed,
@@ -529,6 +538,9 @@ from quantui.app_visualization import (
 )
 from quantui.app_visualization import (
     on_traj_expand as _viz_on_traj_expand,
+)
+from quantui.app_visualization import (
+    on_uv_axis_option_changed as _viz_on_uv_axis_option_changed,
 )
 from quantui.app_visualization import (
     on_uv_fwhm_changed as _viz_on_uv_fwhm_changed,
@@ -1774,6 +1786,10 @@ class QuantUIApp:
         _ir_fig: Any
         _ir_fwhm_slider: Any
         _ir_mode_toggle: Any
+        _ir_scale_fi: Any
+        _ir_scale_hint: Any
+        _ir_shape_dd: Any
+        _ir_yaxis_dd: Any
         _ir_accordion: Any
         _ir_copy_data_btn: Any
         _raman_export_btn: Any
@@ -1911,6 +1927,8 @@ class QuantUIApp:
         _uv_export_status: Any
         _uv_copy_data_btn: Any
         _uv_fwhm_slider: Any
+        _uv_fwhm_ev_slider: Any
+        _uv_xunit_dd: Any
         _uv_mode_toggle: Any
         _uv_xmin_input: Any
         _uv_xmax_input: Any
@@ -1949,6 +1967,7 @@ class QuantUIApp:
         _completion_mol_lbl: Any
         comparison_output: Any
         export_btn: Any
+        export_gjf_btn: Any
         export_mol_btn: Any
         export_pdb_btn: Any
         export_status: Any
@@ -3164,6 +3183,11 @@ class QuantUIApp:
         self._ir_fwhm_slider.observe(
             self._safe_cb(self._on_ir_fwhm_changed), names="value"
         )
+        for _ir_opt in (self._ir_scale_fi, self._ir_shape_dd, self._ir_yaxis_dd):
+            _ir_opt.observe(
+                self._safe_cb(lambda ch: _viz_on_ir_option_changed(self, ch)),
+                names="value",
+            )
         self._raman_mode_toggle.observe(
             self._safe_cb(self._on_raman_mode_changed), names="value"
         )
@@ -3179,6 +3203,11 @@ class QuantUIApp:
         self._uv_xmin_input.observe(
             self._safe_cb(self._on_uv_range_changed), names="value"
         )
+        for _uv_opt in (self._uv_xunit_dd, self._uv_fwhm_ev_slider):
+            _uv_opt.observe(
+                self._safe_cb(lambda ch: _viz_on_uv_axis_option_changed(self, ch)),
+                names="value",
+            )
         self._uv_xmax_input.observe(
             self._safe_cb(self._on_uv_range_changed), names="value"
         )
@@ -3218,6 +3247,7 @@ class QuantUIApp:
         self._cal_stop_btn.on_click(self._on_cal_stop)
         self._cal_skip_btn.on_click(self._on_cal_skip)
         self.export_btn.on_click(self._on_export)
+        self.export_gjf_btn.on_click(self._on_export_gaussian)
         self.export_xyz_btn.on_click(self._on_export_xyz)
         self.export_mol_btn.on_click(self._on_export_mol)
         self.export_pdb_btn.on_click(self._on_export_pdb)
@@ -5165,6 +5195,9 @@ class QuantUIApp:
     def _on_export(self, btn) -> None:
         _exp_on_export(self, btn)
 
+    def _on_export_gaussian(self, btn) -> None:
+        _exp_on_export_gaussian(self, btn)
+
     def _on_export_xyz(self, btn) -> None:
         _exp_on_export_xyz(self, btn)
 
@@ -5691,7 +5724,7 @@ class QuantUIApp:
         self._copy_plot_data(
             fig=getattr(self, "_last_ir_fig", None),
             stem="ir_spectrum",
-            title="IR Spectrum",
+            title=_viz_ir_copy_title(self),
             status_widget=self._ir_export_status,
         )
 
@@ -6015,6 +6048,7 @@ class QuantUIApp:
             or getattr(self, "_cal_running", False)
         )
         self.export_btn.disabled = False
+        self.export_gjf_btn.disabled = False
         self.export_xyz_btn.disabled = False
         self.export_mol_btn.disabled = not _RDKIT_AVAILABLE
         self.export_pdb_btn.disabled = not _RDKIT_AVAILABLE

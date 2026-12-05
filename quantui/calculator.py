@@ -213,6 +213,15 @@ class PySCFCalculation:
             # 6-31G* and 6-31G(d) are the same basis set in two notations; say so
             # rather than leave a reader thinking their textbook's spelling is a
             # different, unavailable option.
+            if self.basis.startswith("6-311"):
+                # Three digits after the dash = three functions per valence
+                # orbital; a student comparing 6-31G** and 6-311G** should know
+                # what the extra "1" buys.
+                note += (
+                    " **6-311G** is *triple-split valence*: each valence orbital "
+                    "gets three functions instead of two, so it is larger and "
+                    "slower than 6-31G but more flexible."
+                )
             alias = config.pople_notation_alias(self.basis)
             if alias:
                 note += (

@@ -198,6 +198,7 @@ SUPPORTED_BASIS_SETS = [
     "6-31+G*",
     "6-31G**",
     "6-31++G**",
+    "6-311G**",
     "cc-pVDZ",
     "aug-cc-pVDZ",
     "cc-pVTZ",

@@ -162,6 +162,9 @@ BASIS_FACTORS = {
     "6-31G": 1.5,
     "6-31G*": 2.0,
     "6-31G**": 2.5,
+    # Triple-split valence: C 4s3p1d (18 functions vs 6-31G**'s 14), H 3s1p
+    # (6) — the same size as 6-31++G**, so the same factor.
+    "6-311G**": 3.0,
     "cc-pVDZ": 3.0,
     "cc-pVTZ": 5.0,
     "def2-SVP": 3.0,

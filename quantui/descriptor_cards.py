@@ -201,6 +201,13 @@ def basis_card_html(basis: str) -> str:
     alias = config.pople_notation_alias(basis)
     if alias:
         body += f' <span style="color:{_theme.css.TEXT_SLATE}">Also written <b>{alias}</b>.</span>'
+    # 6-311G** reads as "6-31G** with a typo" unless the card says what the
+    # third digit means.
+    if basis.startswith("6-311"):
+        body += (
+            f' <span style="color:{_theme.css.TEXT_SLATE}"><b>Triple-split</b> '
+            "valence — finer than 6-31G.</span>"
+        )
     # Same one-line budget: say what the +/aug-/D marker buys and who needs it.
     if config.is_diffuse_basis(basis):
         body += (

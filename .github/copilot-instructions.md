@@ -46,7 +46,8 @@ QuantUI/
 │   ├── app_visualization.py  ← Trajectory / vib / IR / orbital / PES rendering
 │   ├── app_history.py        ← History tab loaders, replay context
 │   ├── app_formatters.py     ← Result-card and text formatters
-│   ├── app_exports.py        ← Export handlers (XYZ/MOL/PDB/script)
+│   ├── app_exports.py        ← Export handlers (XYZ/MOL/PDB/script/Gaussian .gjf)
+│   ├── gaussian_input.py     ← Pure Gaussian-format (.gjf) input writer
 │   ├── molecule.py           ← Molecule dataclass + XYZ/SMILES parsing
 │   ├── session_calc.py       ← In-session PySCF runner (run_in_session)
 │   ├── optimizer.py          ← QM geometry optimization (ASE-BFGS + PySCF)
@@ -434,7 +435,7 @@ Source of truth: `_PANEL_META` / `_PANEL_REGISTRY` in `app.py`.
 | `quantui/tddft_calc.py` | `run_tddft_calc()` — excited states via `pyscf.tddft` |
 | `quantui/nmr_calc.py` | `run_nmr_calc()` — GIAO shielding; returns `NMRResult` |
 | `quantui/pes_scan.py` | `run_pes_scan()` — bond/angle/dihedral PES; returns `PESScanResult` |
-| `quantui/ir_plot.py` | `plot_ir_spectrum()` — Plotly stick/broadened IR chart |
+| `quantui/ir_plot.py` | `plot_ir_spectrum()` — Plotly stick/broadened IR chart (scale factor, Lorentzian/Gaussian bands, %T axis) |
 | `quantui/ecd_plot.py` | `ecd_delta_epsilon()` / `plot_ecd_spectrum()` — Gaussian Δε broadening (Stephens–Harada) and ECD chart |
 | `notebooks/molecule_computations.ipynb` | Thin launcher — 3 cells only (do not add logic here) |
 | your project `STATUS.md` | **Read this first every session** — current state, git log, open tasks |
@@ -527,7 +528,7 @@ M06-L, HSE06, PBE-D3, MP2, CCSD, CCSD(T) (defined in `config.SUPPORTED_METHODS`;
 post-HF subset in `config.POST_HF_METHODS`, single point only).
 
 **Supported basis sets:** STO-3G, 3-21G, 6-31G, 6-31G\*, 6-31+G\*, 6-31G\*\*,
-6-31++G\*\*, cc-pVDZ, aug-cc-pVDZ, cc-pVTZ, def2-SVP, def2-SVPD, def2-TZVP, LANL2DZ
+6-31++G\*\*, 6-311G\*\*, cc-pVDZ, aug-cc-pVDZ, cc-pVTZ, def2-SVP, def2-SVPD, def2-TZVP, LANL2DZ
 (defined in `config.SUPPORTED_BASIS_SETS`; diffuse subset in `config.DIFFUSE_BASIS_SETS`).
 
 ---
