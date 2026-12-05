@@ -57,18 +57,26 @@ class TestShortPaths:
         assert short_path(tmp_path) == "."
 
     def test_inside_home(self, tmp_path, monkeypatch):
+        from pathlib import Path
+
         from quantui.utils import short_path
 
-        monkeypatch.setenv("HOME", str(tmp_path / "home"))
-        monkeypatch.chdir("/")
-        target = tmp_path / "home" / ".quantui" / "results"
+        home = tmp_path / "home"
+        # Patch Path.home itself: Windows reads USERPROFILE, not HOME.
+        monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+        monkeypatch.chdir(Path(tmp_path.anchor))
+        target = home / ".quantui" / "results"
         assert short_path(target) == "~/.quantui/results"
 
     def test_elsewhere_keeps_the_last_two_parts(self, monkeypatch):
+        from pathlib import Path
+
         from quantui.utils import short_path
 
-        monkeypatch.chdir("/")
-        monkeypatch.setenv("HOME", "/nonexistent-home")
+        monkeypatch.chdir(Path.cwd().anchor)
+        monkeypatch.setattr(
+            Path, "home", classmethod(lambda cls: Path("/nonexistent-home"))
+        )
         assert short_path("/srv/data/quantui/results-a/2026_H2O") == (
             "…/results-a/2026_H2O"
         )
@@ -224,5 +232,8 @@ class TestLogo:
         assert theme.LOGO_CLASS in app._welcome_logo._dom_classes
 
 
-def test_env_home_untouched():
-    assert "HOME" in os.environ
+def test_home_patch_does_not_leak():
+    from pathlib import Path
+
+    # The Path.home patch above is undone after its test.
+    assert Path.home() == Path(os.path.expanduser("~"))
