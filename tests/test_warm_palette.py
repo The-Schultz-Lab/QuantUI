@@ -62,11 +62,11 @@ def test_raman_plot_follows_a_theme_switch():
     app._update_raman_figure("Stick", 20.0)
     dark_font = app._last_raman_fig.layout.font.color
     app.theme_btn.value = "Bright"
-    assert app._last_raman_fig.layout.font.color == theme.plotly_colors("Bright")[
-        "font_color"
-    ]
+    assert (
+        app._last_raman_fig.layout.font.color
+        == theme.plotly_colors("Bright")["font_color"]
+    )
     assert app._last_raman_fig.layout.font.color != dark_font
-
 
 
 def test_pes_minimum_star_has_an_outline():
