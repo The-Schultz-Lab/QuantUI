@@ -66,7 +66,7 @@ def first_order_lines(
         if k == group_index or not other:
             continue
         js = [
-            couplings.get((min(a, b), max(a, b)))
+            couplings[(min(a, b), max(a, b))]
             for a in own
             for b in other
             if (min(a, b), max(a, b)) in couplings

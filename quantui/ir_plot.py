@@ -142,7 +142,7 @@ def broadened_spectrum(
     lineshape: str = "lorentzian",
 ) -> np.ndarray:
     """Sum of height-normalized profiles: peak *i* has height ``heights[i]``."""
-    y = np.zeros_like(np.asarray(x, dtype=float))
+    y: np.ndarray = np.zeros_like(np.asarray(x, dtype=float))
     for c, h in zip(centers, heights):
         y += float(h) * line_profile(x, float(c), fwhm, lineshape)
     return y

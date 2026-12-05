@@ -294,7 +294,8 @@ def _signed_wavenumbers(freq: Any) -> List[float]:
 
 
 def _dipole_au(mf: Any) -> np.ndarray:
-    return np.asarray(mf.dip_moment(unit="AU", verbose=0), dtype=float)
+    mu: np.ndarray = np.asarray(mf.dip_moment(unit="AU", verbose=0), dtype=float)
+    return mu
 
 
 def dipole_derivatives(
@@ -310,7 +311,7 @@ def dipole_derivatives(
     bohr = _nist().BOHR  # Å per bohr
     x0 = np.asarray(coords, dtype=float)
     natm = len(atoms)
-    out = np.zeros((3 * natm, 3))
+    out: np.ndarray = np.zeros((3 * natm, 3))
     dm0 = None
     for i in range(natm):
         for a in range(3):
@@ -399,7 +400,7 @@ def entropy_sigma_shift_jmol(sigma_from: int, sigma_to: int) -> float:
     """S(sigma_to) - S(sigma_from) in J/(mol K): -R ln(sigma_to / sigma_from)."""
     nist = _nist()
     r = nist.BOLTZMANN * nist.AVOGADRO
-    return -r * math.log(sigma_to / sigma_from)
+    return float(-r * math.log(sigma_to / sigma_from))
 
 
 # ---------------------------------------------------------------------------
@@ -428,7 +429,7 @@ def stationary_point(
 
 def fmax_ev_ang_to_hartree_bohr(fmax: float) -> float:
     nist = _nist()
-    return float(fmax) * nist.BOHR / nist.HARTREE2EV
+    return float(float(fmax) * nist.BOHR / nist.HARTREE2EV)
 
 
 # ---------------------------------------------------------------------------
@@ -573,7 +574,7 @@ def rotatory_strength_au_to_cgs40() -> float:
     hbar = 1.054571817e-27  # erg s
     m_e = 9.1093837015e-28  # g
     c = 2.99792458e10  # cm/s
-    return e_esu**2 * a0_cm * hbar / (m_e * c) / 1e-40
+    return float(e_esu**2 * a0_cm * hbar / (m_e * c) / 1e-40)
 
 
 def tddft(
@@ -615,7 +616,8 @@ def tddft(
         rxnabla_ao = mol.intor("int1e_cg_irxp", comp=3)  # <mu|r x nabla|nu>
 
     def mo_block(ints: np.ndarray) -> np.ndarray:
-        return np.einsum("xpq,pi,qa->xia", ints, orbo, orbv)
+        blk: np.ndarray = np.einsum("xpq,pi,qa->xia", ints, orbo, orbv)
+        return blk
 
     r_ia, p_ia, l_ia = mo_block(r_ao), mo_block(nabla_ao), mo_block(rxnabla_ao)
     f_own, r_vel = [], []

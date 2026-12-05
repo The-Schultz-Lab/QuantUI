@@ -10,7 +10,7 @@ geometry*, so the geometry only has to be sensible.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
 Coords = Tuple[Tuple[float, float, float], ...]
 
@@ -75,7 +75,7 @@ class XCase:
     # Literature static dielectric constant the *reference* uses for
     # ``solvent``; QuantUI's own table is audited against it.
     solvent_eps: Optional[float] = None
-    options: Mapping[str, object] = field(default_factory=dict)
+    options: Mapping[str, Any] = field(default_factory=dict)
     allowances: Mapping[str, str] = field(default_factory=dict)
     paths: Tuple[str, ...] = ("worker",)
     description: str = ""

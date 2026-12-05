@@ -69,7 +69,7 @@ class SymmetryOperations:
         return len(self.rotations)
 
     def _average(self, vectors: np.ndarray) -> np.ndarray:
-        acc = np.zeros_like(vectors)
+        acc: np.ndarray = np.zeros_like(vectors)
         for rot, perm in zip(self.rotations, self.permutations):
             # Row form of R_gᵀ v_{π_g(i)}: v_{π_g(i)} @ R_g.
             acc += vectors[perm] @ rot
@@ -162,7 +162,7 @@ def _permutation(
     symbols: Sequence[str], r: np.ndarray, rot: np.ndarray, tol: float
 ) -> Optional[np.ndarray]:
     moved = r @ rot.T
-    perm = np.empty(len(symbols), dtype=int)
+    perm: np.ndarray = np.empty(len(symbols), dtype=int)
     for i, sym in enumerate(symbols):
         same = [j for j, s in enumerate(symbols) if s == sym]
         d = np.linalg.norm(r[same] - moved[i], axis=1)

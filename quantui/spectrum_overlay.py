@@ -210,8 +210,10 @@ def _grid(kind: str, xr: Sequence[float]) -> np.ndarray:
         return _grid_for_range(list(xr))
     if kind == "uv_vis":
         n = max(600, int((xr[1] - xr[0]) * 2.0))
-        return np.linspace(xr[0], xr[1], n)
-    return np.linspace(xr[0], xr[1], 4000)
+    else:
+        n = 4000
+    grid: np.ndarray = np.linspace(xr[0], xr[1], n)
+    return grid
 
 
 def broadened_series(

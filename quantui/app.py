@@ -1962,6 +1962,9 @@ class QuantUIApp:
         _scan_seed_refresh_btn: Any
         _scan_start: Any
         _scan_steps: Any
+        _scan2_steps: Any
+        _nmr_j_cb: Any
+        _nmr_split_cb: Any
         _scan_stop: Any
         _scan_suggest_around_btn: Any
         _scan_suggest_btn: Any
@@ -5856,7 +5859,7 @@ class QuantUIApp:
     def _on_pes_copy_data(self, _btn) -> None:
         _res = getattr(self, "_last_pes_result", None)
         _csv = None
-        if int(getattr(_res, "dimensions", 1) or 1) == 2:
+        if _res is not None and int(getattr(_res, "dimensions", 1) or 1) == 2:
             # A 2-D scan: one row per grid point, not per plotted trace.
             _csv = _res.to_csv()
         self._copy_plot_data(
