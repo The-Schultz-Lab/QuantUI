@@ -34,6 +34,21 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **Reactant + product transition-state searches as batch jobs**
   (`quantui submit … --calc transition_state --product P.xyz`, also
   `quantui-batch`), with the interpolated guess cached for resubmission.
+- **Two-pane molecule workspace** (on by default; System Settings →
+  "Two-pane workspace" turns it off). The molecule stays in a pane beside
+  the tabs while you read any Analysis panel, with a toolbar (style,
+  atom-number labels, reset view, viewer backend), the measurement tools,
+  an atom list (coordinates plus Mulliken/NPA charges when the result has
+  them) and a status footer (job state, formula, charge, multiplicity,
+  selection). Clicking an atom in the viewer selects its row and clicking a
+  row selects the atom; on narrow windows the panes stack.
+- **2-D relaxed PES scans**: two coordinates (bond, angle or dihedral each)
+  on a grid of up to 400 constrained optimizations in snake order, a
+  contour map with the minimum marked and click-a-point → geometry,
+  checkpoint/resume, History reload and batch options (`scan2_*`).
+- **NMR spin-spin couplings** (opt-in): J in Hz for H–H, C–H and C–C pairs
+  with the FC/SD/PSO/DSO breakdown and nJ labels, and an optional
+  first-order splitting of the ¹H spectrum.
 - **Gaussian-format input export (`.gjf`)** from Results → Export and from
   each saved result in History (built in memory as a download).
 - **6-311G\*\*** basis set.
@@ -45,6 +60,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - Cluster Jobs: Cancel and Refresh run in the background, so the app stays
   responsive while SLURM answers.
+- The structure style menu restyles every structure viewer, not only the
+  Calculate tab's; viewers that were on screen when drawn now register the
+  first atom click.
 - Open-shell (UHF/UKS) result cards now label the gap "HOMO-LUMO gap (both
   spin channels)", which is what has been computed since 0.12.0; the
   exported PySCF script prints the same gap (it printed the α-channel gap).
