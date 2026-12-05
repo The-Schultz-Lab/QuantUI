@@ -7,6 +7,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Fixed
+
+- **PyFock geometry optimizations:** every step energy except the final one
+  was too high by 2.3 × 10⁻⁶ of the total energy (0.11 kcal/mol for water,
+  about 1.4 kcal/mol for a molecule near −1000 Eh). PyFock reports energies
+  in eV with its own Hartree→eV constant; QuantUI now converts them back
+  with the same constant. The final energy was already right (it comes from
+  the required single point). The backend cross-check now also compares the
+  first optimization step's energy.
+
 ## [0.13.1] - 2026-12-05
 
 ### Fixed
