@@ -210,11 +210,13 @@ class TestReport:
         assert data["ok"] is True and data["counts"]["pass"] == 1
 
 
-def _assert_case_agrees(case_id: str) -> None:
+def _assert_case_agrees(case_id: str, engine: str = "pyscf") -> None:
     pytest.importorskip("pyscf")
+    if engine == "pyfock":
+        pytest.importorskip("pyfock")
     from quantui.xcheck import run_xcheck
 
-    report = run_xcheck(ids=[case_id])
+    report = run_xcheck(ids=[case_id], engine=engine)
     bad = [r for r in report.rows if r.status in ("fail", "error")]
     assert report.rows, "no rows produced"
     assert not bad, report.to_markdown()
@@ -228,9 +230,13 @@ def test_quick_case_agrees_with_backend(case_id):
 
 @pytest.mark.xcheck
 @pytest.mark.slow
-@pytest.mark.parametrize("case_id", [c.case_id for c in CASES if c.tier == "full"])
-def test_full_case_agrees_with_backend(case_id):
-    _assert_case_agrees(case_id)
+@pytest.mark.weekly
+@pytest.mark.parametrize(
+    "case_id,engine",
+    [(c.case_id, c.engines[0]) for c in CASES if c.tier == "full"],
+)
+def test_full_case_agrees_with_backend(case_id, engine):
+    _assert_case_agrees(case_id, engine)
 
 
 class TestOpenShellGapRegression:
@@ -303,3 +309,30 @@ class TestCli:
         from quantui.cli import main
 
         assert main(["xcheck", "--case", "no-such-case", "--quiet"]) == 2
+
+
+class TestEngineSelection:
+    def test_pyfock_cases_are_pyfock_only(self):
+        pf = cases_for("full", engine="pyfock")
+        assert pf and all("pyfock" in c.engines for c in pf)
+        assert all(c.method == "PBE" and c.basis.startswith("def2") for c in pf)
+        assert not any("pyfock" in c.engines for c in cases_for("full", engine="pyscf"))
+
+    def test_quick_tier_has_no_pyfock_case(self):
+        assert all(c.engines == ("pyscf",) for c in cases_for("quick"))
+
+    def test_case_for_another_engine_refused(self):
+        with pytest.raises(ValueError, match="--engine pyfock"):
+            cases_for(ids=["pf-sp-h2o-pbe-def2svp"], engine="pyscf")
+
+    def test_weekly_marker_excluded_from_pr_ci(self):
+        ci = (
+            Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
+        ).read_text()
+        assert '-m "not network and not weekly"' in ci
+        weekly = (
+            Path(__file__).resolve().parents[1] / ".github/workflows/xcheck-weekly.yml"
+        )
+        text = weekly.read_text()
+        assert "schedule:" in text and "workflow_dispatch:" in text
+        assert "--engine pyfock" in text and "--tier full" in text

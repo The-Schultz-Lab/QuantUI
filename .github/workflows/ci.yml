@@ -44,7 +44,7 @@ jobs:
 
       - name: Run tests (skip network tests)
         run: |
-          pytest -m "not network" \
+          pytest -m "not network and not weekly" \
             --cov=quantui \
             --cov-report=term-missing \
             --cov-report=xml \

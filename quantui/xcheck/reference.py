@@ -415,10 +415,12 @@ def stationary_point(
     basis: str,
     charge: int = 0,
     multiplicity: int = 1,
+    *,
+    density_fit: bool = False,
 ) -> Dict[str, Any]:
     """Energy and the largest per-atom gradient norm (Eh/bohr) at *coords*."""
     mol = build_mol(atoms, coords, basis, charge, multiplicity)
-    mf = build_scf(mol, method)
+    mf = build_scf(mol, method, density_fit=density_fit)
     mf.kernel()
     g = np.asarray(mf.nuc_grad_method().kernel())
     return {
