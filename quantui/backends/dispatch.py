@@ -149,6 +149,8 @@ def build_calculation_request(
         frozen = frozen_atom_indices(app)
         if frozen:
             options["frozen_atoms"] = frozen
+        if bool(getattr(getattr(app, "keep_symmetry_cb", None), "value", False)):
+            options["keep_symmetry"] = True
     if calc_type == "tddft":
         options["nstates"] = int(app.nstates_si.value)
     if calc_type == "single_point":

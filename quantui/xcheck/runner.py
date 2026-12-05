@@ -39,6 +39,7 @@ _CORE = {
     "excitation_energies_ev",
     "shielding_iso_ppm",
     "scf_variant",
+    "point_group",
 }
 _ENV_KEYS = (
     "QUANTUI_SETTINGS_PATH",
@@ -730,6 +731,22 @@ def _check_geometry_opt(case: XCase, path: str, data: Dict[str, Any]) -> List[Ch
             "(QuantUI column: the convergence limit)",
         ),
     ]
+    if case.options.get("keep_symmetry"):
+        kept = data.get("symmetry_constraint") or {}
+        rows.append(
+            compare(
+                case.case_id,
+                path,
+                "point_group",
+                kept.get("final_point_group"),
+                ref.point_group_numpy(final.get("atoms") or case.atoms, coords),
+                note=(
+                    f"Keep symmetry (kept {kept.get('point_group') or '?'}): "
+                    "reference = NumPy symmetry-element search on QuantUI's "
+                    "final coordinates (1e-3 Å)"
+                ),
+            )
+        )
     return rows
 
 

@@ -970,6 +970,19 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "C<sub>3v</sub> labels (a<sub>1</sub>, a<sub>2</sub>, e).</p>"
             "<p>The calculation itself never imposes symmetry; labels are "
             "assigned afterwards, so they cannot bias the result.</p>"
+            "<p><b>Keep symmetry</b> (Geometry Opt) is the one exception, and "
+            "only when you tick it. QuantUI detects the starting structure's "
+            "point group (0.01 Å tolerance), moves the atoms onto exactly "
+            "symmetric positions (each atom becomes the average of its "
+            "symmetry-equivalent copies), and keeps that point group at every "
+            "optimization step by symmetrizing the forces and each new "
+            "geometry. Without it, small numerical noise can let a symmetric "
+            "molecule drift to a lower point group. The result card says which "
+            "point group was kept. A structure with no symmetry (C<sub>1</sub>) "
+            "has nothing to keep and is optimized normally. Keeping symmetry "
+            "finds the lowest structure <i>of that symmetry</i>: if the true "
+            "minimum is less symmetric, a Frequency calculation on the result "
+            "shows an imaginary mode.</p>"
         ),
     },
     "mulliken": {

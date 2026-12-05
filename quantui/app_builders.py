@@ -1368,6 +1368,19 @@ def build_shared_widgets(
         style={"description_width": "100px"},
         layout=layout_fn(width="330px"),
     )
+    # Geometry Opt: symmetrize the start to its point group and keep it.
+    app.keep_symmetry_cb = widgets.Checkbox(
+        value=False,
+        description="Keep symmetry",
+        indent=False,
+        tooltip=(
+            "Symmetrize the starting structure to its point group (atoms "
+            "within 0.01 Å of symmetric positions) and keep that point group "
+            "at every optimization step. A structure with no symmetry (C1) "
+            "has nothing to keep."
+        ),
+        layout=layout_fn(width="auto"),
+    )
     app.nstates_si = widgets.BoundedIntText(
         value=10,
         min=1,

@@ -623,7 +623,10 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
                 [app.fmax_fi, app.max_steps_si],
                 layout=layout_fn(gap="8px"),
             ),
-            app.frozen_atoms_txt,
+            widgets.HBox(
+                [app.frozen_atoms_txt, app.keep_symmetry_cb],
+                layout=layout_fn(align_items="center", gap="12px", flex_wrap="wrap"),
+            ),
             widgets.HBox(
                 [app._geo_seed_dd, app._geo_seed_refresh_btn],
                 layout=layout_fn(align_items="center", gap="6px", width="100%"),

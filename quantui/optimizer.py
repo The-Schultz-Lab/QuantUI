@@ -417,6 +417,9 @@ class OptimizationResult:
     dipole_moment_debye: Optional[float] = None
     dipole_vector_debye: Optional[List[float]] = None
     engine_id: str = "pyscf"
+    # Keep-symmetry outcome (point group kept, final group, note); None when
+    # the option was off. See quantui.symmetry_constraint.symmetry_info.
+    symmetry_constraint: Optional[Dict[str, Any]] = None
 
     @property
     def energy_hartree(self) -> float:
@@ -557,6 +560,7 @@ def optimize_geometry(
     use_gpu: Optional[bool] = None,
     solvent: Optional[str] = None,
     frozen_atoms: Optional[List[int]] = None,
+    keep_symmetry: bool = False,
 ) -> OptimizationResult:
     """
     Optimize a molecular geometry at the QM level using ASE-BFGS.
@@ -610,6 +614,13 @@ def optimize_geometry(
         frozen_atoms: 0-based indices of atoms held fixed during the
             optimization (ASE ``FixAtoms``), e.g. to optimize only part of a
             structure. ``None``/empty optimizes every atom.
+        keep_symmetry: Symmetrize the starting structure to its detected
+            point group (0.01 Å tolerance) and keep that group through every
+            BFGS step (:class:`~quantui.symmetry_constraint.SymmetryConstraint`
+            projects each new geometry and the forces). The outcome is
+            recorded in ``OptimizationResult.symmetry_constraint``. A C1
+            structure has nothing to keep and is optimized unconstrained.
+            Cannot be combined with *frozen_atoms*.
 
     Returns:
         :class:`OptimizationResult` containing the optimized molecule,
@@ -743,6 +754,22 @@ def optimize_geometry(
             )
         except Exception:  # noqa: BLE001 — informational
             pass
+    _sym_outcome = None
+    if keep_symmetry:
+        if _frozen:
+            raise ValueError(
+                "Keep symmetry cannot be combined with frozen atoms: holding "
+                "atoms fixed can break the symmetry the optimization keeps."
+            )
+        from .symmetry_constraint import SymmetryConstraint, symmetrize_structure
+
+        _sym_outcome = symmetrize_structure(
+            atoms.get_chemical_symbols(), atoms.positions
+        )
+        if _sym_outcome.ops is not None:
+            atoms.positions = _sym_outcome.coords
+            atoms.set_constraint(SymmetryConstraint(_sym_outcome.ops))
+        _write_stream(_stream, f"\nKeep symmetry: {_sym_outcome.note}\n")
     if engine_id == "pyscf":
         atoms.calc = _QuantUIPySCFCalc(
             method=method,
@@ -962,6 +989,17 @@ def optimize_geometry(
     n_steps = max(0, len(trajectory) - 1)
     formula = molecule.get_formula()
 
+    _symmetry_record: Optional[Dict[str, Any]] = None
+    if _sym_outcome is not None:
+        from .symmetry_constraint import final_point_group, symmetry_info
+
+        _final_group = (
+            final_point_group(trajectory[-1].atoms, trajectory[-1].coordinates)
+            if _sym_outcome.ops is not None
+            else None
+        )
+        _symmetry_record = symmetry_info(_sym_outcome, _final_group)
+
     # Extract MO data from the final SCF step (non-fatal)
     _opt_mo_energy: Optional[Any] = None
     _opt_mo_occ: Optional[Any] = None
@@ -1122,6 +1160,7 @@ def optimize_geometry(
         solvent=getattr(atoms.calc, "solvent_applied", None),
         frozen_atoms=_frozen,
         engine_id=engine_id,
+        symmetry_constraint=_symmetry_record,
     )
 
 

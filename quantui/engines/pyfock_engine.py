@@ -225,6 +225,7 @@ class PyfockEngine:
             engine_id=self.engine_id,
             ncores=_positive_int(request.options.get("ncores"), default=1),
             use_gpu=request.options.get("use_gpu"),
+            keep_symmetry=bool(request.options.get("keep_symmetry", False)),
         )
         return EngineResult(
             request_id=request.request_id,

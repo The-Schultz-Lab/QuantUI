@@ -432,6 +432,133 @@ def fmax_ev_ang_to_hartree_bohr(fmax: float) -> float:
 
 
 # ---------------------------------------------------------------------------
+# Point group from coordinates alone (NumPy): symmetry-element search
+# ---------------------------------------------------------------------------
+
+
+#: Two directions count as perpendicular / parallel within about 0.6 degrees.
+_PERP_COS = 1e-2
+_PARALLEL_COS = 1.0 - 5e-5
+
+
+def _unit(v: np.ndarray) -> Optional[np.ndarray]:
+    n = float(np.linalg.norm(v))
+    return v / n if n > 1e-6 else None
+
+
+def _rotation(axis: np.ndarray, angle: float) -> np.ndarray:
+    k = np.array(
+        [[0.0, -axis[2], axis[1]], [axis[2], 0.0, -axis[0]], [-axis[1], axis[0], 0.0]]
+    )
+    rot: np.ndarray = (
+        np.eye(3) + math.sin(angle) * k + (1.0 - math.cos(angle)) * (k @ k)
+    )
+    return rot
+
+
+def point_group_numpy(
+    atoms: Sequence[str], coords: Sequence[Sequence[float]], tol: float = 1e-3
+) -> str:
+    """Schoenflies point group (PySCF spelling: ``Coov``, ``Dooh``) of a
+    geometry, from its symmetry elements.
+
+    An operation is a symmetry element when it maps every atom onto an atom
+    of the same element within *tol* (Å), about the centroid of all atoms
+    (fixed by every operation). Candidate axes and mirror normals: the
+    principal axes of the unweighted inertia tensor, atom positions, sums and
+    differences of same-element positions, and cross products of positions.
+    Proper axes up to C8 are tested; the group follows the usual flow chart
+    (linear, cubic/icosahedral, Dn*, Cn*, S2n, Cs, Ci, C1).
+    """
+    syms = [str(a).strip().capitalize() for a in atoms]
+    r = np.asarray(coords, dtype=float).reshape(-1, 3)
+    if len(r) == 1:
+        return "SO3"
+    r = r - r.mean(axis=0)
+
+    def maps(m: np.ndarray) -> bool:
+        moved = r @ m.T
+        for i, s in enumerate(syms):
+            same = r[[j for j, t in enumerate(syms) if t == s]]
+            if np.linalg.norm(same - moved[i], axis=1).min() > tol:
+                return False
+        return True
+
+    inversion = maps(-np.eye(3))
+    # Linear: every atom on one line through the centroid.
+    _u, _s, vt = np.linalg.svd(r)
+    line = vt[0]
+    if np.linalg.norm(r - np.outer(r @ line, line), axis=1).max() <= tol:
+        return "Dooh" if inversion else "Coov"
+
+    cands: List[np.ndarray] = []
+
+    def add(v: np.ndarray) -> None:
+        u = _unit(v)
+        if u is not None and not any(abs(float(u @ c)) > _PARALLEL_COS for c in cands):
+            cands.append(u)
+
+    inertia = (r**2).sum() * np.eye(3) - r.T @ r
+    for v in np.linalg.eigh(inertia)[1].T:
+        add(v)
+    for i in range(len(r)):
+        add(r[i])
+        for j in range(i + 1, len(r)):
+            add(np.cross(r[i], r[j]))
+            if syms[i] == syms[j]:
+                add(r[i] + r[j])
+                add(r[i] - r[j])
+
+    order = {}
+    for k, u in enumerate(cands):
+        n_max = max(
+            (n for n in range(2, 9) if maps(_rotation(u, 2.0 * math.pi / n))),
+            default=1,
+        )
+        if n_max > 1:
+            order[k] = n_max
+    mirrors = [u for u in cands if maps(np.eye(3) - 2.0 * np.outer(u, u))]
+
+    high = [k for k, n in order.items() if n >= 3]
+    if len(high) >= 2:
+        if any(order[k] == 5 for k in high):
+            return "Ih" if inversion else "I"
+        if any(order[k] == 4 for k in high):
+            return "Oh" if inversion else "O"
+        if inversion:
+            return "Th"
+        return "Td" if mirrors else "T"
+    if not order:
+        if mirrors:
+            return "Cs"
+        return "Ci" if inversion else "C1"
+
+    def containing(u: np.ndarray) -> int:
+        return sum(1 for m in mirrors if abs(float(m @ u)) < _PERP_COS)
+
+    principal_k = max(order, key=lambda k: (order[k], containing(cands[k])))
+    z = cands[principal_k]
+    n = order[principal_k]
+    sigma_h = any(abs(float(m @ z)) > _PARALLEL_COS for m in mirrors)
+    sigma_v = containing(z)
+    perp_c2 = sum(
+        1 for k in order if k != principal_k and abs(float(cands[k] @ z)) < _PERP_COS
+    )
+    if perp_c2 >= n:
+        if sigma_h:
+            return f"D{n}h"
+        return f"D{n}d" if sigma_v >= n else f"D{n}"
+    if sigma_h:
+        return f"C{n}h"
+    if sigma_v >= n:
+        return f"C{n}v"
+    s2n = (np.eye(3) - 2.0 * np.outer(z, z)) @ _rotation(z, math.pi / n)
+    if maps(s2n):
+        return f"S{2 * n}"
+    return f"C{n}"
+
+
+# ---------------------------------------------------------------------------
 # TD-DFT: excitation energies, oscillator strengths, rotatory strengths
 # ---------------------------------------------------------------------------
 

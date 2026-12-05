@@ -42,6 +42,7 @@ TOLERANCES: Dict[str, Tuple[float, float, str]] = {
     "shielding_iso_ppm": (0.05, 0.0, "ppm"),
     "chemical_shifts_ppm": (1e-6, 0.0, "ppm"),
     "max_gradient_hartree_bohr": (0.0, 0.0, "Eh/bohr"),
+    "point_group": (0.0, 0.0, ""),
 }
 
 
@@ -106,6 +107,14 @@ _H2O2: Coords = (
     (-0.839547, -0.880752, 0.422001),
 )
 _OH: Coords = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.9697))
+# NH3 nudged off C3v by up to 0.0005 A: still C3v at the 0.01 A detection
+# tolerance, but not exactly symmetric, so Keep symmetry has work to do.
+_NH3_NUDGED: Coords = (
+    (0.0004, -0.0003, 0.1165),
+    (0.0, 0.9381, -0.2709),
+    (0.8118, -0.4692, -0.2715),
+    (-0.8124, -0.4686, -0.2712),
+)
 
 _WB97XD_REASON = (
     "QuantUI adds the Chai-Head-Gordon atom-pair dispersion term that "
@@ -194,6 +203,16 @@ CASES: Tuple[XCase, ...] = (
         "STO-3G",
         options={"fmax": 0.05},
         description="The final geometry is a stationary point of the backend.",
+    ),
+    XCase(
+        "opt-nh3-rhf-sto3g-keepsym",
+        "geometry_opt",
+        ("N", "H", "H", "H"),
+        _NH3_NUDGED,
+        "RHF",
+        "STO-3G",
+        options={"fmax": 0.05, "keep_symmetry": True},
+        description="Keep symmetry: a stationary point that is exactly C3v.",
     ),
     # ---- full tier: minutes ---------------------------------------------
     XCase(
