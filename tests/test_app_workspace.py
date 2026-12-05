@@ -364,3 +364,12 @@ def test_toolbar_is_the_fixed_head_of_the_pane(app):
     assert BODY_CLASS in app._ws_body._dom_classes
     body_rule = WORKSPACE_CSS.split(f".{BODY_CLASS} {{", 1)[1].split("}", 1)[0]
     assert "overflow-y: auto" in body_rule
+
+
+def test_selection_scroll_moves_only_the_atom_list():
+    # scrollIntoView would also scroll the pane body, moving the viewer away
+    # from the pointer while atoms are being clicked in it.
+    from quantui.app_workspace import _SCROLL_PUSH_JS
+
+    assert "scrollIntoView" not in _SCROLL_PUSH_JS
+    assert "scrollTop" in _SCROLL_PUSH_JS

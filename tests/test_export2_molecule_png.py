@@ -251,6 +251,11 @@ class TestMolPngRealAppWiring:
 
     def test_calc_tab_preview_gets_its_own_capture_button(self):
         app, mol = self._app_with_molecule()
+        # The Calculate tab has its own viewer in the single-column layout
+        # (switched without the checkbox, which would save the setting).
+        from quantui.app_workspace import apply_workspace_layout
+
+        apply_workspace_layout(app, False)
         app._refresh_calc_mol_viewer()
         html = app.viz_output.outputs[0]["data"]["text/html"]
         assert "quantui-mol-calc-png-inbox" in html

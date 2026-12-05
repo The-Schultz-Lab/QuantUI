@@ -61,8 +61,11 @@ def _output_html(out) -> str:
 
 
 class TestD8DuplicateInfo:
+    # The Calculate tab has its own viewer only in the single-column layout
+    # (with the workspace on, the pane's viewer is the only one).
     def test_calculate_viewer_has_no_info_box(self, app):
         pytest.importorskip("py3Dmol")
+        app.workspace_layout_cb.value = False
         app._set_molecule(_water())
         html = _output_html(app.viz_output)
         assert "<div" in html  # the viewer rendered
@@ -71,6 +74,7 @@ class TestD8DuplicateInfo:
 
     def test_viewer_space_is_reserved_only_with_a_molecule(self, app):
         pytest.importorskip("py3Dmol")
+        app.workspace_layout_cb.value = False
         assert app.viz_output.layout.min_height == "0px"
         app._set_molecule(_water())
         assert app.viz_output.layout.min_height == "540px"

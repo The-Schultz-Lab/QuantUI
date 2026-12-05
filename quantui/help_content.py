@@ -549,7 +549,10 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "<b>Pre-optimize starting geometry</b> — scans are most meaningful "
             "from a good starting structure.</li>"
             "<li>Pick atoms via the dropdowns or by clicking in the viewer "
-            "(py3Dmol only).</li>"
+            "(py3Dmol only). With the two-pane workspace on, that is the side "
+            "viewer: while PES Scan is chosen on the Calculate tab, a banner "
+            "there says clicks pick scan atoms; <b>Done</b> makes clicks "
+            "measure again.</li>"
             "<li>Use <b>Suggest range</b> or <b>± around current</b> to fill "
             "Start/Stop from the current geometry.</li>"
             "<li>Each scan <b>point</b> runs a constrained QM optimization + "
@@ -811,8 +814,9 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
     "measure": {
         "title": "Click-to-measure (bond / angle / dihedral)",
         "body": (
-            "<p>Click atoms directly in the Analysis tab's molecule viewer to "
-            "read off geometry:</p>"
+            "<p>Click atoms directly in the Analysis tab's molecule viewer (the "
+            "side viewer, with the two-pane workspace on) to read off "
+            "geometry:</p>"
             "<table style='border-collapse:collapse; margin:6px 0;'>"
             f"<tr style='border-bottom:1px solid {_theme.css.BORDER_LEGACY};'>"
             "  <th style='padding:3px 12px; text-align:left;'>Clicks</th>"
@@ -832,6 +836,10 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "atom already in the chain is ignored — repeating an atom makes "
             "the geometry undefined. Picked atoms are highlighted in the "
             "viewer; <b>Clear</b> resets the selection.</p>"
+            "<p>While Edit Structure is open or PES Scan is chosen on the "
+            "Calculate tab, clicks in the side viewer pick atoms for that tool "
+            "instead; a banner above the viewer says so, and its <b>Done</b> "
+            "button makes clicks measure again.</p>"
             "<p><b>Note:</b> this needs the <b>py3Dmol</b> viewer — if the "
             "panel shows a message instead of the picker, switch backends "
             "with the toggle above the viewer (or in Settings). Whenever the "
@@ -846,9 +854,12 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
     "editing": {
         "title": "Editing a structure",
         "body": (
-            "<p>Open <b>Edit Structure</b> under the molecule viewer on the "
-            "Calculate tab. Atom numbers appear in the viewer; click atoms "
-            "(py3Dmol) or type their numbers.</p>"
+            "<p>Open <b>Edit Structure</b> under the molecule on the "
+            "Calculate tab. Atom numbers appear in the 3D viewer; click atoms "
+            "(py3Dmol) or type their numbers. With the two-pane workspace on, "
+            "the viewer is the side one: a banner there says clicks pick atoms "
+            "for Edit Structure, and <b>Done</b> (or closing the panel) makes "
+            "clicks measure again.</p>"
             "<ul>"
             "<li><b>2 atoms</b> → set a bond length; <b>3</b> → an angle (at "
             "the middle atom); <b>4</b> → a dihedral (about the middle bond). "
