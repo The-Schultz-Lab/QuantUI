@@ -345,6 +345,14 @@ apptainer run quantui.sif app
 
 No Python, no conda, no pip — everything is bundled.
 
+### Limit methods and basis sets for a course
+
+To offer students only the methods and basis sets a course uses, set
+`QUANTUI_COURSE_METHODS` / `QUANTUI_COURSE_BASIS_SETS` (comma-separated) or
+point `QUANTUI_COURSE_PRESET` at a JSON preset file, e.g.
+`apptainer run --env QUANTUI_COURSE_METHODS="RHF,B3LYP" quantui.sif app`.
+See [Course preset](../docs/course-preset.md).
+
 ---
 
 ## Rebuilding after code changes

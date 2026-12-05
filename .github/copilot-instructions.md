@@ -802,6 +802,8 @@ Everything incl. the app server and notebook smoke tests: `pip install -e ".[pys
 | `QUANTUI_ENABLE_SLURM` | (unset / off) | Offer the SLURM batch backend (needs `sbatch`) |
 | `QUANTUI_STAGING_DIR` | System Settings value, else `~/.quantui/staging` | SLURM job-folder root |
 | `QUANTUI_SLURM_*` | see `apptainer/slurm/README.md` | Partition, GRES, limits, cooldowns for batch jobs |
+| `QUANTUI_COURSE_METHODS` / `QUANTUI_COURSE_BASIS_SETS` | (unset = full lists) | Instructor course preset: comma-separated names the Method / Basis Set dropdowns are limited to (`course_preset.py`, `docs/course-preset.md`) |
+| `QUANTUI_COURSE_PRESET` | (unset) | Path to a JSON course preset `{"name", "methods", "basis_sets"}`; the settings file's `course` section is the third source |
 
 ---
 

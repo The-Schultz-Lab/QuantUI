@@ -7,6 +7,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- **Course preset for instructors.** An optional preset trims the Method and
+  Basis Set lists on the Calculate tab (e.g. only RHF and B3LYP with STO-3G
+  and 6-31G\*). Set it with `QUANTUI_COURSE_METHODS` /
+  `QUANTUI_COURSE_BASIS_SETS`, a JSON file named by `QUANTUI_COURSE_PRESET`,
+  or a `course` section in the settings file. Full lists by default; unknown
+  names are ignored with a log warning; students see a one-line note. See
+  `docs/course-preset.md`.
+
 ### Changed
 
 - **One 3D viewer with the workspace.** The Populations, Vibrational and

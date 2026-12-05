@@ -449,7 +449,11 @@ def on_charge_mult_apply(app: Any, btn: Any = None) -> None:
         return
     app.charge_si.value = suggestion.charge
     app.mult_si.value = suggestion.multiplicity
-    if suggestion.multiplicity > 1 and app.method_dd.value == "RHF":
+    if (
+        suggestion.multiplicity > 1
+        and app.method_dd.value == "RHF"
+        and "UHF" in app.method_dd.options  # a course preset may omit it
+    ):
         app.method_dd.value = "UHF"
     if getattr(app, "_molecule", None) is not None:
         app._molecule.charge = suggestion.charge

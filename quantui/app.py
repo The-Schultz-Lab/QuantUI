@@ -692,6 +692,10 @@ from quantui.config import (
     SUPPORTED_BASIS_SETS,
     SUPPORTED_METHODS,
 )
+from quantui.course_preset import CoursePreset as _CoursePreset
+from quantui.course_preset import limit as _course_limit
+from quantui.course_preset import load_course_preset as _load_course_preset
+from quantui.course_preset import note_html as _course_note_html
 from quantui.downloads import download_link_html as _download_link_html
 from quantui.engines import is_pyfock_available as _is_pyfock_available
 from quantui.engines import is_pyscf_available as _is_pyscf_available
@@ -2252,6 +2256,9 @@ class QuantUIApp:
             BackendAvailability.from_environment()
         )
         self._viz_backend_preference: str = self._user_settings.viz.default_backend
+        # Instructor course preset: may trim the Method / Basis Set lists
+        # (environment, preset file or the settings file's "course" section).
+        self._course_preset: _CoursePreset = _load_course_preset()
 
         # Synchronization state for Calculate/Analysis backend toggles.
         # When _set_viz_backend updates one toggle, it sets this flag so the
@@ -2641,14 +2648,17 @@ class QuantUIApp:
     # ── Shared widgets (Cell 3) ───────────────────────────────────────────
 
     def _build_shared_widgets(self) -> None:
+        preset = self._course_preset
+        methods = _course_limit(SUPPORTED_METHODS, preset.methods)
+        bases = _course_limit(SUPPORTED_BASIS_SETS, preset.basis_sets)
         _bld_build_shared_widgets(
             self,
             layout_fn=_layout,
             step_progress_cls=StepProgress,
-            supported_methods=SUPPORTED_METHODS,
-            supported_basis_sets=SUPPORTED_BASIS_SETS,
-            default_method=DEFAULT_METHOD,
-            default_basis=DEFAULT_BASIS,
+            supported_methods=methods,
+            supported_basis_sets=bases,
+            default_method=DEFAULT_METHOD if DEFAULT_METHOD in methods else methods[0],
+            default_basis=DEFAULT_BASIS if DEFAULT_BASIS in bases else bases[0],
             default_charge=DEFAULT_CHARGE,
             default_multiplicity=DEFAULT_MULTIPLICITY,
             default_fmax=DEFAULT_FMAX,
@@ -2679,6 +2689,11 @@ class QuantUIApp:
 
     def _build_calc_setup(self) -> None:
         _bld_build_calc_setup(self, layout_fn=_layout)
+        # Say when an instructor's course preset trims the lists.
+        self._course_note = widgets.HTML(value=_course_note_html(self._course_preset))
+        kids = list(self.calc_setup_panel.children)
+        kids.insert(1, self._course_note)
+        self.calc_setup_panel.children = tuple(kids)
 
     # ── Run panel (Cell 6) ────────────────────────────────────────────────
 
@@ -4834,7 +4849,10 @@ class QuantUIApp:
         elif calc_options:
             self.calc_type_dd.value = calc_options[0]
 
-        method_options = [m for m in SUPPORTED_METHODS if m in caps.supported_methods]
+        method_options = _course_limit(
+            [m for m in SUPPORTED_METHODS if m in caps.supported_methods],
+            self._course_preset.methods,
+        )
         current_method = self.method_dd.value
         self.method_dd.options = method_options
         self.method_dd.value = (
@@ -4842,7 +4860,10 @@ class QuantUIApp:
         )
 
         supported_bases = caps.supported_basis_sets or tuple(SUPPORTED_BASIS_SETS)
-        basis_options = [b for b in SUPPORTED_BASIS_SETS if b in supported_bases]
+        basis_options = _course_limit(
+            [b for b in SUPPORTED_BASIS_SETS if b in supported_bases],
+            self._course_preset.basis_sets,
+        )
         current_basis = self.basis_dd.value
         self.basis_dd.options = basis_options
         self.basis_dd.value = (
@@ -6298,7 +6319,11 @@ class QuantUIApp:
         if sync_charge_mult:
             self.charge_si.value = mol.charge
             self.mult_si.value = mol.multiplicity
-            if mol.multiplicity > 1 and self.method_dd.value == "RHF":
+            if (
+                mol.multiplicity > 1
+                and self.method_dd.value == "RHF"
+                and "UHF" in self.method_dd.options  # a course preset may omit it
+            ):
                 self.method_dd.value = "UHF"
         else:
             # Geometry-only load: calc-setup fields own charge/mult.
