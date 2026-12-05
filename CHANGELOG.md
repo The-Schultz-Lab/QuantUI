@@ -28,6 +28,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   example the Krylov solver used for Raman activities) are summarised in one
   sentence that says what they mean for the numbers; the raw lines stay in
   the full log.
+- **The run log ends on a summary.** While a calculation runs, its output
+  still streams live. When it finishes (or fails, or is cancelled), the log
+  area shows a short summary first: the result, the key numbers, any
+  warnings and the time. The complete output is one click away under
+  **Show full log**, and is still saved with the result. The log no longer
+  jumps back to the banner at the top when a run ends.
 - **One status for the header and the footer.** The status chip in the
   header and the workspace footer now show the same job state (Idle,
   Running…, Done, Done — with warnings, Failed); the chip no longer drops back
@@ -37,6 +43,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - The run status line next to Cancel wraps instead of being cut off at the
   panel edge.
+- Internal lines are hidden from the on-screen run log again (checkpoint
+  bookkeeping such as "[checkpoint] opened — /root/…", PySCF's machine and
+  version header, and its [CONFIG]/[INPUT] echo); the saved log keeps them.
+- The first run's output no longer starts glued to the "Output and any
+  errors appear here…" placeholder.
 
 ## [0.13.2] - 2026-12-05
 

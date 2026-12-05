@@ -101,6 +101,9 @@ _CONTAINER_STYLE = (
 
 _PLACEHOLDER = "Output and any errors appear here when you run a calculation."
 
+_TOGGLE_SHOW = "Show full log"
+_TOGGLE_HIDE = "Hide full log"
+
 
 def _bridge_js(log_cls: str, mail_cls: str) -> str:
     """JS installed once at render: mailbox mutations → log container.
@@ -127,8 +130,19 @@ def _bridge_js(log_cls: str, mail_cls: str) -> str:
     var txt = node.textContent || '';
     if (op === 'set') {
       box.textContent = txt;
+      // data-qempty marks the placeholder, so the first append replaces it
+      // even if the 'set' that should have cleared it never arrived.
+      if (node.getAttribute('data-qempty') === '1') {
+        box.setAttribute('data-qempty', '1');
+      } else {
+        box.removeAttribute('data-qempty');
+      }
       box.scrollTop = box.scrollHeight;
       return;
+    }
+    if (box.getAttribute('data-qempty') === '1') {
+      box.textContent = '';
+      box.removeAttribute('data-qempty');
     }
     // Append a text node: the existing DOM is untouched, so there is no
     // re-render and therefore no scrollTop reset. That is the whole fix.
@@ -188,6 +202,12 @@ def _bridge_js(log_cls: str, mail_cls: str) -> str:
 class LiveLog(widgets.VBox):
     """An append-only, scroll-stable log surface.
 
+    During a run the log streams live. When the run ends the app calls
+    :meth:`show_summary`: a short result summary is shown first and the full
+    log folds away behind a "Show full log" button (UI/UX review 2026-12-05,
+    UX-5; DEC-035 item 3). Any new text set by :meth:`set_text` (the next
+    run's header, Clear) returns to the live view.
+
     Parameters
     ----------
     uid:
@@ -200,8 +220,18 @@ class LiveLog(widgets.VBox):
         self._mail_cls = f"{_MAIL_CLASS}-{uid}"
 
         self._container = widgets.HTML(
-            f'<div class="{self._cls}" style="{_CONTAINER_STYLE}">{_PLACEHOLDER}</div>'
+            f'<div class="{self._cls}" data-qempty="1" '
+            f'style="{_CONTAINER_STYLE}">{_PLACEHOLDER}</div>'
         )
+        # Summary shown first after a run; the full log is one click away.
+        self._summary = widgets.HTML("", layout=widgets.Layout(display="none"))
+        self._full_toggle = widgets.Button(
+            description=_TOGGLE_SHOW,
+            icon="chevron-down",
+            tooltip="The complete calculation output (also saved with the result)",
+            layout=widgets.Layout(display="none", width="auto", margin="4px 0"),
+        )
+        self._full_toggle.on_click(lambda _b: self.toggle_full_log())
         # Transport. Setting .value is a traitlet sync over the widget comm —
         # thread-safe and independent of message parentage, which is exactly
         # what display() was not. Zero height so it never affects layout.
@@ -225,7 +255,16 @@ class LiveLog(widgets.VBox):
         self._posts = 0
         self._post_errors = 0
 
-        super().__init__([self._container, self._mailbox, self._bridge], **kwargs)
+        super().__init__(
+            [
+                self._summary,
+                self._full_toggle,
+                self._container,
+                self._mailbox,
+                self._bridge,
+            ],
+            **kwargs,
+        )
         self._install_bridge()
 
     # ── public state ────────────────────────────────────────────────────────
@@ -289,21 +328,72 @@ class LiveLog(widgets.VBox):
         )
         self.set_text(text)
 
+    # ── summary view (UX-5) ─────────────────────────────────────────────────
+
+    @property
+    def summary_showing(self) -> bool:
+        """True while the after-run summary is shown in place of the log."""
+        return bool(self._summary.layout.display != "none")
+
+    @property
+    def full_log_showing(self) -> bool:
+        return bool(self._container.layout.display != "none")
+
+    def show_summary(self, html: str) -> None:
+        """Show *html* (the result summary) first; fold the full log away.
+
+        The full log is repainted from :attr:`text` at the same time, so it is
+        complete and in order when opened, even if a streamed chunk was lost.
+        Safe to call from a background thread (traitlet updates only).
+        """
+        self.flush()
+        self.resync()
+        self._summary.value = html
+        self._summary.layout.display = ""
+        self._full_toggle.description = _TOGGLE_SHOW
+        self._full_toggle.icon = "chevron-down"
+        self._full_toggle.layout.display = ""
+        self._container.layout.display = "none"
+
+    def show_live(self) -> None:
+        """Back to the plain streaming log (summary and toggle hidden)."""
+        self._summary.layout.display = "none"
+        self._summary.value = ""
+        self._full_toggle.layout.display = "none"
+        self._container.layout.display = ""
+
+    def toggle_full_log(self) -> None:
+        """Open or fold the full log under the summary."""
+        if self.full_log_showing:
+            self._container.layout.display = "none"
+            self._full_toggle.description = _TOGGLE_SHOW
+            self._full_toggle.icon = "chevron-down"
+        else:
+            self._container.layout.display = ""
+            self._full_toggle.description = _TOGGLE_HIDE
+            self._full_toggle.icon = "chevron-up"
+
     # ── core operations ─────────────────────────────────────────────────────
 
     def set_text(self, text: str) -> None:
-        """Replace the entire log body with *text* (empty → placeholder)."""
+        """Replace the entire log body with *text* (empty → placeholder).
+
+        Also leaves the after-run summary: a new run header (or Clear) shows
+        the live log again.
+        """
         with self._lock:
             self._cancel_timer_locked()
             self._pending = ""
             self._text = text
             self._placeholder_showing = not text
-            self._post("set", text if text else _PLACEHOLDER)
+            self._post("set", text if text else _PLACEHOLDER, empty=not text)
+        self.show_live()
 
     def resync(self) -> None:
         """Repaint the container from :attr:`text` after a frontend re-render."""
         with self._lock:
-            self._post("set", (self._text + self._pending) or _PLACEHOLDER)
+            full = self._text + self._pending
+            self._post("set", full or _PLACEHOLDER, empty=not full)
 
     def flush(self) -> None:
         """Force any buffered text out immediately."""
@@ -342,7 +432,7 @@ class LiveLog(widgets.VBox):
             else:
                 self._post("append", chunk)
 
-    def _post(self, op: str, payload: str) -> None:
+    def _post(self, op: str, payload: str, *, empty: bool = False) -> None:
         """Hand one chunk to the browser via the mailbox traitlet.
 
         NOT named ``_send``: that is ``widgets.Widget._send``, the comm
@@ -355,8 +445,9 @@ class LiveLog(widgets.VBox):
         """
         self._seq += 1
         try:
+            empty_attr = ' data-qempty="1"' if empty else ""
             self._mailbox.value = (
-                f'<span data-qseq="{self._seq}" data-qop="{op}">'
+                f'<span data-qseq="{self._seq}" data-qop="{op}"{empty_attr}>'
                 f"{_html.escape(payload)}</span>"
             )
             self._posts += 1

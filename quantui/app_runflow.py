@@ -155,6 +155,136 @@ def show_completion_banner(app: Any, label: str, warnings: Any = ()) -> None:
     banner.layout.display = ""
 
 
+def _fmt_seconds(seconds: float) -> str:
+    """``"54.2 s"`` under a minute, else ``"3:05"`` (m:ss) / ``"1:03:22"``."""
+    if seconds < 60:
+        return f"{max(0.0, seconds):.1f} s"
+    from quantui.log_utils import format_elapsed
+
+    return format_elapsed(float(seconds))
+
+
+def run_summary_html(
+    *,
+    status: str,
+    label: str,
+    result: Any = None,
+    warnings: Any = (),
+    elapsed_s: Optional[float] = None,
+    detail: str = "",
+) -> str:
+    """The short summary shown first in the run log after a run (UX-5).
+
+    *status* is ``"done"``, ``"failed"`` or ``"cancelled"``; *label* names the
+    calculation ("H2O  RHF/STO-3G · Frequency"). For a finished run the key
+    numbers and the plain-language warnings follow; *detail* is the error
+    message of a failed run. The full log stays one click away.
+    """
+    from quantui.log_utils import SEVERITY_WARN
+
+    c = _theme.css
+    serious = [w for w in warnings or () if w.severity == SEVERITY_WARN]
+    notes = [w for w in warnings or () if w.severity != SEVERITY_WARN]
+    if status == "failed":
+        head, color = "&#10007; Calculation failed", c.ACCENT_ERROR
+    elif status == "cancelled":
+        head, color = "&#9632; Calculation cancelled — nothing was saved", c.TEXT_BODY
+    elif serious:
+        head, color = "&#9888; Completed with warnings", c.ACCENT_WARNING
+    else:
+        head, color = "&#10003; Calculation complete", c.ACCENT_SUCCESS
+    parts = [
+        f'<div style="font-size:14px;font-weight:600;color:{color};margin:0 0 4px">'
+        f"{head}"
+        + (
+            f' <span style="font-weight:500;color:{c.TEXT_STRONG}">— '
+            f"{html.escape(label)}</span>"
+            if label
+            else ""
+        )
+        + "</div>"
+    ]
+    rows: list = []
+    if result is not None and status == "done":
+        energy = getattr(result, "energy_hartree", None)
+        if isinstance(energy, (int, float)):
+            rows.append(
+                ("Energy", f"{energy:.8f} Ha ({energy * 27.211386245988:.4f} eV)")
+            )
+        gap = getattr(result, "homo_lumo_gap_ev", None)
+        if isinstance(gap, (int, float)):
+            rows.append(("HOMO–LUMO gap", f"{gap:.4f} eV"))
+        n_steps = getattr(result, "n_steps", None)
+        if isinstance(n_steps, int):
+            rows.append(("Optimization steps", str(n_steps)))
+        try:
+            n_imag = int(result.n_imaginary_modes())
+        except (AttributeError, TypeError, ValueError):
+            n_imag = None
+        if n_imag is not None:
+            rows.append(("Imaginary modes", str(n_imag)))
+        converged = getattr(result, "converged", None)
+        if converged is not None:
+            rows.append(("Converged", "Yes" if converged else "No"))
+    if elapsed_s is not None:
+        rows.append(("Time", _fmt_seconds(elapsed_s)))
+    if rows:
+        parts.append(
+            '<table style="font-size:13px;border-collapse:collapse;margin:2px 0 4px">'
+            + "".join(
+                f'<tr><td style="padding:1px 16px 1px 0;color:{c.TEXT_LABEL}">{k}</td>'
+                f'<td style="color:{c.TEXT_BODY}">{html.escape(v)}</td></tr>'
+                for k, v in rows
+            )
+            + "</table>"
+        )
+    if detail:
+        parts.append(
+            f'<div style="font-size:13px;color:{c.TEXT_BODY};white-space:pre-wrap;'
+            f'word-break:break-word;margin:2px 0 4px">{html.escape(detail)}</div>'
+        )
+    items = [
+        f'<li style="color:{c.ACCENT_WARNING}"><span style="color:{c.TEXT_BODY}">'
+        f"{html.escape(w.text)}</span></li>"
+        for w in serious
+    ] + [
+        f'<li style="color:{c.TEXT_SUBTLE}"><span style="color:{c.TEXT_SECONDARY}">'
+        f"{html.escape(w.text)}</span></li>"
+        for w in notes[:5]
+    ]
+    if items:
+        parts.append(
+            '<ul style="margin:4px 0;padding-left:18px;font-size:13px">'
+            + "".join(items)
+            + "</ul>"
+        )
+    parts.append(
+        f'<div style="font-size:12px;color:{c.TEXT_SECONDARY};margin-top:4px">'
+        + (
+            "Details are in the full log below."
+            if status != "done"
+            else "The full calculation output is below (Show full log) and is "
+            "saved with the result."
+        )
+        + "</div>"
+    )
+    return (
+        f'<div class="quantui-run-summary" style="border:1px solid {c.BORDER};'
+        f'border-radius:4px;padding:8px 12px">' + "".join(parts) + "</div>"
+    )
+
+
+def show_run_summary(app: Any, **kwargs: Any) -> None:
+    """Put the after-run summary in front of the run log (best effort)."""
+    show = getattr(getattr(app, "run_output", None), "show_summary", None)
+    if show is None:
+        return
+    try:
+        show(run_summary_html(**kwargs))
+    except (AttributeError, TypeError, ValueError) as exc:
+        logger.warning("run summary failed: %s", exc)
+
+
 def _set_run_output(app: Any, outputs: tuple) -> None:
     """Atomically set ``run_output.outputs`` (fallback to clear_output)."""
     try:

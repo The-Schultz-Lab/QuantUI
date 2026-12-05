@@ -445,6 +445,9 @@ from quantui.app_runflow import (
     show_completion_banner as _show_completion_banner,
 )
 from quantui.app_runflow import (
+    show_run_summary as _show_run_summary,
+)
+from quantui.app_runflow import (
     update_estimate as _run_update_estimate,
 )
 from quantui.app_runflow import (
@@ -1151,9 +1154,28 @@ _RE_CYCLE = re.compile(
 _RE_CONV = re.compile(r"converged SCF energy\s*=\s*([\-\d\.]+)")
 _RE_Q_STATUS = re.compile(r"\[QuantUI_STATUS\]\s*(.+)")
 # Internal bookkeeping lines hidden from the on-screen log (the saved
-# pyscf.log keeps every line): checkpoint saves are noise to a student, and
-# the status marker reads better as an arrow.
-_RE_LOG_HIDDEN = re.compile(r"^\[checkpoint\] saved.*(?:\n|$)", re.MULTILINE)
+# pyscf.log keeps every line): checkpoint bookkeeping, PySCF's machine/version
+# header and its [CONFIG]/[INPUT] echo are noise to a student, and the status
+# marker reads better as an arrow. M-UIPOLISH L5 hid only "[checkpoint] saved";
+# later checkpoint lines ("opened — /root/.quantui/...", "discarded") and the
+# PySCF header came back (UI/UX review 2026-12-05, UX-5).
+_RE_LOG_HIDDEN = re.compile(
+    r"^(?:"
+    r"\[checkpoint\] (?!RESUMED|  ).*"  # opened / saved / discarded
+    r"|\[CONFIG\].*"
+    r"|\[INPUT\].*"
+    r"|System: uname_result\(.*"
+    r"|Python \d+\.\d+\.\d+.*"
+    r"|numpy \d\S*\s+scipy .*"
+    r"|Date: \w{3} \w{3} .*"
+    r"|PySCF version .*"
+    r"|PySCF path .*"
+    r")(?:\n|$)",
+    re.MULTILINE,
+)
+# A resumed run keeps its announcement, without the checkpoint folder path.
+_RE_LOG_RESUMED = re.compile(r"^\[checkpoint\] RESUMED from .*$", re.MULTILINE)
+_RE_LOG_CKPT_DETAIL = re.compile(r"^\[checkpoint\] (  .*)$", re.MULTILINE)
 
 
 def _dependency_hint(platform: Optional[str] = None) -> str:
@@ -1174,7 +1196,10 @@ def _dependency_hint(platform: Optional[str] = None) -> str:
 
 def _friendly_log_text(text: str) -> str:
     """Text as shown in the live log: internal markers hidden or softened."""
-    return _RE_LOG_HIDDEN.sub("", text).replace("[QuantUI_STATUS] ", "→ ")
+    text = _RE_LOG_HIDDEN.sub("", text)
+    text = _RE_LOG_RESUMED.sub("→ Resumed from a saved checkpoint", text)
+    text = _RE_LOG_CKPT_DETAIL.sub(r"\1", text)
+    return text.replace("[QuantUI_STATUS] ", "→ ")
 
 
 # TD-DFT root convergence. PySCF's Davidson solver prints
@@ -6886,6 +6911,11 @@ class QuantUIApp:
         _run_fmax = self.fmax_fi.value
         _run_max_steps = self.max_steps_si.value
         _run_preopt = bool(self._freq_preopt_cb.value)
+        # Names the run in the after-run summary at the top of the log (UX-5).
+        _summary_label = (
+            f"{mol.get_formula()}  {_run_method}/{_run_basis} · "
+            f"{self.calc_type_dd.value}"
+        )
         # Thermochemistry sigma override (audit SCF-4); 0 = detect it.
         _run_sigma = int(getattr(self._freq_sigma_si, "value", 0) or 0) or None
         self._activity_begin(
@@ -7363,6 +7393,18 @@ class QuantUIApp:
                 self.run_status.value = (
                     f"Finished in {_elapsed_total:.1f} s — NOT saved: {_save_error}"
                 )
+            # Summary first in the run log, full log one click away (UX-5).
+            _show_run_summary(
+                self,
+                status="done",
+                label=_summary_label,
+                result=result,
+                warnings=self._last_run_warnings,
+                elapsed_s=_elapsed_total,
+                detail=(
+                    f"The result was NOT saved: {_save_error}" if _save_error else ""
+                ),
+            )
 
             try:
                 _tail_end = _tail_marks.get("success_done")
@@ -7416,6 +7458,9 @@ class QuantUIApp:
             )
             self.result_output.append_display_data(HTML(_err_html))
             self.run_status.value = "Dependency unavailable."
+            _show_run_summary(
+                self, status="failed", label=_summary_label, detail=_err_detail
+            )
             self.step_progress.fail(2, _err_detail[:60])
             _calc_log.log_event("calc_error", _err_detail[:200])
 
@@ -7441,6 +7486,12 @@ class QuantUIApp:
                 )
             )
             self.run_status.value = "Cancelled."
+            _show_run_summary(
+                self,
+                status="cancelled",
+                label=_summary_label,
+                elapsed_s=_elapsed,
+            )
             try:
                 self.step_progress.reset()
             except Exception:
@@ -7520,6 +7571,13 @@ class QuantUIApp:
             )
             self.result_output.append_display_data(HTML(_err_html))
             self.run_status.value = "Calculation failed."
+            _show_run_summary(
+                self,
+                status="failed",
+                label=_summary_label,
+                elapsed_s=_elapsed,
+                detail=str(exc),
+            )
             self.step_progress.fail(2, str(exc)[:60])
             _calc_log.log_event(
                 "calc_error", str(exc)[:200], elapsed_s=round(_elapsed, 2)
