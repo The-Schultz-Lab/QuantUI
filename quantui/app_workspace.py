@@ -259,10 +259,18 @@ _RESET_PUSH_JS = (
     "if(f){f();}else if(n<40){setTimeout(go,50);}}go();})();"
 )
 
+# Scrolls only the atom list's own box: scrollIntoView would also scroll the
+# pane body (and the page), moving the 3D viewer away while atoms are being
+# clicked in it.
 _SCROLL_PUSH_JS = (
     "(function(){var n=0;function go(){n++;"
-    "var r=document.querySelector('.%s tr[data-atom=\"%d\"]');"
-    "if(r){r.scrollIntoView({block:'nearest'});}"
+    "var c=document.querySelector('.%s');"
+    "var r=c&&c.querySelector('tr[data-atom=\"%d\"]');"
+    "if(r){var h=c.querySelector('thead');"
+    "var top=c.getBoundingClientRect().top+(h?h.getBoundingClientRect().height:0);"
+    "var bot=c.getBoundingClientRect().bottom,b=r.getBoundingClientRect();"
+    "if(b.top<top){c.scrollTop-=top-b.top;}"
+    "else if(b.bottom>bot){c.scrollTop+=b.bottom-bot;}}"
     "else if(n<20){setTimeout(go,50);}}go();})();"
 )
 
