@@ -1668,7 +1668,7 @@ def build_shared_widgets(
         "highest PES-scan point), or give a <b>product</b> below to build the "
         "starting guess from reactant + product." + _ts_avail + "</span>"
     )
-    # Optional product structure (TS.4, QST2-style guess): the current
+    # Optional product structure (TS.4, interpolated guess): the current
     # molecule is the reactant; the run interpolates to the product (IDPP)
     # and starts the search from the highest-energy image.
     from quantui.ts_guess import DEFAULT_N_IMAGES, MAX_N_IMAGES, MIN_N_IMAGES

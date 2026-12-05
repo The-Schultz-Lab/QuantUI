@@ -35,8 +35,8 @@ should be recomputed.
   far less with basis set than Mulliken charges (water's O: −0.92 to −0.96
   across 6-31G…def2-TZVP vs −0.31 to −0.90). Saved with results and batch
   jobs; for MP2/CCSD they come from the HF reference density.
-- **Transition-state guess from a reactant and a product** (M-TS TS.4,
-  QST2-style). On the Transition State calc type, pick a *Product* (a saved
+- **Transition-state guess from a reactant and a product** (M-TS TS.4).
+  On the Transition State calc type, pick a *Product* (a saved
   Geometry Opt result with the same atoms, or pasted XYZ): QuantUI aligns it
   to the current molecule, builds an IDPP-interpolated path (7 images by
   default), computes each image's energy, starts the Sella search from the

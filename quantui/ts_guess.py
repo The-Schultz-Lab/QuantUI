@@ -1,4 +1,4 @@
-"""Transition-state guess from a reactant and a product (QST2-style).
+"""Transition-state guess from a reactant and a product.
 
 The user supplies two minima, reactant and product, with the same atoms in
 the same order. QuantUI
