@@ -94,25 +94,22 @@ def _method_basis_label(method: str, basis: str, scf_variant: str | None) -> str
     return _esc(label)
 
 
-# Open-shell SCF variants whose orbitals split into separate alpha/beta
-# channels (UHF/UKS: two independent sets; ROHF: a single spatial-orbital
-# set but singly-occupied orbitals that still only have a well-defined
-# alpha-channel HOMO/LUMO in the usual sense).
-_OPEN_SHELL_SCF_VARIANTS = frozenset({"UHF", "UKS", "ROHF", "ROKS"})
+# Unrestricted SCF variants: two independent sets of spin orbitals.
+_UNRESTRICTED_SCF_VARIANTS = frozenset({"UHF", "UKS"})
 
 
 def _homo_lumo_gap_label(scf_variant: str | None) -> str:
-    """ "HOMO-LUMO gap", qualified "(α)" for an open-shell reference.
+    """ "HOMO-LUMO gap", qualified for an unrestricted (UHF/UKS) reference.
 
-    session_calc.py's gap extraction always
-    reads spin channel 0 (alpha) for a 2-D ``mo_energy`` array (its own
-    comment: "UHF: ... use alpha spin for the gap estimate"). The result
-    card never said so, presenting a single-channel number as if it were
-    an unqualified property — silently dropping the beta-channel gap,
-    which can differ meaningfully for an open-shell system.
+    For UHF/UKS the stored gap is the frontier gap across both spin channels
+    (highest occupied to lowest empty orbital of either spin; session_calc's
+    ``frontier_orbital_energies``, audit VIZ-4), so the card says so. It used
+    to say "(α)" after VIZ-4 had already changed the number, which put an
+    α label on a β-LUMO gap (found by the backend cross-check, M-XCHECK).
+    ROHF/ROKS have one set of orbitals: the plain label is right.
     """
-    if scf_variant and scf_variant.upper() in _OPEN_SHELL_SCF_VARIANTS:
-        return "HOMO-LUMO gap (α)"
+    if scf_variant and scf_variant.upper() in _UNRESTRICTED_SCF_VARIANTS:
+        return "HOMO-LUMO gap (both spin channels)"
     return "HOMO-LUMO gap"
 
 
@@ -196,6 +193,27 @@ def _scf_provenance_rows(get: Any) -> str:
     return rows
 
 
+def _stability_rows(get: Any, row: Any) -> str:
+    """'SCF stability' / 'Broken-symmetry start' rows (single point, opt-in)."""
+    out = ""
+    bs = get("broken_symmetry")
+    if isinstance(bs, dict) and bs.get("flip_atoms") is not None:
+        atoms = ", ".join(str(int(i) + 1) for i in bs.get("flip_atoms") or [])
+        e_hs = bs.get("high_spin_energy_hartree")
+        e_txt = f"; high-spin E = {float(e_hs):.8f} Ha" if e_hs is not None else ""
+        out += row(
+            "Broken-symmetry start",
+            _esc(
+                f"from multiplicity {bs.get('high_spin_multiplicity')}, spin flipped "
+                f"on atom(s) {atoms}{e_txt}"
+            ),
+        )
+    st = get("scf_stability")
+    if isinstance(st, dict) and st.get("message"):
+        out += row("SCF stability", _esc(str(st["message"])))
+    return out
+
+
 def _result_extra_rows(get: Any) -> str:
     """Build the shared 'extra' result-card rows from an accessor.
 
@@ -233,6 +251,8 @@ def _result_extra_rows(get: Any) -> str:
         rows += _num("CCSD correlation", f"{_ccsd:.8f} Ha")
         if _ccsd_t is not None:
             rows += _num("(T) triples correction", f"{_ccsd_t:.8f} Ha")
+
+    rows += _stability_rows(get, _num)
 
     _solvent = get("solvent")
     if _solvent is not None:
@@ -507,6 +527,33 @@ def saddle_retry_rows(block: Optional[dict]) -> str:
     )
 
 
+def symmetry_number_note(
+    group: Optional[str],
+    overridden: bool = False,
+    detected: Optional[int] = None,
+) -> str:
+    """HTML note next to the thermochemistry sigma: where the value came from.
+
+    Detected: ``point group D6h``. Set by the user (audit SCF-4):
+    ``set by you; detected 4 (point group D2h)``.
+    """
+    group_html = ""
+    if group:
+        from quantui.symmetry import html_group
+
+        group_html = f"point group {html_group(group)}"
+    if not overridden:
+        return group_html
+    parts = ["set by you"]
+    if detected is not None:
+        parts.append(
+            f"detected {int(detected)}" + (f" ({group_html})" if group_html else "")
+        )
+    elif group_html:
+        parts.append(f"detected {group_html}")
+    return "; ".join(parts)
+
+
 def _thermo_card_rows(
     *,
     temperature_k: float,
@@ -516,12 +563,17 @@ def _thermo_card_rows(
     s_jmol: float,
     g_hartree: float,
     energy_hartree: Optional[float],
+    symmetry_number: Optional[int] = None,
+    symmetry_group: Optional[str] = None,
+    symmetry_overridden: bool = False,
+    symmetry_number_detected: Optional[int] = None,
 ) -> str:
     """Thermochemistry rows for the Frequency card, live and History.
 
     H and G are shown in hartree with their thermal correction relative to the
     electronic energy in kJ/mol. The old absolute G in kJ/mol (e.g. −200595
-    kJ/mol) is not a meaningful number on its own.
+    kJ/mol) is not a meaningful number on its own. The rotational symmetry
+    number sigma S was computed with is shown, flagged when the user set it.
     """
     _kj = 2625.4996  # kJ/mol per hartree
     label = f'style="padding:3px 18px 3px 0;color:{_theme.css.TEXT_LABEL}"'
@@ -550,6 +602,20 @@ def _thermo_card_rows(
         f"<tr><td {label}>G</td><td {value}>{float(g_hartree):.6f} Ha"
         f"{_corr(float(g_hartree))}</td></tr>"
     )
+    if symmetry_number is not None:
+        note = symmetry_number_note(
+            symmetry_group, symmetry_overridden, symmetry_number_detected
+        )
+        rows += (
+            f"<tr><td {label}>&sigma; (rotational)</td><td {value}>"
+            f"{int(symmetry_number)}"
+            + (
+                f'<span style="color:{_theme.css.TEXT_MUTED}"> &nbsp;({note})</span>'
+                if note
+                else ""
+            )
+            + "</td></tr>"
+        )
     return rows
 
 
@@ -781,6 +847,10 @@ def format_freq_result(r: Any) -> str:
             s_jmol=_thermo.S_jmol,
             g_hartree=_thermo.G_hartree,
             energy_hartree=r.energy_hartree,
+            symmetry_number=getattr(_thermo, "symmetry_number", None),
+            symmetry_group=getattr(_thermo, "symmetry_group", None),
+            symmetry_overridden=bool(getattr(_thermo, "symmetry_overridden", False)),
+            symmetry_number_detected=getattr(_thermo, "symmetry_number_detected", None),
         )
     return (
         _result_card_open()
@@ -1633,6 +1703,10 @@ def format_past_result(data: dict[str, Any], result_dir: Optional[Path] = None) 
                 s_jmol=_thermo["S_jmol"],
                 g_hartree=_thermo["G_hartree"],
                 energy_hartree=data.get("energy_hartree"),
+                symmetry_number=_thermo.get("symmetry_number"),
+                symmetry_group=_thermo.get("symmetry_group"),
+                symmetry_overridden=bool(_thermo.get("symmetry_overridden")),
+                symmetry_number_detected=_thermo.get("symmetry_number_detected"),
             )
 
     # Reorganization-energy channels. This is the reported bug: the

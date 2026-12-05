@@ -175,6 +175,9 @@ from quantui.app_exports import (
     on_export_bundle as _exp_on_export_bundle,
 )
 from quantui.app_exports import (
+    on_export_gaussian as _exp_on_export_gaussian,
+)
+from quantui.app_exports import (
     on_export_mol as _exp_on_export_mol,
 )
 from quantui.app_exports import (
@@ -441,6 +444,7 @@ from quantui.app_runflow import (
 from quantui.app_runflow import (
     update_ts_product_ui as _run_update_ts_product_ui,
 )
+from quantui.app_scf_options import scf_run_options as _scf_run_options
 from quantui.app_slurm import (
     on_slurm_job_root_changed as _slurm_on_job_root_changed,
 )
@@ -463,7 +467,7 @@ from quantui.app_slurm import (
     on_slurm_reconnect_clicked as _slurm_on_reconnect_clicked,
 )
 from quantui.app_slurm import (
-    refresh_slurm_jobs_tab as _slurm_refresh_jobs_tab,
+    refresh_slurm_jobs_tab_in_background as _slurm_refresh_jobs_tab,
 )
 from quantui.app_slurm import (
     slurm_jobs_tab_visible as _slurm_jobs_tab_visible,
@@ -483,6 +487,9 @@ from quantui.app_visualization import (
     build_vib_export_html as _viz_build_vib_export_html,
 )
 from quantui.app_visualization import (
+    ir_copy_title as _viz_ir_copy_title,
+)
+from quantui.app_visualization import (
     on_ecd_mode_changed as _viz_on_ecd_mode_changed,
 )
 from quantui.app_visualization import (
@@ -493,6 +500,9 @@ from quantui.app_visualization import (
 )
 from quantui.app_visualization import (
     on_ir_mode_changed as _viz_on_ir_mode_changed,
+)
+from quantui.app_visualization import (
+    on_ir_option_changed as _viz_on_ir_option_changed,
 )
 from quantui.app_visualization import (
     on_iso_appearance_changed as _viz_on_iso_appearance_changed,
@@ -529,6 +539,9 @@ from quantui.app_visualization import (
 )
 from quantui.app_visualization import (
     on_traj_expand as _viz_on_traj_expand,
+)
+from quantui.app_visualization import (
+    on_uv_axis_option_changed as _viz_on_uv_axis_option_changed,
 )
 from quantui.app_visualization import (
     on_uv_fwhm_changed as _viz_on_uv_fwhm_changed,
@@ -1569,6 +1582,42 @@ class _AnalysisContext:
         return self.formula
 
 
+@dataclass
+class _RunContext:
+    """One run's settings and its outputs, shared by ``_do_run``'s helpers.
+
+    ``_do_run`` reads every setting once, at the start (audit APP-2), and
+    hands this to one helper per step and calc type (audit LEAD-2): the
+    seed, the optional optimization before the calculation, then
+    ``_run_calc_<type>``, which fills the output fields.
+    """
+
+    ct: str  # calc type as the Calculate tab shows it ("Frequency", …)
+    mol: Any  # copy of the loaded molecule taken at run start
+    calc_mol: Any  # geometry the calculation runs on (seed / optimization)
+    log: Any  # the run's _LogCapture
+    method: str
+    basis: str
+    solvent: Optional[str]  # PCM solvent, None = gas phase
+    fmax: float
+    max_steps: int
+    preopt: bool  # "Geometry optimization before calculation" ticked
+    sigma: Optional[int]  # thermochemistry symmetry-number override (SCF-4)
+    ckpt: Any  # this run's Checkpoint, or None
+    resume: bool
+    # Single point on an optimized geometry (raises if it fails to converge).
+    required_single_point: Callable[..., Any]
+    result: Any = None
+    result_html: str = ""
+    save_spectra: dict = field(default_factory=dict)
+    save_type: str = "single_point"
+    pre_opt: Any = None  # OptimizationResult of the optimization before the calc
+    # A failed or unconverged "geometry optimization before the calculation"
+    # is shown on the result card, not only in the log: the run otherwise
+    # ends "Done" at a geometry the student did not ask for (audit APP-11).
+    preopt_warning: Optional[str] = None
+
+
 # ══ APP CLASS ════════════════════════════════════════════════════════════════
 
 
@@ -1759,6 +1808,8 @@ class QuantUIApp:
         xyz_fill_table_btn: Any
         xyz_table_box: Any
         _freq_preopt_cb: Any
+        _freq_sigma_si: Any
+        _freq_sigma_note: Any
         _freq_perturb_box: Any
         _freq_perturb_fraction: Any
         _freq_perturb_mode_dd: Any
@@ -1780,6 +1831,10 @@ class QuantUIApp:
         _ir_fig: Any
         _ir_fwhm_slider: Any
         _ir_mode_toggle: Any
+        _ir_scale_fi: Any
+        _ir_scale_hint: Any
+        _ir_shape_dd: Any
+        _ir_yaxis_dd: Any
         _ir_accordion: Any
         _ir_copy_data_btn: Any
         _raman_export_btn: Any
@@ -1802,6 +1857,7 @@ class QuantUIApp:
         _vib_mode_table: Any
         _thermo_T: Any
         _thermo_P: Any
+        _thermo_sigma: Any
         _thermo_html: Any
         _thermo_box: Any
         _iso_esp_range_slider: Any
@@ -1917,6 +1973,8 @@ class QuantUIApp:
         _uv_export_status: Any
         _uv_copy_data_btn: Any
         _uv_fwhm_slider: Any
+        _uv_fwhm_ev_slider: Any
+        _uv_xunit_dd: Any
         _uv_mode_toggle: Any
         _uv_xmin_input: Any
         _uv_xmax_input: Any
@@ -1956,6 +2014,7 @@ class QuantUIApp:
         _completion_mol_lbl: Any
         comparison_output: Any
         export_btn: Any
+        export_gjf_btn: Any
         export_mol_btn: Any
         export_pdb_btn: Any
         export_status: Any
@@ -3180,6 +3239,11 @@ class QuantUIApp:
         self._ir_fwhm_slider.observe(
             self._safe_cb(self._on_ir_fwhm_changed), names="value"
         )
+        for _ir_opt in (self._ir_scale_fi, self._ir_shape_dd, self._ir_yaxis_dd):
+            _ir_opt.observe(
+                self._safe_cb(lambda ch: _viz_on_ir_option_changed(self, ch)),
+                names="value",
+            )
         self._raman_mode_toggle.observe(
             self._safe_cb(self._on_raman_mode_changed), names="value"
         )
@@ -3195,6 +3259,11 @@ class QuantUIApp:
         self._uv_xmin_input.observe(
             self._safe_cb(self._on_uv_range_changed), names="value"
         )
+        for _uv_opt in (self._uv_xunit_dd, self._uv_fwhm_ev_slider):
+            _uv_opt.observe(
+                self._safe_cb(lambda ch: _viz_on_uv_axis_option_changed(self, ch)),
+                names="value",
+            )
         self._uv_xmax_input.observe(
             self._safe_cb(self._on_uv_range_changed), names="value"
         )
@@ -3234,6 +3303,7 @@ class QuantUIApp:
         self._cal_stop_btn.on_click(self._on_cal_stop)
         self._cal_skip_btn.on_click(self._on_cal_skip)
         self.export_btn.on_click(self._on_export)
+        self.export_gjf_btn.on_click(self._on_export_gaussian)
         self.export_xyz_btn.on_click(self._on_export_xyz)
         self.export_mol_btn.on_click(self._on_export_mol)
         self.export_pdb_btn.on_click(self._on_export_pdb)
@@ -3429,7 +3499,7 @@ class QuantUIApp:
             self._safe_cb(lambda c: _viz_on_vib_arrows_changed(self, c)),
             names="value",
         )
-        for _w in (self._thermo_T, self._thermo_P):
+        for _w in (self._thermo_T, self._thermo_P, self._thermo_sigma):
             _w.observe(
                 self._safe_cb(lambda c: _viz_on_thermo_inputs_changed(self, c)),
                 names="value",
@@ -5127,9 +5197,9 @@ class QuantUIApp:
         if getattr(self, "_slurm_active_request_id", None):
             from quantui.app_slurm import cancel_slurm_run
 
-            if cancel_slurm_run(self):
-                self.cancel_btn.disabled = True
-                self.cancel_btn.description = "Cancelling…"
+            # Returns at once; scancel runs on a background thread (HPC-21)
+            # and the button shows "Cancelling…" until SLURM confirms.
+            cancel_slurm_run(self)
             return
         if not self._calc_running:
             return
@@ -5192,6 +5262,9 @@ class QuantUIApp:
 
     def _on_export(self, btn) -> None:
         _exp_on_export(self, btn)
+
+    def _on_export_gaussian(self, btn) -> None:
+        _exp_on_export_gaussian(self, btn)
 
     def _on_export_xyz(self, btn) -> None:
         _exp_on_export_xyz(self, btn)
@@ -5719,7 +5792,7 @@ class QuantUIApp:
         self._copy_plot_data(
             fig=getattr(self, "_last_ir_fig", None),
             stem="ir_spectrum",
-            title="IR Spectrum",
+            title=_viz_ir_copy_title(self),
             status_widget=self._ir_export_status,
         )
 
@@ -6043,6 +6116,7 @@ class QuantUIApp:
             or getattr(self, "_cal_running", False)
         )
         self.export_btn.disabled = False
+        self.export_gjf_btn.disabled = False
         self.export_xyz_btn.disabled = False
         self.export_mol_btn.disabled = not _RDKIT_AVAILABLE
         self.export_pdb_btn.disabled = not _RDKIT_AVAILABLE
@@ -6703,6 +6777,8 @@ class QuantUIApp:
         _run_fmax = self.fmax_fi.value
         _run_max_steps = self.max_steps_si.value
         _run_preopt = bool(self._freq_preopt_cb.value)
+        # Thermochemistry sigma override (audit SCF-4); 0 = detect it.
+        _run_sigma = int(getattr(self._freq_sigma_si, "value", 0) or 0) or None
         self._activity_begin(
             "Running compute operations...",
             kind="compute",
@@ -6738,74 +6814,9 @@ class QuantUIApp:
         # estimator may return None (insufficient history); we record
         # that as "no estimate" so the dashboard counts it separately
         # from "estimate was wrong by N%".
-        _predicted_run_s: Optional[float] = None
-        _predicted_run_confidence: str = "unknown"
-        try:
-            _ct_for_est = _run_calc_type_key(self)
-            _nb_for_est = _calc_log.count_basis_functions(mol.atoms, _run_basis)
-            # Match _update_estimate's GPU-prediction logic so the
-            # recorded predicted_s is what the user SAW in the UI
-            # before they hit Run.
-            _predicted_gpu_used: Optional[bool] = None
-            try:
-                from quantui.gpu_offload import (
-                    _GPU_UNSUPPORTED_METHODS as _GPU_NO,
-                )
-                from quantui.gpu_offload import (
-                    is_gpu_available,
-                )
-
-                _gpu_avail, _ = is_gpu_available()
-                if _gpu_avail and _run_method.upper() not in _GPU_NO:
-                    _predicted_gpu_used = True
-                else:
-                    _predicted_gpu_used = False
-            except Exception:  # noqa: BLE001 — fall back to device-agnostic
-                _predicted_gpu_used = None
-
-            # Match session_calc's density-fitting decision so the
-            # estimate is drawn from the pool the run will land in. Post-HF
-            # references are never fitted, so predict False for them.
-            _predicted_density_fit: Optional[bool] = None
-            try:
-                if _run_method.upper() in ("MP2", "CCSD", "CCSD(T)"):
-                    _predicted_density_fit = False
-                else:
-                    _predicted_density_fit = bool(
-                        self._user_settings.compute.density_fit
-                    )
-            except Exception:  # noqa: BLE001 — fall back to fit-agnostic
-                _predicted_density_fit = None
-
-            _est = _calc_log.estimate_time(
-                n_atoms=len(mol.atoms),
-                n_electrons=mol.get_electron_count(),
-                method=_run_method,
-                basis=_run_basis,
-                n_basis=_nb_for_est,
-                calc_type=_ct_for_est,
-                gpu_used=_predicted_gpu_used,
-                source="app",
-                density_fit=_predicted_density_fit,
-            )
-            if _est is not None:
-                _predicted_run_s = float(_est["seconds"])
-                _predicted_run_confidence = str(_est.get("confidence", "unknown"))
-                # Hand the estimate to the live ticker so it can show a
-                # "time remaining" readout alongside elapsed.
-                self._run_estimate_s = _predicted_run_s
-                self._run_estimate_conf = _predicted_run_confidence
-        except Exception as _est_exc:
-            # Estimator failure here is non-fatal — we just won't have a
-            # predicted_s to compare against. Log to event_log so the
-            # cause is at least surfaced for diagnosis.
-            try:
-                _calc_log.log_event(
-                    "predict_capture_failed",
-                    f"{type(_est_exc).__name__}: {_est_exc}"[:300],
-                )
-            except Exception:  # noqa: BLE001 — telemetry self-guard
-                pass
+        _predicted_run_s, _predicted_run_confidence = self._capture_run_estimate(
+            mol, _run_method, _run_basis
+        )
 
         def _mark(stage: str) -> None:
             _tail_marks[stage] = time.perf_counter()
@@ -6930,732 +6941,36 @@ class QuantUIApp:
             # PCM solvent for this run (None = gas phase). The checkbox is
             # disabled for calc types without solvent support.
             _run_solvent = _run_solvent_opt
-            result: Any = None
-            result_html: str = ""
-            save_spectra: dict = {}
-            save_type: str = "single_point"
-            _pre_opt: Any = None  # OptimizationResult from Frequency pre-opt step
-            # A failed or unconverged "geometry optimization before the
-            # calculation" is shown on the result card, not only in the log:
-            # the run otherwise ends "Done" at a geometry the student did not
-            # ask for (audit APP-11).
-            _preopt_warning: Optional[str] = None
 
-            # NMR / PES Scan: the seed geometry (a previous result's final
-            # frame) is applied BEFORE the optional geometry optimization
-            # below, so that optimization starts from the seed instead of
-            # being overwritten by it afterwards (audit APP-11).
-            if ct == "NMR Shielding":
-                _nmr_seed_path = self._freq_seed_dd.value
-                if _nmr_seed_path:
-                    from quantui.results_storage import load_trajectory
-
-                    self.run_status.value = "Loading seed geometry from history…"
-                    _nmr_seed_traj, _ = load_trajectory(Path(_nmr_seed_path))
-                    calc_mol = _run_seed_with_run_charge(_nmr_seed_traj[-1], mol)
-                    log.write(
-                        f"\nSeed geometry loaded from: {Path(_nmr_seed_path).name}\n"
-                        f"  Formula: {calc_mol.get_formula()}  "
-                        f"Atoms: {len(calc_mol.atoms)}\n\n"
-                    )
-            elif ct == "PES Scan":
-                _scan_seed = getattr(self, "_scan_seed_dd", None)
-                if _scan_seed is not None and _scan_seed.value:
-                    from quantui.results_storage import load_trajectory
-
-                    self.run_status.value = "Loading seed geometry from history…"
-                    _seed_traj, _ = load_trajectory(Path(_scan_seed.value))
-                    if _seed_traj:
-                        calc_mol = _run_seed_with_run_charge(_seed_traj[-1], mol)
-                        log.write(
-                            f"\nSeed geometry loaded from: "
-                            f"{Path(_scan_seed.value).name}\n"
-                            f"  Formula: {calc_mol.get_formula()}  "
-                            f"Atoms: {len(calc_mol.atoms)}\n"
-                        )
-
-            # Optional QM geometry optimization before non-frequency workflows.
-            # Frequency and UV-Vis (TD-DFT) both have dedicated seed/pre-opt
-            # handling in their own branches so they can layer a seed
-            # geometry under the pre-opt step.
-            if _run_preopt and ct not in (
-                "Geometry Opt",
-                "Frequency",
-                "UV-Vis (TD-DFT)",
-            ):
-                from quantui import optimize_geometry
-
-                # Rename user-facing
-                # "Pre-optimisation" → "Geometry optimization". The
-                # wrapped operation is the full DFT geom-opt at the
-                # user's selected method/basis — same code path as the
-                # standalone Geometry Opt calc-type. The LJ classical
-                # pre-opt earlier (around line 3488) keeps its name.
-                self.run_status.value = f"Optimizing geometry before {ct}…"
-                log.write(
-                    f"\n── Geometry optimization (before {ct}) "
-                    f"────────────────────────────\n"
-                )
-                # Catch numerical failures (e.g. singular matrix in
-                # cho_solve on tight rings) and fall back to the user's
-                # input geometry rather than killing the whole calc.
-                _preopt_start = calc_mol
-                try:
-                    _pre_opt = optimize_geometry(
-                        molecule=calc_mol,
-                        method=_run_method,
-                        basis=_run_basis,
-                        progress_stream=log,  # type: ignore[arg-type]
-                        solvent=_run_solvent,
-                    )
-                    calc_mol = _pre_opt.molecule
-                    _conv_str = (
-                        "converged" if _pre_opt.converged else "did NOT fully converge"
-                    )
-                    log.write(
-                        f"\nGeometry optimization {_conv_str} in {_pre_opt.n_steps} steps."
-                        f"  E = {_pre_opt.energies_hartree[-1]:.8f} Ha\n\n"
-                    )
-                    if not _pre_opt.converged:
-                        log.write(
-                            "⚠ Geometry optimization did not fully converge — "
-                            "proceeding with best available geometry.\n\n"
-                        )
-                        _preopt_warning = (
-                            f"The geometry optimization before {ct} did not "
-                            f"fully converge ({_pre_opt.n_steps} steps); the "
-                            f"{ct} ran at the best geometry it reached."
-                        )
-                    if ct != "Single Point":
-                        _run_required_final_single_point(
-                            calc_mol,
-                            f"after geometry optimization before {ct}",
-                        )
-                except Exception as _pre_exc:
-                    # Back to the starting geometry: the optimization may have
-                    # finished before its required single point failed, and
-                    # the log line below promises the input geometry.
-                    calc_mol = _preopt_start
-                    _pre_opt = None
-                    log.write(
-                        f"\n⚠ Geometry optimization failed: {_pre_exc}\n"
-                        "  Proceeding with the user-provided geometry "
-                        "as-is.\n\n"
-                    )
-                    _preopt_warning = (
-                        f"The geometry optimization before {ct} failed "
-                        f"({_pre_exc}); the {ct} ran at the starting geometry, "
-                        "not an optimized one."
-                    )
-
-            if ct == "Geometry Opt":
-                # Optional seed: start from a previously optimised geometry
-                # rather than the current molecule — the "optimise cheaply,
-                # then refine at a higher level of theory" workflow. Mirrors
-                # the Frequency / UV-Vis seed handling below.
-                _geo_seed_path = self._geo_seed_dd.value
-                if _geo_seed_path:
-                    from quantui.results_storage import load_trajectory
-
-                    self.run_status.value = "Loading seed geometry from history…"
-                    _geo_seed_traj, _ = load_trajectory(Path(_geo_seed_path))
-                    calc_mol = _run_seed_with_run_charge(_geo_seed_traj[-1], mol)
-                    log.write(
-                        f"\nSeed geometry loaded from: "
-                        f"{Path(_geo_seed_path).name}\n"
-                        f"  Formula: {calc_mol.get_formula()}  "
-                        f"Atoms: {len(calc_mol.atoms)}\n"
-                        "  Optimization starts from this geometry.\n\n"
-                    )
-
-                self.run_status.value = "Optimizing geometry..."
-                from quantui.engines import EnginePreference, EngineRequest, run_calc
-
-                # History-based expected step count → "step k/~N" + a floor
-                # for the live progress fraction. None on cold history.
-                _expected_steps = _calc_log.estimate_opt_steps(_run_method, _run_basis)
-                log.opt_expected_steps = (
-                    int(round(_expected_steps)) if _expected_steps else None
-                )
-                log.opt_fmax_target = float(_run_fmax)
-                log.opt_fmax0 = None
-                result = run_calc(
-                    EngineRequest(
-                        request_id=_uuid.uuid4().hex,
-                        calc_type="geometry_opt",
-                        method=_run_method,
-                        basis=_run_basis,
-                        charge=int(calc_mol.charge),
-                        multiplicity=int(calc_mol.multiplicity),
-                        molecule={
-                            "atoms": list(calc_mol.atoms),
-                            "coordinates": [list(c) for c in calc_mol.coordinates],
-                        },
-                        options={
-                            "fmax": _run_fmax,
-                            "steps": _run_max_steps,
-                            "expected_steps": (
-                                int(round(_expected_steps)) if _expected_steps else None
-                            ),
-                            "resume": _resume,
-                            "scf_rescue": True,
-                            "use_gpu": bool(self._user_settings.compute.gpu_enabled),
-                            "frozen_atoms": _run_frozen_atoms(self),
-                        },
-                        progress_stream=log,  # type: ignore[arg-type]
-                        checkpoint=_ckpt,
-                        solvent=_run_solvent,
-                    ),
-                    preferred=cast(
-                        EnginePreference,
-                        self._user_settings.compute.quantum_engine,
-                    ),
-                ).to_session_result()
-                _sp_result = _run_required_final_single_point(
-                    result.molecule,
-                    "after geometry optimisation",
-                )
-                _sp_energy = getattr(_sp_result, "energy_hartree", None)
-                if (
-                    isinstance(getattr(result, "energies_hartree", None), list)
-                    and result.energies_hartree
-                    and isinstance(_sp_energy, (int, float))
-                ):
-                    result.energies_hartree[-1] = float(_sp_energy)
-                result.converged = bool(result.converged) and bool(
-                    getattr(_sp_result, "converged", False)
-                )
-                result.mo_energy_hartree = getattr(
-                    _sp_result,
-                    "mo_energy_hartree",
-                    result.mo_energy_hartree,
-                )
-                result.mo_occ = getattr(_sp_result, "mo_occ", result.mo_occ)
-                result.mo_coeff = getattr(_sp_result, "mo_coeff", result.mo_coeff)
-                result.pyscf_mol_atom = getattr(
-                    _sp_result,
-                    "pyscf_mol_atom",
-                    result.pyscf_mol_atom,
-                )
-                result.pyscf_mol_basis = getattr(
-                    _sp_result,
-                    "pyscf_mol_basis",
-                    result.pyscf_mol_basis,
-                )
-                result.atom_symbols = getattr(
-                    _sp_result, "atom_symbols", result.atom_symbols
-                )
-                result.mulliken_charges = getattr(
-                    _sp_result, "mulliken_charges", result.mulliken_charges
-                )
-                result.npa_charges = getattr(
-                    _sp_result, "npa_charges", getattr(result, "npa_charges", None)
-                )
-                result.bond_orders = getattr(
-                    _sp_result, "bond_orders", getattr(result, "bond_orders", None)
-                )
-                result.dipole_moment_debye = getattr(
-                    _sp_result, "dipole_moment_debye", result.dipole_moment_debye
-                )
-                result.dipole_vector_debye = getattr(
-                    _sp_result, "dipole_vector_debye", result.dipole_vector_debye
-                )
-                result.engine_id = getattr(_sp_result, "engine_id", result.engine_id)
-                result_html = self._format_opt_result(result)
-                save_spectra, save_type = {}, "geometry_opt"
-            elif ct == "Transition State":
-                from quantui.ts_search import run_ts_search
-
-                # Optional product (TS.4): the current molecule is the
-                # reactant; start from the highest interpolated image.
-                _ts_guess = None
-                _ts_product = _run_resolve_ts_product(self, calc_mol, log=log)
-                if _ts_product is not None:
-                    from quantui.ts_guess import (
-                        build_ts_guess,
-                        check_search_possible,
-                    )
-
-                    check_search_possible(_run_method)
-                    self.run_status.value = (
-                        "Building a transition-state guess from reactant + product…"
-                    )
-                    _ts_guess = build_ts_guess(
-                        calc_mol,
-                        _ts_product,
-                        _run_method,
-                        _run_basis,
-                        n_images=int(self._ts_n_images_si.value),
-                        solvent=_run_solvent,
-                        progress_stream=log,  # type: ignore[arg-type]
-                        cancel_check=self._cancel_event.is_set,
-                    )
-                    calc_mol = _ts_guess.guess
-
-                self.run_status.value = "Searching for a transition state…"
-                result = run_ts_search(
-                    calc_mol,
-                    _run_method,
-                    _run_basis,
-                    fmax=float(self._ts_fmax_fi.value),
-                    steps=int(_run_max_steps),
-                    progress_stream=log,  # type: ignore[arg-type]
-                    solvent=_run_solvent,
-                    cancel_check=self._cancel_event.is_set,
-                )
-                result.guess = _ts_guess
-                # Everything downstream (viewer, saved geometry, Vibrational
-                # panel) describes the stationary point that was found.
-                calc_mol = result.molecule
-                result_html = self._format_ts_result(result)
-                _ts_disp = None
-                if result.displacements is not None:
-                    try:
-                        import numpy as _np_ts
-
-                        _ts_disp = _np_ts.asarray(result.displacements).tolist()
-                    except Exception:  # noqa: BLE001 — modes are optional
-                        _ts_disp = None
-                save_spectra = {
-                    "ir": {
-                        "frequencies_cm1": list(result.frequencies_cm1 or []),
-                        "ir_intensities": list(result.ir_intensities or []),
-                        "raman_activities": list(result.raman_activities or []),
-                        "zpve_hartree": result.zpve_hartree,
-                        "displacements": _ts_disp,
-                    },
-                    "molecule": {
-                        "atoms": list(calc_mol.atoms),
-                        "coords": [
-                            list(map(float, row)) for row in calc_mol.coordinates
-                        ],
-                        "charge": calc_mol.charge,
-                        "multiplicity": calc_mol.multiplicity,
-                    },
-                    "transition_state": result.to_spectra(),
-                }
-                if _ts_guess is not None:
-                    save_spectra["ts_guess"] = _ts_guess.to_spectra()
-                save_type = "transition_state"
-            elif ct == "IRC":
-                from quantui.irc import run_irc
-
-                # Start from the Transition State result picked under
-                # "Start from" (or the current molecule).
-                calc_mol = _run_resolve_seed_geometry(self, calc_mol, log=log)
-                self.run_status.value = "Following the reaction path…"
-                result = run_irc(
-                    calc_mol,
-                    _run_method,
-                    _run_basis,
-                    steps=int(_run_max_steps),
-                    progress_stream=log,  # type: ignore[arg-type]
-                    solvent=_run_solvent,
-                    cancel_check=self._cancel_event.is_set,
-                )
-                result_html = self._format_irc_result(result)
-                save_spectra = {"irc": result.to_spectra()}
-                save_type = "irc"
-            elif ct == "Frequency":
-                from quantui.freq_calc import run_freq_calc
-
-                # ── Step 1: resolve seed geometry (geo-opt or mode perturbation)
-                calc_mol = _run_resolve_seed_geometry(self, calc_mol, log=log)
-
-                # ── Step 2: optional geometry optimization ────────────────────
-                #
-                # Renamed from
-                # "pre-optimisation" — the wrapped operation is a full
-                # DFT geometry optimization at the user's selected
-                # method/basis. The LJ-classical pre-opt is in
-                # quantui/preopt.py and keeps its "pre-opt" name.
-                #
-                # Geom-opt can hit a singular matrix
-                # in PySCF's ``cho_solve`` on tight rings (e.g. aromatic
-                # benzene with B3LYP/6-31G). That raises out of the
-                # optimizer and used to kill the whole calc. Wrap it: on
-                # any failure log to the user log, keep ``calc_mol`` as
-                # the input geometry, and proceed to the freq analysis —
-                # the user can iterate if their input was actually wrong.
-                if _run_preopt:
-                    from quantui import optimize_geometry
-                    from quantui.optimizer import FREQ_PREOPT_FMAX
-
-                    self.run_status.value = "Optimizing geometry before frequency…"
-                    log.write(
-                        "\n── Geometry optimization (before frequency analysis) ──────────────────\n"
-                        f"Force threshold {FREQ_PREOPT_FMAX} eV/Å (tighter than a plain "
-                        "Geometry Opt: soft modes need a true stationary point).\n"
-                    )
-                    _preopt_start = calc_mol
-                    try:
-                        _pre_opt = optimize_geometry(
-                            molecule=calc_mol,
-                            method=_run_method,
-                            basis=_run_basis,
-                            fmax=FREQ_PREOPT_FMAX,
-                            progress_stream=log,  # type: ignore[arg-type]
-                            solvent=_run_solvent,
-                        )
-                        calc_mol = _pre_opt.molecule
-                        _conv_str = (
-                            "converged"
-                            if _pre_opt.converged
-                            else "did NOT fully converge"
-                        )
-                        log.write(
-                            f"\nGeometry optimization {_conv_str} in {_pre_opt.n_steps} steps."
-                            f"  E = {_pre_opt.energies_hartree[-1]:.8f} Ha\n\n"
-                        )
-                        if not _pre_opt.converged:
-                            log.write(
-                                "⚠ Geometry optimization did not fully converge — "
-                                "proceeding with best available geometry.\n\n"
-                            )
-                            _preopt_warning = (
-                                "The geometry optimization before the "
-                                "frequency calculation did "
-                                f"not fully converge ({_pre_opt.n_steps} steps); "
-                                "it ran at the best geometry reached."
-                            )
-                        _run_required_final_single_point(
-                            calc_mol,
-                            "after geometry optimization before frequency",
-                        )
-                    except Exception as _pre_exc:
-                        calc_mol = _preopt_start
-                        _pre_opt = None
-                        _preopt_warning = (
-                            "The geometry optimization before the "
-                            "frequency calculation "
-                            f"failed ({_pre_exc}); it ran at the starting "
-                            "geometry, not an optimized one."
-                        )
-                        log.write(
-                            f"\n⚠ Geometry optimization failed: {_pre_exc}\n"
-                            "  Proceeding with the user-provided geometry "
-                            "as-is; if the molecule was already near a "
-                            "stationary point this is usually fine.\n\n"
-                        )
-
-                # ── Step 3: frequency analysis ────────────────────────────────
-                if _run_solvent and not _run_preopt:
-                    log.write(
-                        f"\nNote: PCM ({_run_solvent}) frequencies are only "
-                        "meaningful at a geometry optimized in the same "
-                        "solvent. If this geometry came from a gas-phase "
-                        "optimization, expect shifted or small imaginary "
-                        "modes; tick 'Geometry optimization before "
-                        "calculation' to optimize in solvent first.\n"
-                    )
-                self.run_status.value = "Computing frequencies (SCF + Hessian)…"
-                result = run_freq_calc(
-                    molecule=calc_mol,
-                    method=_run_method,
-                    basis=_run_basis,
-                    progress_stream=log,  # type: ignore[arg-type]
-                    # The app opens _ckpt and resolves _resume
-                    # above (used by Geometry Opt / PES Scan / Reorganization
-                    # Energy), but never passed either into interactive
-                    # Frequency runs, so expensive IR/Raman displacement
-                    # checkpointing (which freq_calc.py supports and the
-                    # batch route already uses) could never be banked or
-                    # resumed here.
-                    checkpoint=_ckpt,
-                    resume=_resume,
-                    solvent=_run_solvent,
-                )
-                # Our pre-opt can stop on a rotor saddle point; step
-                # off it once and redo the frequencies. Only after a pre-opt
-                # that succeeded (_pre_opt is None when it failed and the
-                # user's geometry, maybe a saddle on purpose, was used).
-                if _pre_opt is not None:
-                    from quantui.freq_calc import (
-                        imaginary_modes_to_follow,
-                        retry_frequency_off_saddle,
-                    )
-                    from quantui.optimizer import join_optimizations
-
-                    if imaginary_modes_to_follow(result):
-                        self.run_status.value = (
-                            "Imaginary mode found — re-optimizing off the "
-                            "saddle point…"
-                        )
-                        _retried = retry_frequency_off_saddle(
-                            calc_mol,
-                            result,
-                            method=_run_method,
-                            basis=_run_basis,
-                            solvent=_run_solvent,
-                            progress_stream=log,  # type: ignore[arg-type]
-                        )
-                        if _retried is not None:
-                            _retry_opt, result = _retried
-                            calc_mol = _retry_opt.molecule
-                            # The saved pre-opt trajectory must end where
-                            # the frequencies were computed.
-                            _pre_opt = join_optimizations(_pre_opt, _retry_opt)
-                result_html = self._format_freq_result(result)
-                # One payload for the app, batch jobs and calibration runs, so
-                # the three saves cannot drift apart (viewer audit VA.12).
-                from quantui.backends.worker_payload import freq_result_payload
-
-                save_spectra = freq_result_payload(result, calc_mol)["spectra"]
-                save_type = "frequency"
-            elif ct == "UV-Vis (TD-DFT)":
-                from quantui.tddft_calc import run_tddft_calc
-
-                # ── Step 1: resolve seed geometry ─────────────────────────────
-                _tddft_seed_path = self._tddft_seed_dd.value
-                if _tddft_seed_path:
-                    from quantui.results_storage import load_trajectory
-
-                    self.run_status.value = "Loading seed geometry from history…"
-                    _seed_traj, _ = load_trajectory(Path(_tddft_seed_path))
-                    calc_mol = _run_seed_with_run_charge(_seed_traj[-1], mol)
-                    log.write(
-                        f"\nSeed geometry loaded from: {Path(_tddft_seed_path).name}\n"
-                        f"  Formula: {calc_mol.get_formula()}  "
-                        f"Atoms: {len(calc_mol.atoms)}\n\n"
-                    )
-
-                # ── Step 2: optional geometry optimization ────────────────────
-                # Renamed from
-                # "pre-optimisation" — DFT geom-opt is just geom-opt.
-                if _run_preopt:
-                    from quantui import optimize_geometry
-
-                    self.run_status.value = (
-                        "Optimizing geometry before UV-Vis (TD-DFT)…"
-                    )
-                    log.write(
-                        "\n── Geometry optimization (before UV-Vis (TD-DFT)) "
-                        "─────────────\n"
-                    )
-                    # Catch numerical failures and fall back to the
-                    # user's seed geometry rather than killing the whole
-                    # TD-DFT calc.
-                    _preopt_start = calc_mol
-                    try:
-                        _pre_opt = optimize_geometry(
-                            molecule=calc_mol,
-                            method=_run_method,
-                            basis=_run_basis,
-                            progress_stream=log,  # type: ignore[arg-type]
-                            solvent=_run_solvent,
-                        )
-                        calc_mol = _pre_opt.molecule
-                        _conv_str = (
-                            "converged"
-                            if _pre_opt.converged
-                            else "did NOT fully converge"
-                        )
-                        log.write(
-                            f"\nGeometry optimization {_conv_str} in {_pre_opt.n_steps} steps."
-                            f"  E = {_pre_opt.energies_hartree[-1]:.8f} Ha\n\n"
-                        )
-                        if not _pre_opt.converged:
-                            log.write(
-                                "⚠ Geometry optimization did not fully converge — "
-                                "proceeding with best available geometry.\n\n"
-                            )
-                            _preopt_warning = (
-                                "The geometry optimization before the "
-                                "TD-DFT calculation did "
-                                f"not fully converge ({_pre_opt.n_steps} steps); "
-                                "it ran at the best geometry reached."
-                            )
-                        _run_required_final_single_point(
-                            calc_mol,
-                            "after geometry optimization before UV-Vis",
-                        )
-                    except Exception as _pre_exc:
-                        calc_mol = _preopt_start
-                        _pre_opt = None
-                        _preopt_warning = (
-                            "The geometry optimization before the "
-                            "TD-DFT calculation "
-                            f"failed ({_pre_exc}); it ran at the starting "
-                            "geometry, not an optimized one."
-                        )
-                        log.write(
-                            f"\n⚠ Geometry optimization failed: {_pre_exc}\n"
-                            "  Proceeding with the seed geometry as-is.\n\n"
-                        )
-
-                # ── Step 3: TD-DFT excited-state calculation ─────────────────
-                self.run_status.value = "Running TD-DFT excited states..."
-                result = run_tddft_calc(
-                    molecule=calc_mol,
-                    method=_run_method,
-                    basis=_run_basis,
-                    nstates=self.nstates_si.value,
-                    progress_stream=log,  # type: ignore[arg-type]
-                    solvent=_run_solvent,
-                )
-                result_html = self._format_tddft_result(result)
-                save_spectra = {
-                    "uv_vis": {
-                        "excitation_energies_ev": result.excitation_energies_ev,
-                        "oscillator_strengths": result.oscillator_strengths,
-                        "wavelengths_nm": result.wavelengths_nm(),
-                        # ECD (additive keys): R_n in 10⁻⁴⁰ esu²·cm²; empty
-                        # lists when not computed (e.g. ECP basis).
-                        "rotatory_strengths_velocity": list(
-                            getattr(result, "rotatory_strengths_velocity", []) or []
-                        ),
-                        "rotatory_strengths_length": list(
-                            getattr(result, "rotatory_strengths_length", []) or []
-                        ),
-                    }
-                }
-                save_type = "tddft"
-            elif ct == "NMR Shielding":
-                # (Seed geometry already applied, before any pre-optimization.)
-                self.run_status.value = "Running NMR shielding (SCF + GIAO)..."
-                from quantui.nmr_calc import run_nmr_calc
-
-                result = run_nmr_calc(
-                    molecule=calc_mol,
-                    method=_run_method,
-                    basis=_run_basis,
-                    progress_stream=log,  # type: ignore[arg-type]
-                )
-                result_html = self._format_nmr_result(result)
-                save_spectra = {
-                    "nmr": {
-                        "atom_symbols": list(result.atom_symbols),
-                        "shielding_iso_ppm": list(result.shielding_iso_ppm),
-                        "chemical_shifts_ppm": {
-                            str(k): v for k, v in result.chemical_shifts_ppm.items()
-                        },
-                        "reference_compound": result.reference_compound,
-                        # The backend records which reference
-                        # shielding constants were actually used and
-                        # whether that was a fallback substitution (e.g.
-                        # a method/basis combo with no matching reference,
-                        # falling back to a different level of theory's
-                        # constants); the local save used to drop both,
-                        # losing that calibration provenance on replay.
-                        # The batch NMR serializer (nmr_result_payload)
-                        # already includes them.
-                        "reference_key": getattr(result, "reference_key", ""),
-                        "is_fallback_reference": getattr(
-                            result, "is_fallback_reference", False
-                        ),
-                    }
-                }
-                save_type = "nmr"
-            elif ct == "PES Scan":
-                self.run_status.value = "Running PES scan…"
-                from quantui.pes_scan import run_pes_scan
-
-                # (Seed geometry already applied, before any pre-optimization.)
-                _st = self._scan_type_dd.value.lower()
-                _atom_idx: list = [
-                    self._scan_atom1.value - 1,
-                    self._scan_atom2.value - 1,
-                ]
-                if _st in ("angle", "dihedral"):
-                    _atom_idx.append(self._scan_atom3.value - 1)
-                if _st == "dihedral":
-                    _atom_idx.append(self._scan_atom4.value - 1)
-
-                result = run_pes_scan(
-                    molecule=calc_mol,
-                    method=_run_method,
-                    basis=_run_basis,
-                    scan_type=_st,
-                    atom_indices=_atom_idx,
-                    start=self._scan_start.value,
-                    stop=self._scan_stop.value,
-                    steps=self._scan_steps.value,
-                    grid=str(getattr(self._scan_grid_dd, "value", "linear")),
-                    fmax=_run_fmax,
-                    max_opt_steps=_run_max_steps,
-                    progress_stream=log,  # type: ignore[arg-type]
-                    checkpoint=_ckpt,
-                    resume=_resume,
-                )
-                result_html = self._format_pes_scan_result(result)
-                save_spectra = {
-                    "pes_scan": {
-                        "scan_type": result.scan_type,
-                        "atom_indices": result.atom_indices,
-                        "scan_parameter_values": result.scan_parameter_values,
-                        "energies_hartree": result.energies_hartree,
-                    }
-                }
-                save_type = "pes_scan"
-            elif ct == "Reorganization Energy":
-                self.run_status.value = "Computing reorganization energy..."
-                from quantui.reorganization_energy import (
-                    run_reorganization_energy,
-                )
-
-                _solvent = _run_solvent_opt
-                result = run_reorganization_energy(
-                    molecule=calc_mol,
-                    mode=self._reorg_mode_dd.value,
-                    method=_run_method,
-                    basis=_run_basis,
-                    fmax=_run_fmax,
-                    steps=_run_max_steps,
-                    progress_stream=log,  # type: ignore[arg-type]
-                    solvent=_solvent,
-                    checkpoint=_ckpt,
-                    resume=_resume,
-                )
-                result_html = self._format_reorg_result(result)
-                save_spectra = result.to_spectra()
-                save_type = "reorganization_energy"
-            else:  # Single Point
-                self.run_status.value = "Calculating..."
-                from quantui.engines import EnginePreference, EngineRequest, run_calc
-
-                # MP2 heavy-atom warning
-                if _run_method.upper() == "MP2":
-                    _n_heavy = sum(1 for a in calc_mol.atoms if a != "H")
-                    if _n_heavy > 20:
-                        self.result_output.append_display_data(
-                            HTML(
-                                f'<div style="background:#fffbe6;border-left:4px solid {_theme.css.ACCENT_WARNING_LIGHT};'
-                                'padding:8px 12px;border-radius:4px;margin:4px 0;font-size:13px">'
-                                f"⚠️ MP2 scales as O(N⁵) — this molecule has {_n_heavy} heavy atoms "
-                                "and may be slow. Consider using DFT instead.</div>"
-                            )
-                        )
-
-                _solvent = _run_solvent_opt
-                engine_result = run_calc(
-                    EngineRequest(
-                        request_id=_uuid.uuid4().hex,
-                        calc_type="single_point",
-                        method=_run_method,
-                        basis=_run_basis,
-                        charge=int(calc_mol.charge),
-                        multiplicity=int(calc_mol.multiplicity),
-                        molecule={
-                            "atoms": list(calc_mol.atoms),
-                            "coordinates": [list(c) for c in calc_mol.coordinates],
-                        },
-                        options={
-                            "verbose": 4,
-                            "scf_rescue": True,
-                            "use_gpu": bool(self._user_settings.compute.gpu_enabled),
-                        },
-                        progress_stream=log,  # type: ignore[arg-type]
-                        solvent=_solvent,
-                        checkpoint=_ckpt,
-                    ),
-                    preferred=cast(
-                        EnginePreference,
-                        self._user_settings.compute.quantum_engine,
-                    ),
-                )
-                result = engine_result.to_session_result()
-                result_html = self._format_result(result)
-                save_spectra, save_type = {}, "single_point"
+            rc = _RunContext(
+                ct=ct,
+                mol=mol,
+                calc_mol=calc_mol,
+                log=log,
+                method=_run_method,
+                basis=_run_basis,
+                solvent=_run_solvent,
+                fmax=_run_fmax,
+                max_steps=_run_max_steps,
+                preopt=_run_preopt,
+                sigma=_run_sigma,
+                ckpt=_ckpt,
+                resume=_resume,
+                required_single_point=_run_required_final_single_point,
+            )
+            # Seed geometry (NMR / PES Scan), the optional geometry
+            # optimization before the calculation, then the calculation
+            # itself: one helper per step and calc type (audit LEAD-2).
+            self._run_apply_seed_before_preopt(rc)
+            self._run_optional_preopt(rc)
+            self._run_dispatch_calculation(rc)
+            calc_mol = rc.calc_mol
+            result = rc.result
+            result_html = rc.result_html
+            save_spectra = rc.save_spectra
+            save_type = rc.save_type
+            _pre_opt = rc.pre_opt
+            _preopt_warning = rc.preopt_warning
 
             _mark("result_ready")
             # The calculation has finished: from here on a Cancel could only
@@ -8117,6 +7432,838 @@ class QuantUIApp:
             self._activity_end(kind="compute")
 
     # ── Live elapsed ticker ────────────────────────────────────────────────
+
+    def _run_apply_seed_before_preopt(self, rc: _RunContext) -> None:
+        """NMR / PES Scan: load the seed geometry before any pre-optimization."""
+        # NMR / PES Scan: the seed geometry (a previous result's final
+        # frame) is applied BEFORE the optional geometry optimization
+        # below, so that optimization starts from the seed instead of
+        # being overwritten by it afterwards (audit APP-11).
+        if rc.ct == "NMR Shielding":
+            _nmr_seed_path = self._freq_seed_dd.value
+            if _nmr_seed_path:
+                from quantui.results_storage import load_trajectory
+
+                self.run_status.value = "Loading seed geometry from history…"
+                _nmr_seed_traj, _ = load_trajectory(Path(_nmr_seed_path))
+                rc.calc_mol = _run_seed_with_run_charge(_nmr_seed_traj[-1], rc.mol)
+                rc.log.write(
+                    f"\nSeed geometry loaded from: {Path(_nmr_seed_path).name}\n"
+                    f"  Formula: {rc.calc_mol.get_formula()}  "
+                    f"Atoms: {len(rc.calc_mol.atoms)}\n\n"
+                )
+        elif rc.ct == "PES Scan":
+            _scan_seed = getattr(self, "_scan_seed_dd", None)
+            if _scan_seed is not None and _scan_seed.value:
+                from quantui.results_storage import load_trajectory
+
+                self.run_status.value = "Loading seed geometry from history…"
+                _seed_traj, _ = load_trajectory(Path(_scan_seed.value))
+                if _seed_traj:
+                    rc.calc_mol = _run_seed_with_run_charge(_seed_traj[-1], rc.mol)
+                    rc.log.write(
+                        f"\nSeed geometry loaded from: "
+                        f"{Path(_scan_seed.value).name}\n"
+                        f"  Formula: {rc.calc_mol.get_formula()}  "
+                        f"Atoms: {len(rc.calc_mol.atoms)}\n"
+                    )
+
+    def _run_optional_preopt(self, rc: _RunContext) -> None:
+        """Optional QM geometry optimization before the calculation.
+
+        Geometry Opt, Frequency and UV-Vis (TD-DFT) do their own (seed, then
+        optimization) in their calc-type helper."""
+        # Optional QM geometry optimization before non-frequency workflows.
+        # Frequency and UV-Vis (TD-DFT) both have dedicated seed/pre-opt
+        # handling in their own branches so they can layer a seed
+        # geometry under the pre-opt step.
+        if rc.preopt and rc.ct not in (
+            "Geometry Opt",
+            "Frequency",
+            "UV-Vis (TD-DFT)",
+        ):
+            from quantui import optimize_geometry
+
+            # Rename user-facing
+            # "Pre-optimisation" → "Geometry optimization". The
+            # wrapped operation is the full DFT geom-opt at the
+            # user's selected method/basis — same code path as the
+            # standalone Geometry Opt calc-type. The LJ classical
+            # pre-opt earlier (around line 3488) keeps its name.
+            self.run_status.value = f"Optimizing geometry before {rc.ct}…"
+            rc.log.write(
+                f"\n── Geometry optimization (before {rc.ct}) "
+                f"────────────────────────────\n"
+            )
+            # Catch numerical failures (e.g. singular matrix in
+            # cho_solve on tight rings) and fall back to the user's
+            # input geometry rather than killing the whole calc.
+            _preopt_start = rc.calc_mol
+            try:
+                rc.pre_opt = optimize_geometry(
+                    molecule=rc.calc_mol,
+                    method=rc.method,
+                    basis=rc.basis,
+                    progress_stream=rc.log,  # type: ignore[arg-type]
+                    solvent=rc.solvent,
+                )
+                rc.calc_mol = rc.pre_opt.molecule
+                _conv_str = (
+                    "converged" if rc.pre_opt.converged else "did NOT fully converge"
+                )
+                rc.log.write(
+                    f"\nGeometry optimization {_conv_str} in {rc.pre_opt.n_steps} steps."
+                    f"  E = {rc.pre_opt.energies_hartree[-1]:.8f} Ha\n\n"
+                )
+                if not rc.pre_opt.converged:
+                    rc.log.write(
+                        "⚠ Geometry optimization did not fully converge — "
+                        "proceeding with best available geometry.\n\n"
+                    )
+                    rc.preopt_warning = (
+                        f"The geometry optimization before {rc.ct} did not "
+                        f"fully converge ({rc.pre_opt.n_steps} steps); the "
+                        f"{rc.ct} ran at the best geometry it reached."
+                    )
+                if rc.ct != "Single Point":
+                    rc.required_single_point(
+                        rc.calc_mol,
+                        f"after geometry optimization before {rc.ct}",
+                    )
+            except Exception as _pre_exc:
+                # Back to the starting geometry: the optimization may have
+                # finished before its required single point failed, and
+                # the log line below promises the input geometry.
+                rc.calc_mol = _preopt_start
+                rc.pre_opt = None
+                rc.log.write(
+                    f"\n⚠ Geometry optimization failed: {_pre_exc}\n"
+                    "  Proceeding with the user-provided geometry "
+                    "as-is.\n\n"
+                )
+                rc.preopt_warning = (
+                    f"The geometry optimization before {rc.ct} failed "
+                    f"({_pre_exc}); the {rc.ct} ran at the starting geometry, "
+                    "not an optimized one."
+                )
+
+    def _run_dispatch_calculation(self, rc: _RunContext) -> None:
+        """Run the calculation for ``rc.ct``; fills rc.result and the save fields."""
+        handlers = {
+            "Geometry Opt": self._run_calc_geometry_opt,
+            "Transition State": self._run_calc_transition_state,
+            "IRC": self._run_calc_irc,
+            "Frequency": self._run_calc_frequency,
+            "UV-Vis (TD-DFT)": self._run_calc_tddft,
+            "NMR Shielding": self._run_calc_nmr,
+            "PES Scan": self._run_calc_pes_scan,
+            "Reorganization Energy": self._run_calc_reorganization_energy,
+        }
+        handlers.get(rc.ct, self._run_calc_single_point)(rc)
+
+    def _run_calc_geometry_opt(self, rc: _RunContext) -> None:
+        """Geometry Opt branch of :meth:`_do_run`."""
+        # Optional seed: start from a previously optimised geometry
+        # rather than the current molecule — the "optimise cheaply,
+        # then refine at a higher level of theory" workflow. Mirrors
+        # the Frequency / UV-Vis seed handling below.
+        _geo_seed_path = self._geo_seed_dd.value
+        if _geo_seed_path:
+            from quantui.results_storage import load_trajectory
+
+            self.run_status.value = "Loading seed geometry from history…"
+            _geo_seed_traj, _ = load_trajectory(Path(_geo_seed_path))
+            rc.calc_mol = _run_seed_with_run_charge(_geo_seed_traj[-1], rc.mol)
+            rc.log.write(
+                f"\nSeed geometry loaded from: "
+                f"{Path(_geo_seed_path).name}\n"
+                f"  Formula: {rc.calc_mol.get_formula()}  "
+                f"Atoms: {len(rc.calc_mol.atoms)}\n"
+                "  Optimization starts from this geometry.\n\n"
+            )
+
+        self.run_status.value = "Optimizing geometry..."
+        from quantui.engines import EnginePreference, EngineRequest, run_calc
+
+        # History-based expected step count → "step k/~N" + a floor
+        # for the live progress fraction. None on cold history.
+        _expected_steps = _calc_log.estimate_opt_steps(rc.method, rc.basis)
+        rc.log.opt_expected_steps = (
+            int(round(_expected_steps)) if _expected_steps else None
+        )
+        rc.log.opt_fmax_target = float(rc.fmax)
+        rc.log.opt_fmax0 = None
+        rc.result = run_calc(
+            EngineRequest(
+                request_id=_uuid.uuid4().hex,
+                calc_type="geometry_opt",
+                method=rc.method,
+                basis=rc.basis,
+                charge=int(rc.calc_mol.charge),
+                multiplicity=int(rc.calc_mol.multiplicity),
+                molecule={
+                    "atoms": list(rc.calc_mol.atoms),
+                    "coordinates": [list(c) for c in rc.calc_mol.coordinates],
+                },
+                options={
+                    "fmax": rc.fmax,
+                    "steps": rc.max_steps,
+                    "expected_steps": (
+                        int(round(_expected_steps)) if _expected_steps else None
+                    ),
+                    "resume": rc.resume,
+                    "scf_rescue": True,
+                    "use_gpu": bool(self._user_settings.compute.gpu_enabled),
+                    "frozen_atoms": _run_frozen_atoms(self),
+                },
+                progress_stream=rc.log,  # type: ignore[arg-type]
+                checkpoint=rc.ckpt,
+                solvent=rc.solvent,
+            ),
+            preferred=cast(
+                EnginePreference,
+                self._user_settings.compute.quantum_engine,
+            ),
+        ).to_session_result()
+        _sp_result = rc.required_single_point(
+            rc.result.molecule,
+            "after geometry optimisation",
+        )
+        _sp_energy = getattr(_sp_result, "energy_hartree", None)
+        if (
+            isinstance(getattr(rc.result, "energies_hartree", None), list)
+            and rc.result.energies_hartree
+            and isinstance(_sp_energy, (int, float))
+        ):
+            rc.result.energies_hartree[-1] = float(_sp_energy)
+        rc.result.converged = bool(rc.result.converged) and bool(
+            getattr(_sp_result, "converged", False)
+        )
+        rc.result.mo_energy_hartree = getattr(
+            _sp_result,
+            "mo_energy_hartree",
+            rc.result.mo_energy_hartree,
+        )
+        rc.result.mo_occ = getattr(_sp_result, "mo_occ", rc.result.mo_occ)
+        rc.result.mo_coeff = getattr(_sp_result, "mo_coeff", rc.result.mo_coeff)
+        rc.result.pyscf_mol_atom = getattr(
+            _sp_result,
+            "pyscf_mol_atom",
+            rc.result.pyscf_mol_atom,
+        )
+        rc.result.pyscf_mol_basis = getattr(
+            _sp_result,
+            "pyscf_mol_basis",
+            rc.result.pyscf_mol_basis,
+        )
+        rc.result.atom_symbols = getattr(
+            _sp_result, "atom_symbols", rc.result.atom_symbols
+        )
+        rc.result.mulliken_charges = getattr(
+            _sp_result, "mulliken_charges", rc.result.mulliken_charges
+        )
+        rc.result.npa_charges = getattr(
+            _sp_result, "npa_charges", getattr(rc.result, "npa_charges", None)
+        )
+        rc.result.bond_orders = getattr(
+            _sp_result, "bond_orders", getattr(rc.result, "bond_orders", None)
+        )
+        rc.result.dipole_moment_debye = getattr(
+            _sp_result, "dipole_moment_debye", rc.result.dipole_moment_debye
+        )
+        rc.result.dipole_vector_debye = getattr(
+            _sp_result, "dipole_vector_debye", rc.result.dipole_vector_debye
+        )
+        rc.result.engine_id = getattr(_sp_result, "engine_id", rc.result.engine_id)
+        rc.result_html = self._format_opt_result(rc.result)
+        rc.save_spectra, rc.save_type = {}, "geometry_opt"
+
+    def _run_calc_transition_state(self, rc: _RunContext) -> None:
+        """Transition State branch of :meth:`_do_run`."""
+        from quantui.ts_search import run_ts_search
+
+        # Optional product (TS.4): the current molecule is the
+        # reactant; start from the highest interpolated image.
+        _ts_guess = None
+        _ts_product = _run_resolve_ts_product(self, rc.calc_mol, log=rc.log)
+        if _ts_product is not None:
+            from quantui.ts_guess import (
+                build_ts_guess,
+                check_search_possible,
+            )
+
+            check_search_possible(rc.method)
+            self.run_status.value = (
+                "Building a transition-state guess from reactant + product…"
+            )
+            _ts_guess = build_ts_guess(
+                rc.calc_mol,
+                _ts_product,
+                rc.method,
+                rc.basis,
+                n_images=int(self._ts_n_images_si.value),
+                solvent=rc.solvent,
+                progress_stream=rc.log,  # type: ignore[arg-type]
+                cancel_check=self._cancel_event.is_set,
+            )
+            rc.calc_mol = _ts_guess.guess
+
+        self.run_status.value = "Searching for a transition state…"
+        rc.result = run_ts_search(
+            rc.calc_mol,
+            rc.method,
+            rc.basis,
+            fmax=float(self._ts_fmax_fi.value),
+            steps=int(rc.max_steps),
+            progress_stream=rc.log,  # type: ignore[arg-type]
+            solvent=rc.solvent,
+            cancel_check=self._cancel_event.is_set,
+        )
+        rc.result.guess = _ts_guess
+        # Everything downstream (viewer, saved geometry, Vibrational
+        # panel) describes the stationary point that was found.
+        rc.calc_mol = rc.result.molecule
+        rc.result_html = self._format_ts_result(rc.result)
+        _ts_disp = None
+        if rc.result.displacements is not None:
+            try:
+                import numpy as _np_ts
+
+                _ts_disp = _np_ts.asarray(rc.result.displacements).tolist()
+            except Exception:  # noqa: BLE001 — modes are optional
+                _ts_disp = None
+        rc.save_spectra = {
+            "ir": {
+                "frequencies_cm1": list(rc.result.frequencies_cm1 or []),
+                "ir_intensities": list(rc.result.ir_intensities or []),
+                "raman_activities": list(rc.result.raman_activities or []),
+                "zpve_hartree": rc.result.zpve_hartree,
+                "displacements": _ts_disp,
+            },
+            "molecule": {
+                "atoms": list(rc.calc_mol.atoms),
+                "coords": [list(map(float, row)) for row in rc.calc_mol.coordinates],
+                "charge": rc.calc_mol.charge,
+                "multiplicity": rc.calc_mol.multiplicity,
+            },
+            "transition_state": rc.result.to_spectra(),
+        }
+        if _ts_guess is not None:
+            rc.save_spectra["ts_guess"] = _ts_guess.to_spectra()
+        rc.save_type = "transition_state"
+
+    def _run_calc_irc(self, rc: _RunContext) -> None:
+        """IRC branch of :meth:`_do_run`."""
+        from quantui.irc import run_irc
+
+        # Start from the Transition State result picked under
+        # "Start from" (or the current molecule).
+        rc.calc_mol = _run_resolve_seed_geometry(self, rc.calc_mol, log=rc.log)
+        self.run_status.value = "Following the reaction path…"
+        rc.result = run_irc(
+            rc.calc_mol,
+            rc.method,
+            rc.basis,
+            steps=int(rc.max_steps),
+            progress_stream=rc.log,  # type: ignore[arg-type]
+            solvent=rc.solvent,
+            cancel_check=self._cancel_event.is_set,
+        )
+        rc.result_html = self._format_irc_result(rc.result)
+        rc.save_spectra = {"irc": rc.result.to_spectra()}
+        rc.save_type = "irc"
+
+    def _run_calc_frequency(self, rc: _RunContext) -> None:
+        """Frequency branch of :meth:`_do_run`."""
+        from quantui.freq_calc import run_freq_calc
+
+        # ── Step 1: resolve seed geometry (geo-opt or mode perturbation)
+        rc.calc_mol = _run_resolve_seed_geometry(self, rc.calc_mol, log=rc.log)
+
+        # ── Step 2: optional geometry optimization ────────────────────
+        #
+        # Renamed from
+        # "pre-optimisation" — the wrapped operation is a full
+        # DFT geometry optimization at the user's selected
+        # method/basis. The LJ-classical pre-opt is in
+        # quantui/preopt.py and keeps its "pre-opt" name.
+        #
+        # Geom-opt can hit a singular matrix
+        # in PySCF's ``cho_solve`` on tight rings (e.g. aromatic
+        # benzene with B3LYP/6-31G). That raises out of the
+        # optimizer and used to kill the whole calc. Wrap it: on
+        # any failure log to the user log, keep ``calc_mol`` as
+        # the input geometry, and proceed to the freq analysis —
+        # the user can iterate if their input was actually wrong.
+        if rc.preopt:
+            from quantui import optimize_geometry
+            from quantui.optimizer import FREQ_PREOPT_FMAX
+
+            self.run_status.value = "Optimizing geometry before frequency…"
+            rc.log.write(
+                "\n── Geometry optimization (before frequency analysis) ──────────────────\n"
+                f"Force threshold {FREQ_PREOPT_FMAX} eV/Å (tighter than a plain "
+                "Geometry Opt: soft modes need a true stationary point).\n"
+            )
+            _preopt_start = rc.calc_mol
+            try:
+                rc.pre_opt = optimize_geometry(
+                    molecule=rc.calc_mol,
+                    method=rc.method,
+                    basis=rc.basis,
+                    fmax=FREQ_PREOPT_FMAX,
+                    progress_stream=rc.log,  # type: ignore[arg-type]
+                    solvent=rc.solvent,
+                )
+                rc.calc_mol = rc.pre_opt.molecule
+                _conv_str = (
+                    "converged" if rc.pre_opt.converged else "did NOT fully converge"
+                )
+                rc.log.write(
+                    f"\nGeometry optimization {_conv_str} in {rc.pre_opt.n_steps} steps."
+                    f"  E = {rc.pre_opt.energies_hartree[-1]:.8f} Ha\n\n"
+                )
+                if not rc.pre_opt.converged:
+                    rc.log.write(
+                        "⚠ Geometry optimization did not fully converge — "
+                        "proceeding with best available geometry.\n\n"
+                    )
+                    rc.preopt_warning = (
+                        "The geometry optimization before the "
+                        "frequency calculation did "
+                        f"not fully converge ({rc.pre_opt.n_steps} steps); "
+                        "it ran at the best geometry reached."
+                    )
+                rc.required_single_point(
+                    rc.calc_mol,
+                    "after geometry optimization before frequency",
+                )
+            except Exception as _pre_exc:
+                rc.calc_mol = _preopt_start
+                rc.pre_opt = None
+                rc.preopt_warning = (
+                    "The geometry optimization before the "
+                    "frequency calculation "
+                    f"failed ({_pre_exc}); it ran at the starting "
+                    "geometry, not an optimized one."
+                )
+                rc.log.write(
+                    f"\n⚠ Geometry optimization failed: {_pre_exc}\n"
+                    "  Proceeding with the user-provided geometry "
+                    "as-is; if the molecule was already near a "
+                    "stationary point this is usually fine.\n\n"
+                )
+
+        # ── Step 3: frequency analysis ────────────────────────────────
+        if rc.solvent and not rc.preopt:
+            rc.log.write(
+                f"\nNote: PCM ({rc.solvent}) frequencies are only "
+                "meaningful at a geometry optimized in the same "
+                "solvent. If this geometry came from a gas-phase "
+                "optimization, expect shifted or small imaginary "
+                "modes; tick 'Geometry optimization before "
+                "calculation' to optimize in solvent first.\n"
+            )
+        self.run_status.value = "Computing frequencies (SCF + Hessian)…"
+        rc.result = run_freq_calc(
+            molecule=rc.calc_mol,
+            method=rc.method,
+            basis=rc.basis,
+            progress_stream=rc.log,  # type: ignore[arg-type]
+            # The app opens _ckpt and resolves _resume
+            # above (used by Geometry Opt / PES Scan / Reorganization
+            # Energy), but never passed either into interactive
+            # Frequency runs, so expensive IR/Raman displacement
+            # checkpointing (which freq_calc.py supports and the
+            # batch route already uses) could never be banked or
+            # resumed here.
+            checkpoint=rc.ckpt,
+            resume=rc.resume,
+            solvent=rc.solvent,
+        )
+        # Our pre-opt can stop on a rotor saddle point; step
+        # off it once and redo the frequencies. Only after a pre-opt
+        # that succeeded (_pre_opt is None when it failed and the
+        # user's geometry, maybe a saddle on purpose, was used).
+        if rc.pre_opt is not None:
+            from quantui.freq_calc import (
+                imaginary_modes_to_follow,
+                retry_frequency_off_saddle,
+            )
+            from quantui.optimizer import join_optimizations
+
+            if imaginary_modes_to_follow(rc.result):
+                self.run_status.value = (
+                    "Imaginary mode found — re-optimizing off the " "saddle point…"
+                )
+                _retried = retry_frequency_off_saddle(
+                    rc.calc_mol,
+                    rc.result,
+                    method=rc.method,
+                    basis=rc.basis,
+                    solvent=rc.solvent,
+                    progress_stream=rc.log,  # type: ignore[arg-type]
+                )
+                if _retried is not None:
+                    _retry_opt, rc.result = _retried
+                    rc.calc_mol = _retry_opt.molecule
+                    # The saved pre-opt trajectory must end where
+                    # the frequencies were computed.
+                    rc.pre_opt = join_optimizations(rc.pre_opt, _retry_opt)
+        if rc.sigma is not None and rc.result.thermo is not None:
+            from quantui.freq_calc import apply_symmetry_number
+
+            rc.result.thermo = apply_symmetry_number(rc.result.thermo, rc.sigma)
+            rc.log.write(
+                "\nThermochemistry uses the symmetry number you set, "
+                f"σ = {rc.sigma} (detected: "
+                f"{rc.result.thermo.symmetry_number_detected}).\n"
+            )
+        rc.result_html = self._format_freq_result(rc.result)
+        # One payload for the app, batch jobs and calibration runs, so
+        # the three saves cannot drift apart (viewer audit VA.12).
+        from quantui.backends.worker_payload import freq_result_payload
+
+        rc.save_spectra = freq_result_payload(rc.result, rc.calc_mol)["spectra"]
+        rc.save_type = "frequency"
+
+    def _run_calc_tddft(self, rc: _RunContext) -> None:
+        """UV-Vis (TD-DFT) branch of :meth:`_do_run`."""
+        from quantui.tddft_calc import run_tddft_calc
+
+        # ── Step 1: resolve seed geometry ─────────────────────────────
+        _tddft_seed_path = self._tddft_seed_dd.value
+        if _tddft_seed_path:
+            from quantui.results_storage import load_trajectory
+
+            self.run_status.value = "Loading seed geometry from history…"
+            _seed_traj, _ = load_trajectory(Path(_tddft_seed_path))
+            rc.calc_mol = _run_seed_with_run_charge(_seed_traj[-1], rc.mol)
+            rc.log.write(
+                f"\nSeed geometry loaded from: {Path(_tddft_seed_path).name}\n"
+                f"  Formula: {rc.calc_mol.get_formula()}  "
+                f"Atoms: {len(rc.calc_mol.atoms)}\n\n"
+            )
+
+        # ── Step 2: optional geometry optimization ────────────────────
+        # Renamed from
+        # "pre-optimisation" — DFT geom-opt is just geom-opt.
+        if rc.preopt:
+            from quantui import optimize_geometry
+
+            self.run_status.value = "Optimizing geometry before UV-Vis (TD-DFT)…"
+            rc.log.write(
+                "\n── Geometry optimization (before UV-Vis (TD-DFT)) " "─────────────\n"
+            )
+            # Catch numerical failures and fall back to the
+            # user's seed geometry rather than killing the whole
+            # TD-DFT calc.
+            _preopt_start = rc.calc_mol
+            try:
+                rc.pre_opt = optimize_geometry(
+                    molecule=rc.calc_mol,
+                    method=rc.method,
+                    basis=rc.basis,
+                    progress_stream=rc.log,  # type: ignore[arg-type]
+                    solvent=rc.solvent,
+                )
+                rc.calc_mol = rc.pre_opt.molecule
+                _conv_str = (
+                    "converged" if rc.pre_opt.converged else "did NOT fully converge"
+                )
+                rc.log.write(
+                    f"\nGeometry optimization {_conv_str} in {rc.pre_opt.n_steps} steps."
+                    f"  E = {rc.pre_opt.energies_hartree[-1]:.8f} Ha\n\n"
+                )
+                if not rc.pre_opt.converged:
+                    rc.log.write(
+                        "⚠ Geometry optimization did not fully converge — "
+                        "proceeding with best available geometry.\n\n"
+                    )
+                    rc.preopt_warning = (
+                        "The geometry optimization before the "
+                        "TD-DFT calculation did "
+                        f"not fully converge ({rc.pre_opt.n_steps} steps); "
+                        "it ran at the best geometry reached."
+                    )
+                rc.required_single_point(
+                    rc.calc_mol,
+                    "after geometry optimization before UV-Vis",
+                )
+            except Exception as _pre_exc:
+                rc.calc_mol = _preopt_start
+                rc.pre_opt = None
+                rc.preopt_warning = (
+                    "The geometry optimization before the "
+                    "TD-DFT calculation "
+                    f"failed ({_pre_exc}); it ran at the starting "
+                    "geometry, not an optimized one."
+                )
+                rc.log.write(
+                    f"\n⚠ Geometry optimization failed: {_pre_exc}\n"
+                    "  Proceeding with the seed geometry as-is.\n\n"
+                )
+
+        # ── Step 3: TD-DFT excited-state calculation ─────────────────
+        self.run_status.value = "Running TD-DFT excited states..."
+        rc.result = run_tddft_calc(
+            molecule=rc.calc_mol,
+            method=rc.method,
+            basis=rc.basis,
+            nstates=self.nstates_si.value,
+            progress_stream=rc.log,  # type: ignore[arg-type]
+            solvent=rc.solvent,
+        )
+        rc.result_html = self._format_tddft_result(rc.result)
+        rc.save_spectra = {
+            "uv_vis": {
+                "excitation_energies_ev": rc.result.excitation_energies_ev,
+                "oscillator_strengths": rc.result.oscillator_strengths,
+                "wavelengths_nm": rc.result.wavelengths_nm(),
+                # ECD (additive keys): R_n in 10⁻⁴⁰ esu²·cm²; empty
+                # lists when not computed (e.g. ECP basis).
+                "rotatory_strengths_velocity": list(
+                    getattr(rc.result, "rotatory_strengths_velocity", []) or []
+                ),
+                "rotatory_strengths_length": list(
+                    getattr(rc.result, "rotatory_strengths_length", []) or []
+                ),
+            }
+        }
+        rc.save_type = "tddft"
+
+    def _run_calc_nmr(self, rc: _RunContext) -> None:
+        """NMR Shielding branch of :meth:`_do_run`."""
+        # (Seed geometry already applied, before any pre-optimization.)
+        self.run_status.value = "Running NMR shielding (SCF + GIAO)..."
+        from quantui.nmr_calc import run_nmr_calc
+
+        rc.result = run_nmr_calc(
+            molecule=rc.calc_mol,
+            method=rc.method,
+            basis=rc.basis,
+            progress_stream=rc.log,  # type: ignore[arg-type]
+        )
+        rc.result_html = self._format_nmr_result(rc.result)
+        rc.save_spectra = {
+            "nmr": {
+                "atom_symbols": list(rc.result.atom_symbols),
+                "shielding_iso_ppm": list(rc.result.shielding_iso_ppm),
+                "chemical_shifts_ppm": {
+                    str(k): v for k, v in rc.result.chemical_shifts_ppm.items()
+                },
+                "reference_compound": rc.result.reference_compound,
+                # The backend records which reference
+                # shielding constants were actually used and
+                # whether that was a fallback substitution (e.g.
+                # a method/basis combo with no matching reference,
+                # falling back to a different level of theory's
+                # constants); the local save used to drop both,
+                # losing that calibration provenance on replay.
+                # The batch NMR serializer (nmr_result_payload)
+                # already includes them.
+                "reference_key": getattr(rc.result, "reference_key", ""),
+                "is_fallback_reference": getattr(
+                    rc.result, "is_fallback_reference", False
+                ),
+            }
+        }
+        rc.save_type = "nmr"
+
+    def _run_calc_pes_scan(self, rc: _RunContext) -> None:
+        """PES Scan branch of :meth:`_do_run`."""
+        self.run_status.value = "Running PES scan…"
+        from quantui.pes_scan import run_pes_scan
+
+        # (Seed geometry already applied, before any pre-optimization.)
+        _st = self._scan_type_dd.value.lower()
+        _atom_idx: list = [
+            self._scan_atom1.value - 1,
+            self._scan_atom2.value - 1,
+        ]
+        if _st in ("angle", "dihedral"):
+            _atom_idx.append(self._scan_atom3.value - 1)
+        if _st == "dihedral":
+            _atom_idx.append(self._scan_atom4.value - 1)
+
+        rc.result = run_pes_scan(
+            molecule=rc.calc_mol,
+            method=rc.method,
+            basis=rc.basis,
+            scan_type=_st,
+            atom_indices=_atom_idx,
+            start=self._scan_start.value,
+            stop=self._scan_stop.value,
+            steps=self._scan_steps.value,
+            grid=str(getattr(self._scan_grid_dd, "value", "linear")),
+            fmax=rc.fmax,
+            max_opt_steps=rc.max_steps,
+            progress_stream=rc.log,  # type: ignore[arg-type]
+            checkpoint=rc.ckpt,
+            resume=rc.resume,
+        )
+        rc.result_html = self._format_pes_scan_result(rc.result)
+        rc.save_spectra = {
+            "pes_scan": {
+                "scan_type": rc.result.scan_type,
+                "atom_indices": rc.result.atom_indices,
+                "scan_parameter_values": rc.result.scan_parameter_values,
+                "energies_hartree": rc.result.energies_hartree,
+            }
+        }
+        rc.save_type = "pes_scan"
+
+    def _run_calc_reorganization_energy(self, rc: _RunContext) -> None:
+        """Reorganization Energy branch of :meth:`_do_run`."""
+        self.run_status.value = "Computing reorganization energy..."
+        from quantui.reorganization_energy import (
+            run_reorganization_energy,
+        )
+
+        _solvent = rc.solvent
+        rc.result = run_reorganization_energy(
+            molecule=rc.calc_mol,
+            mode=self._reorg_mode_dd.value,
+            method=rc.method,
+            basis=rc.basis,
+            fmax=rc.fmax,
+            steps=rc.max_steps,
+            progress_stream=rc.log,  # type: ignore[arg-type]
+            solvent=_solvent,
+            checkpoint=rc.ckpt,
+            resume=rc.resume,
+        )
+        rc.result_html = self._format_reorg_result(rc.result)
+        rc.save_spectra = rc.result.to_spectra()
+        rc.save_type = "reorganization_energy"
+
+    def _run_calc_single_point(self, rc: _RunContext) -> None:
+        """Single Point branch of :meth:`_do_run`."""
+        self.run_status.value = "Calculating..."
+        from quantui.engines import EnginePreference, EngineRequest, run_calc
+
+        # MP2 heavy-atom warning
+        if rc.method.upper() == "MP2":
+            _n_heavy = sum(1 for a in rc.calc_mol.atoms if a != "H")
+            if _n_heavy > 20:
+                self.result_output.append_display_data(
+                    HTML(
+                        f'<div style="background:#fffbe6;border-left:4px solid {_theme.css.ACCENT_WARNING_LIGHT};'
+                        'padding:8px 12px;border-radius:4px;margin:4px 0;font-size:13px">'
+                        f"⚠️ MP2 scales as O(N⁵) — this molecule has {_n_heavy} heavy atoms "
+                        "and may be slow. Consider using DFT instead.</div>"
+                    )
+                )
+
+        _solvent = rc.solvent
+        engine_result = run_calc(
+            EngineRequest(
+                request_id=_uuid.uuid4().hex,
+                calc_type="single_point",
+                method=rc.method,
+                basis=rc.basis,
+                charge=int(rc.calc_mol.charge),
+                multiplicity=int(rc.calc_mol.multiplicity),
+                molecule={
+                    "atoms": list(rc.calc_mol.atoms),
+                    "coordinates": [list(c) for c in rc.calc_mol.coordinates],
+                },
+                options={
+                    "verbose": 4,
+                    "scf_rescue": True,
+                    "use_gpu": bool(self._user_settings.compute.gpu_enabled),
+                    **_scf_run_options(self, len(rc.calc_mol.atoms)),
+                },
+                progress_stream=rc.log,  # type: ignore[arg-type]
+                solvent=_solvent,
+                checkpoint=rc.ckpt,
+            ),
+            preferred=cast(
+                EnginePreference,
+                self._user_settings.compute.quantum_engine,
+            ),
+        )
+        rc.result = engine_result.to_session_result()
+        rc.result_html = self._format_result(rc.result)
+        rc.save_spectra, rc.save_type = {}, "single_point"
+
+    def _capture_run_estimate(
+        self, mol: Any, _run_method: str, _run_basis: str
+    ) -> tuple[Optional[float], str]:
+        """The pre-run time estimate: ``(predicted seconds, confidence)``.
+
+        Also handed to the elapsed ticker for its time-remaining readout.
+        ``(None, "unknown")`` when there is no estimate (audit LEAD-2: split
+        out of :meth:`_do_run`)."""
+        _predicted_run_s: Optional[float] = None
+        _predicted_run_confidence: str = "unknown"
+        try:
+            _ct_for_est = _run_calc_type_key(self)
+            _nb_for_est = _calc_log.count_basis_functions(mol.atoms, _run_basis)
+            # Match _update_estimate's GPU-prediction logic so the
+            # recorded predicted_s is what the user SAW in the UI
+            # before they hit Run.
+            _predicted_gpu_used: Optional[bool] = None
+            try:
+                from quantui.gpu_offload import (
+                    _GPU_UNSUPPORTED_METHODS as _GPU_NO,
+                )
+                from quantui.gpu_offload import (
+                    is_gpu_available,
+                )
+
+                _gpu_avail, _ = is_gpu_available()
+                if _gpu_avail and _run_method.upper() not in _GPU_NO:
+                    _predicted_gpu_used = True
+                else:
+                    _predicted_gpu_used = False
+            except Exception:  # noqa: BLE001 — fall back to device-agnostic
+                _predicted_gpu_used = None
+
+            # Match session_calc's density-fitting decision so the
+            # estimate is drawn from the pool the run will land in. Post-HF
+            # references are never fitted, so predict False for them.
+            _predicted_density_fit: Optional[bool] = None
+            try:
+                if _run_method.upper() in ("MP2", "CCSD", "CCSD(T)"):
+                    _predicted_density_fit = False
+                else:
+                    _predicted_density_fit = bool(
+                        self._user_settings.compute.density_fit
+                    )
+            except Exception:  # noqa: BLE001 — fall back to fit-agnostic
+                _predicted_density_fit = None
+
+            _est = _calc_log.estimate_time(
+                n_atoms=len(mol.atoms),
+                n_electrons=mol.get_electron_count(),
+                method=_run_method,
+                basis=_run_basis,
+                n_basis=_nb_for_est,
+                calc_type=_ct_for_est,
+                gpu_used=_predicted_gpu_used,
+                source="app",
+                density_fit=_predicted_density_fit,
+            )
+            if _est is not None:
+                _predicted_run_s = float(_est["seconds"])
+                _predicted_run_confidence = str(_est.get("confidence", "unknown"))
+                # Hand the estimate to the live ticker so it can show a
+                # "time remaining" readout alongside elapsed.
+                self._run_estimate_s = _predicted_run_s
+                self._run_estimate_conf = _predicted_run_confidence
+        except Exception as _est_exc:
+            # Estimator failure here is non-fatal — we just won't have a
+            # predicted_s to compare against. Log to event_log so the
+            # cause is at least surfaced for diagnosis.
+            try:
+                _calc_log.log_event(
+                    "predict_capture_failed",
+                    f"{type(_est_exc).__name__}: {_est_exc}"[:300],
+                )
+            except Exception:  # noqa: BLE001 — telemetry self-guard
+                pass
+        return _predicted_run_s, _predicted_run_confidence
 
     def _start_elapsed_ticker(self, start_t: float) -> None:
         """Spin up a daemon thread that updates the elapsed chip every ~1 s.

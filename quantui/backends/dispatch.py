@@ -131,6 +131,16 @@ def build_calculation_request(
         # Its own threshold, tighter than an optimization's (ts_search).
         options["fmax"] = float(app._ts_fmax_fi.value)
         options["max_steps"] = int(app.max_steps_si.value)
+        # Product picked on the Transition State setup (TS.4): the worker
+        # builds the reactant + product guess first, as a local run does.
+        from quantui.app_runflow import resolve_ts_product
+
+        product = resolve_ts_product(app, mol)
+        if product is not None:
+            options["product"] = molecule_dict_from_molecule(
+                product, multiplicity=int(product.multiplicity)
+            )
+            options["n_images"] = int(app._ts_n_images_si.value)
     if calc_type == "irc":
         options["max_steps"] = int(app.max_steps_si.value)
     if calc_type == "geometry_opt":
@@ -141,6 +151,15 @@ def build_calculation_request(
             options["frozen_atoms"] = frozen
     if calc_type == "tddft":
         options["nstates"] = int(app.nstates_si.value)
+    if calc_type == "single_point":
+        from quantui.app_scf_options import scf_run_options
+
+        options.update(scf_run_options(app, len(mol.atoms)))
+    if calc_type == "frequency":
+        # Thermochemistry sigma override (audit SCF-4); 0 = detect it.
+        sigma = int(getattr(getattr(app, "_freq_sigma_si", None), "value", 0) or 0)
+        if sigma > 0:
+            options["symmetry_number"] = sigma
     if calc_type == "reorganization_energy":
         options["mode"] = str(app._reorg_mode_dd.value)
     if calc_type == "pes_scan":

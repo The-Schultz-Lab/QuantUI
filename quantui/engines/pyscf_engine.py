@@ -99,6 +99,8 @@ class PyscfEngine:
             checkpoint=request.checkpoint,
             warm_start=request.warm_start,
             scf_rescue=bool(request.options.get("scf_rescue", True)),
+            stability_check=bool(request.options.get("stability_check", False)),
+            broken_symmetry=request.options.get("broken_symmetry") or None,
         )
         native.engine_id = self.engine_id
         return EngineResult(

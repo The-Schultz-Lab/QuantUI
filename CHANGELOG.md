@@ -7,6 +7,50 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- **Backend cross-check (`quantui xcheck`).** Runs reference cases through
+  QuantUI the way a student's calculation runs (the batch worker, and the
+  app's single-point path), reads the numbers back from the saved
+  `result.json`, and compares each with PySCF computed directly by
+  independent recipes that use only PySCF and NumPy: energies, HOMO-LUMO
+  gap, ⟨S²⟩, dipole, Mulliken and natural charges, the SCF class used,
+  frequencies, IR intensities, ZPE/H/S/G, TD-DFT excitations, oscillator and
+  rotatory strengths, NMR shieldings and shifts, and whether an optimized
+  geometry is a stationary point. A quick tier runs in the test suite, in
+  the CPU image's build test, and on a GPU node in `verify-gpu.sh` (GPU
+  results against the CPU reference); `--tier full` adds more functionals,
+  PCM, CCSD(T), NH₃ thermochemistry, ECD and NMR. Exit code 1 on any
+  disagreement.
+- **SCF stability check and broken-symmetry start** (Single Point, opt-in).
+  The stability check follows an internal instability to the lower solution
+  and, for RHF/RKS, reports how much lower a spin-polarized UHF/UKS solution
+  is (with its ⟨S²⟩). A broken-symmetry start converges a chosen high-spin
+  state, flips the spin on the listed atoms and starts the requested
+  low-spin calculation from it. Both also work as batch options.
+- **Thermochemistry symmetry-number override.** Set σ on the Frequency
+  setup or in the Analysis thermochemistry box; S and G are recomputed and
+  the card shows both the value used and the detected one.
+- **Reactant + product transition-state searches as batch jobs**
+  (`quantui submit … --calc transition_state --product P.xyz`, also
+  `quantui-batch`), with the interpolated guess cached for resubmission.
+- **Gaussian-format input export (`.gjf`)** from Results → Export and from
+  each saved result in History (built in memory as a download).
+- **6-311G\*\*** basis set.
+- **Spectrum options:** IR frequency scale factor, Lorentzian or Gaussian
+  band shape, transmittance axis; UV-Vis energy (eV) axis with
+  energy-space broadening.
+
+### Changed
+
+- Cluster Jobs: Cancel and Refresh run in the background, so the app stays
+  responsive while SLURM answers.
+- Open-shell (UHF/UKS) result cards now label the gap "HOMO-LUMO gap (both
+  spin channels)", which is what has been computed since 0.12.0; the
+  exported PySCF script prints the same gap (it printed the α-channel gap).
+- Internal: the app's run function is split into one helper per
+  calculation type; a few catch-all error handlers were narrowed.
+
 ## [0.12.0] - 2026-11-12
 
 This release also includes the fixes from a full codebase audit
@@ -35,8 +79,8 @@ should be recomputed.
   far less with basis set than Mulliken charges (water's O: −0.92 to −0.96
   across 6-31G…def2-TZVP vs −0.31 to −0.90). Saved with results and batch
   jobs; for MP2/CCSD they come from the HF reference density.
-- **Transition-state guess from a reactant and a product** (M-TS TS.4,
-  QST2-style). On the Transition State calc type, pick a *Product* (a saved
+- **Transition-state guess from a reactant and a product** (M-TS TS.4).
+  On the Transition State calc type, pick a *Product* (a saved
   Geometry Opt result with the same atoms, or pasted XYZ): QuantUI aligns it
   to the current molecule, builds an IDPP-interpolated path (7 images by
   default), computes each image's energy, starts the Sella search from the
@@ -867,7 +911,7 @@ should be recomputed.
 - **NMR stick plot** with a ¹H/¹³C nucleus toggle, mirroring the existing
   IR/UV-Vis panels; UV-Vis gains λ min/max axis-bound inputs.
 - **Click-to-measure atom selection** on the Analysis-tab viewer — click 2, 3,
-  or 4 atoms to read a bond length, angle, or dihedral, GaussView-style
+  or 4 atoms to read a bond length, angle, or dihedral
   (py3Dmol only for now; the Plotly viewer shows an explanatory message
   instead of a silent no-op).
 - **Interactive XYZ input.** An atom-row builder and a cleanup-coordinates
@@ -1068,7 +1112,7 @@ should be recomputed.
 - **Tunable isosurface resolution** — Coarse/Medium/Fine/Very fine grids,
   remembered between launches.
 - **Live isosurface controls**: isovalue, opacity and a colour-scheme dropdown
-  (GaussView orange/blue, Avogadro/Jmol red/blue, journal yellow/blue, and
+  (orange/blue, Avogadro/Jmol red/blue, journal yellow/blue, and
   more). All three update the existing viewer without recomputing anything, so
   the orientation you rotated into is preserved.
 - **The isovalue is explained in chemical terms.** Beside the slider, QuantUI

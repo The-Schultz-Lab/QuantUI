@@ -54,8 +54,9 @@ Everything runs in your local Python kernel.
   <div class="feature-card__title">Exports &amp; History</div>
   <p class="feature-card__body">
     Every run auto-saves and replays later. Export XYZ, Molden, cube,
-    trajectories, a <code class="inline-code">.zip</code> bundle or a standalone
-    <code class="inline-code">.py</code> script.
+    trajectories, a <code class="inline-code">.zip</code> bundle, a standalone
+    <code class="inline-code">.py</code> script or a Gaussian-format
+    <code class="inline-code">.gjf</code> input.
   </p>
 </div>
 

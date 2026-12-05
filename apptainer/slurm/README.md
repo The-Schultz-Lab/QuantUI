@@ -82,6 +82,11 @@ unfinished ones.
   job resumes the search from its last step, never redoes a finished search,
   and keeps the frequency check's finished displacements; `results` prints
   the verdict (transition state, minimum, or higher-order saddle point).
+  `--product product.xyz` (same atoms in the same order as the input file,
+  the reactant) starts the search from the highest-energy image of an IDPP
+  path between the two, as the app's Product option does; `--option
+  n_images=N` (1-15, default 7) sets the image count. The guess is saved in
+  the job folder, so a resubmission does not rebuild it.
 - **IRC** (`--calc irc`, `--option max_steps=150` per direction) follows the
   reaction path both ways from a transition state, usually `--from` a
   Transition State job. A killed IRC starts over (each direction begins

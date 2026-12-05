@@ -1,14 +1,13 @@
 """Structure editing operations.
 
-GaussView-style edits on a :class:`~quantui.molecule.Molecule`, each
+Interactive structure edits on a :class:`~quantui.molecule.Molecule`, each
 returning a NEW molecule (the caller keeps the old one for undo):
 
 - set a bond length, bond angle or dihedral to a value — the group of atoms
-  on the moving side of the bond moves rigidly, as in GaussView's Modify
-  Bond/Angle/Dihedral;
+  on the moving side of the bond moves rigidly;
 - delete atoms; change an atom's element;
 - add one hydrogen to an atom, pointing away from its existing bonds
-  (GaussView "Add Valence", one H at a time).
+  (one H at a time).
 
 Atom indices are 0-based here; the UI shows 1-based numbers.
 

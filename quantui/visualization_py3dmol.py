@@ -205,7 +205,7 @@ def visualize_molecule_py3dmol(
 
     # 3Dmol.js now infers some metal-ligand contacts as covalent sticks,
     # which render as thick tapered spokes (ferrocene). Hide those and draw
-    # dashed coordination bonds ourselves (GaussView convention).
+    # dashed coordination bonds ourselves (the usual way to show them).
     decorate_py3dmol_coordination_bonds(view, molecule.atoms, molecule.coordinates)
 
     # Set background

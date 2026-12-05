@@ -30,12 +30,12 @@ _SILENT_BROAD_EXCEPT_BASELINE = {
     "app.py": 51,
     "app_analysis.py": 9,
     "app_builders.py": 1,
-    "app_exports.py": 7,
+    "app_exports.py": 6,
     "app_history.py": 21,
     "app_launcher.py": 1,
-    "app_runflow.py": 38,
+    "app_runflow.py": 36,
     "app_slurm.py": 4,
-    "app_visualization.py": 51,
+    "app_visualization.py": 47,
     "app_xyz_input.py": 5,
     "benchmarks.py": 2,
     "c_stderr.py": 5,
@@ -48,9 +48,8 @@ _SILENT_BROAD_EXCEPT_BASELINE = {
     "orbital_visualization.py": 2,
     "pes_scan.py": 1,
     "pubchem.py": 4,
-    "results_storage.py": 14,
+    "results_storage.py": 10,
     "slurm_ingest.py": 1,
-    "worker.py": 2,
     "worker_payload.py": 3,
     "xyz_input.py": 1,
 }
@@ -252,11 +251,16 @@ def test_no_bare_scf_kernel_outside_rescue_helper():
         download and run outside QuantUI — the "mf.kernel()" text there,
         including its own embedded rescue helper, is generated-script
         content, not a live call in this process).
+      - ``xcheck/reference.py`` (the backend cross-check's independent
+        reference recipes: plain PySCF on purpose, so they share no code
+        with what they audit, rescue helper included; DEC-032).
     """
     pattern = re.compile(r"\b(?:mf|_mf_d|mf_d)\.kernel\(")
     hits = []
     for path in SRC.rglob("*.py"):
         if path.name in ("scf_robust.py", "config.py"):
+            continue
+        if path.parent.name == "xcheck" and path.name == "reference.py":
             continue
         for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             code_part = line.split("#", 1)[0]  # ignore trailing comments

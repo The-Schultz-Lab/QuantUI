@@ -29,7 +29,7 @@ Nine calculation types, fourteen methods, fourteen basis sets.
 
 Available sets:
 
-`STO-3G` → `3-21G` → `6-31G` → `6-31G*` → `6-31+G*` → `6-31G**` → `6-31++G**` → `cc-pVDZ` → `aug-cc-pVDZ` → `cc-pVTZ` → `def2-SVP` → `def2-SVPD` → `def2-TZVP` → `LANL2DZ`
+`STO-3G` → `3-21G` → `6-31G` → `6-31G*` → `6-31+G*` → `6-31G**` → `6-31++G**` → `6-311G**` → `cc-pVDZ` → `aug-cc-pVDZ` → `cc-pVTZ` → `def2-SVP` → `def2-SVPD` → `def2-TZVP` → `LANL2DZ`
 
 !!! tip "Choosing a basis"
     - **STO-3G** — quick tests and demos

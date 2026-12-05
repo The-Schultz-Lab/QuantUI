@@ -363,6 +363,7 @@ def _cmd_submit(args: argparse.Namespace) -> int:
                 solvent=args.solvent,
                 options=extra_options,
                 preopt=args.preopt,
+                product=Path(args.product) if args.product else None,
             )
         except BatchInputError as exc:
             print(f"{request_path}: {exc}", file=sys.stderr)
@@ -573,6 +574,55 @@ def _cmd_install_launcher(args: argparse.Namespace) -> int:
     return install_launcher(
         Path(args.dest).expanduser(), image=args.image, force=args.force
     )
+
+
+def _cmd_xcheck(args: argparse.Namespace) -> int:
+    """Cross-check QuantUI's results against the backend run on its own.
+
+    Exit code 0 when every compared quantity agrees (or is a documented
+    allowance), 1 when any disagrees or a case errors, 2 for bad arguments.
+    """
+    from quantui.xcheck import cases_for, run_xcheck
+
+    if args.list:
+        for case in cases_for("full"):
+            print(
+                f"{case.case_id:32s} {case.tier:5s} {case.calc_type:13s} "
+                f"{case.method}/{case.basis}"
+            )
+        return 0
+    try:
+        report = run_xcheck(
+            args.tier,
+            ids=args.case or None,
+            engine=args.engine,
+            paths=args.path or None,
+            progress=(
+                None
+                if args.quiet
+                else lambda m: print(f"  running {m}", file=sys.stderr)
+            ),
+        )
+    except ValueError as exc:
+        print(f"quantui xcheck: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        Path(args.json).expanduser().write_text(report.to_json(), encoding="utf-8")
+    if args.markdown:
+        Path(args.markdown).expanduser().write_text(
+            report.to_markdown(), encoding="utf-8"
+        )
+    counts = ", ".join(f"{k} {v}" for k, v in report.counts.items() if v)
+    print(
+        f"xcheck {report.tier}/{report.engine}: {'PASS' if report.ok else 'FAIL'} ({counts})"
+    )
+    for row in report.rows:
+        if row.status in ("fail", "error", "missing"):
+            diff = "" if row.max_abs_diff is None else f" diff {row.max_abs_diff:.3g}"
+            print(
+                f"  {row.status.upper():7s} {row.case_id} [{row.path}] {row.quantity}{diff} {row.note}"
+            )
+    return 0 if report.ok else 1
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -842,6 +892,17 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     input_group.add_argument(
+        "--product",
+        default=None,
+        metavar="FILE.xyz",
+        help=(
+            "transition_state only: the product structure (same atoms in the "
+            "same order). The search starts from the highest-energy image of "
+            "an IDPP path from the input (reactant) to this product; "
+            "--option n_images=N sets the number of images (default 7)."
+        ),
+    )
+    input_group.add_argument(
         "--option",
         action="append",
         metavar="KEY=VALUE",
@@ -912,6 +973,51 @@ def _build_parser() -> argparse.ArgumentParser:
         "--running", action="store_true", help="Only jobs not finished yet."
     )
     jobs_parser.set_defaults(func=_cmd_jobs)
+
+    xcheck_parser = sub.add_parser(
+        "xcheck",
+        help="Check QuantUI's results against PySCF (or PyFock) run on its own.",
+        description=(
+            "Runs reference cases through QuantUI (batch worker and the app's "
+            "single-point path), reads the saved result.json, and compares "
+            "each quantity with the backend computed directly. Exit code 1 "
+            "on any disagreement."
+        ),
+    )
+    xcheck_parser.add_argument(
+        "--tier",
+        choices=("quick", "full"),
+        default="quick",
+        help="quick: seconds; full: minutes (includes quick). Default: quick.",
+    )
+    xcheck_parser.add_argument(
+        "--case", action="append", metavar="ID", help="Run only this case (repeatable)."
+    )
+    xcheck_parser.add_argument(
+        "--engine",
+        choices=("pyscf", "pyfock"),
+        default="pyscf",
+        help="Engine under audit. pyfock: single points via PyFock vs PySCF.",
+    )
+    xcheck_parser.add_argument(
+        "--path",
+        action="append",
+        choices=("worker", "session"),
+        help="QuantUI path(s) to audit (repeatable). Default: all.",
+    )
+    xcheck_parser.add_argument(
+        "--json", metavar="FILE", help="Write the full report as JSON."
+    )
+    xcheck_parser.add_argument(
+        "--markdown", metavar="FILE", help="Write the report as Markdown."
+    )
+    xcheck_parser.add_argument(
+        "--list", action="store_true", help="List the cases and exit."
+    )
+    xcheck_parser.add_argument(
+        "--quiet", action="store_true", help="No per-case progress."
+    )
+    xcheck_parser.set_defaults(func=_cmd_xcheck)
 
     launcher_parser = sub.add_parser(
         "install-launcher",
