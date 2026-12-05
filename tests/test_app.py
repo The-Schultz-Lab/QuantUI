@@ -1529,7 +1529,8 @@ class TestNMRWidgets:
         app = QuantUIApp()
         app.calc_type_dd.value = "NMR Shielding"
         app.calc_type_dd.value = "Single Point"
-        assert len(app.calc_extra_opts.children) == 0
+        # Only Single Point's own SCF options (stability / broken symmetry).
+        assert list(app.calc_extra_opts.children) == [app._scf_options_box]
 
 
 class TestReorganizationEnergyUI:
