@@ -7,6 +7,50 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- **Backend cross-check (`quantui xcheck`).** Runs reference cases through
+  QuantUI the way a student's calculation runs (the batch worker, and the
+  app's single-point path), reads the numbers back from the saved
+  `result.json`, and compares each with PySCF computed directly by
+  independent recipes that use only PySCF and NumPy: energies, HOMO-LUMO
+  gap, ⟨S²⟩, dipole, Mulliken and natural charges, the SCF class used,
+  frequencies, IR intensities, ZPE/H/S/G, TD-DFT excitations, oscillator and
+  rotatory strengths, NMR shieldings and shifts, and whether an optimized
+  geometry is a stationary point. A quick tier runs in the test suite, in
+  the CPU image's build test, and on a GPU node in `verify-gpu.sh` (GPU
+  results against the CPU reference); `--tier full` adds more functionals,
+  PCM, CCSD(T), NH₃ thermochemistry, ECD and NMR. Exit code 1 on any
+  disagreement.
+- **SCF stability check and broken-symmetry start** (Single Point, opt-in).
+  The stability check follows an internal instability to the lower solution
+  and, for RHF/RKS, reports how much lower a spin-polarized UHF/UKS solution
+  is (with its ⟨S²⟩). A broken-symmetry start converges a chosen high-spin
+  state, flips the spin on the listed atoms and starts the requested
+  low-spin calculation from it. Both also work as batch options.
+- **Thermochemistry symmetry-number override.** Set σ on the Frequency
+  setup or in the Analysis thermochemistry box; S and G are recomputed and
+  the card shows both the value used and the detected one.
+- **Reactant + product transition-state searches as batch jobs**
+  (`quantui submit … --calc transition_state --product P.xyz`, also
+  `quantui-batch`), with the interpolated guess cached for resubmission.
+- **Gaussian-format input export (`.gjf`)** from Results → Export and from
+  each saved result in History (built in memory as a download).
+- **6-311G\*\*** basis set.
+- **Spectrum options:** IR frequency scale factor, Lorentzian or Gaussian
+  band shape, transmittance axis; UV-Vis energy (eV) axis with
+  energy-space broadening.
+
+### Changed
+
+- Cluster Jobs: Cancel and Refresh run in the background, so the app stays
+  responsive while SLURM answers.
+- Open-shell (UHF/UKS) result cards now label the gap "HOMO-LUMO gap (both
+  spin channels)", which is what has been computed since 0.12.0; the
+  exported PySCF script prints the same gap (it printed the α-channel gap).
+- Internal: the app's run function is split into one helper per
+  calculation type; a few catch-all error handlers were narrowed.
+
 ## [0.12.0] - 2026-11-12
 
 This release also includes the fixes from a full codebase audit

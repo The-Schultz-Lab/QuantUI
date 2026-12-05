@@ -145,12 +145,23 @@ class ComputeSettings:
 
 
 @dataclass
+class UISettings:
+    """App-shell layout preferences."""
+
+    # Two-pane workspace: a persistent 3D viewer, view
+    # toolbar and atom list beside the tabs. Off falls back to the single
+    # column of tabs, with the viewer at the top of the Analysis tab.
+    workspace_layout: bool = True
+
+
+@dataclass
 class UserSettings:
     """Root user settings container — section-based for additive growth."""
 
     viz: VizSettings = field(default_factory=VizSettings)
     theme: ThemeSettings = field(default_factory=ThemeSettings)
     compute: ComputeSettings = field(default_factory=ComputeSettings)
+    ui: UISettings = field(default_factory=UISettings)
 
     @classmethod
     def load(cls, path: Path | None = None) -> UserSettings:
@@ -365,7 +376,26 @@ class UserSettings:
                     compute.freq_parallel,
                 )
 
-        return cls(viz=viz, theme=theme, compute=compute)
+        ui_section = data.get("ui", {})
+        if not isinstance(ui_section, dict):
+            _LOG.warning(
+                "Settings 'ui' section is not an object (got %s); " "using ui defaults",
+                type(ui_section).__name__,
+            )
+            ui_section = {}
+        ui = UISettings()
+        if "workspace_layout" in ui_section:
+            candidate_ws = ui_section["workspace_layout"]
+            if isinstance(candidate_ws, bool):
+                ui.workspace_layout = candidate_ws
+            else:
+                _LOG.warning(
+                    "Invalid ui.workspace_layout %r; using %r",
+                    candidate_ws,
+                    ui.workspace_layout,
+                )
+
+        return cls(viz=viz, theme=theme, compute=compute, ui=ui)
 
     def to_dict(self) -> dict:
         """Serialize to a dict for JSON storage with the current schema version."""
@@ -374,6 +404,7 @@ class UserSettings:
             "viz": asdict(self.viz),
             "theme": asdict(self.theme),
             "compute": asdict(self.compute),
+            "ui": asdict(self.ui),
         }
 
     def save(self, path: Path | None = None) -> None:

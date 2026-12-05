@@ -393,6 +393,10 @@ def apply_analysis_context(app: Any, ctx: Any) -> None:
     has_any = bool(app._ana_available)
     app._to_analysis_btn.layout.display = "" if has_any else "none"
     app._analysis_empty_html.layout.display = "none" if has_any else ""
+    # Workspace caption + atom-list charge columns follow the new result.
+    from quantui.app_workspace import on_analysis_context_applied
+
+    on_analysis_context_applied(app, ctx)
 
 
 def order_analysis_panels(app: Any) -> None:

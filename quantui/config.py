@@ -312,6 +312,16 @@ WIDGET_LAYOUT = {
 
 DESCRIPTION_WIDTH = "150px"
 
+# Two-pane workspace: the persistent 3D viewer beside the
+# tabs renders smaller than the 600×500 tab viewers so the tab pane keeps room
+# for its content. Below WORKSPACE_STACK_BELOW_PX of window width the two panes
+# stack (viewer on top) — see app_workspace.WORKSPACE_CSS.
+WORKSPACE_VIEWER_WIDTH: int = 440
+WORKSPACE_VIEWER_HEIGHT: int = 380
+WORKSPACE_STACK_BELOW_PX: int = 1100
+# Atom list scroll height (rows beyond this scroll inside the list).
+WORKSPACE_ATOM_LIST_MAX_HEIGHT = "240px"
+
 # ── External structure resolvers ─────────────────────────────────────────────
 # Network + throttle settings shared by the PubChem client (and, later, the
 # NCI CACTUS resolver). All timeouts/limits live here per constraint #5.

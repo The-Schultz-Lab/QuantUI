@@ -21,6 +21,11 @@ from quantui.app_builders import (
     _TRAJ_PNG_INBOX_CLASS,
     _VIB_PNG_INBOX_CLASS,
 )
+from quantui.app_workspace import (
+    finalize_viewer_html,
+    on_result_shown,
+    viewer_render_kwargs,
+)
 from quantui.downloads import download_link_html as _download_link_html
 from quantui.orbital_visualization import _GENERIC_CAPTURE_JS, _png_capture_controls
 from quantui.plotly_embed import figure_html as _plotly_figure_html
@@ -190,6 +195,8 @@ def show_result_3d(
                         _MOL_ANALYSIS_PNG_INBOX_CLASS if is_analysis_output else ""
                     ),
                     show_info=False,
+                    # Workspace pane size + atom labels (app_workspace).
+                    **(viewer_render_kwargs(app) if is_analysis_output else {}),
                 )
                 if is_analysis_output:
                     # Wires click-to-measure into the freshly
@@ -198,6 +205,7 @@ def show_result_3d(
                     from quantui.app_measurement import finalize_analysis_html
 
                     html = finalize_analysis_html(app, html, chosen)
+                    html = finalize_viewer_html(app, html, chosen)
                 app._set_html_output(extra_output, html)
             if is_analysis_output:
                 app._update_analysis_backend_label(chosen)
@@ -206,6 +214,7 @@ def show_result_3d(
     # preference-change re-render path can find it.
     if is_analysis_output:
         app._analysis_displayed_molecule = molecule
+        on_result_shown(app)
 
 
 def on_traj_expand(app: Any, change: dict[str, Any]) -> None:

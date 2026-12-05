@@ -1,0 +1,876 @@
+"""Persistent molecule workspace: a two-pane layout around the root tabs.
+
+Built from plain ipywidgets:
+
+- **Persistent viewer pane** — the Analysis tab's existing 3D viewer
+  (``app._analysis_mol_output`` with its click-to-measure panel) is *moved*,
+  not copied, into a pane beside the root tabs, so it stays on screen on every
+  tab. There is still one viewer and one 3D stack: the same render paths
+  (``app_visualization.show_result_3d`` / ``app._rerender_3d_views``) and the
+  same router task (``ANALYSIS_STRUCTURE_VIEW``) draw it. Before a result
+  exists it previews the molecule loaded on the Calculate tab.
+- **View toolbar** — style (two-way ``link`` to the Calculate tab's
+  ``viz_style_dd``, so there is one source of truth), atom-index labels,
+  reset view, and the existing Analysis backend toggle.
+- **Atom list** — read-only table (index, element, x/y/z, plus Mulliken / NPA
+  charge columns when the shown result has them).
+- **Status footer** — job state, the viewed molecule, the selection.
+
+Selection sync reuses the click-to-measure bridge (``app_measurement``): the
+pick chain ``app._measure_picks`` *is* the selection. A viewer click and an
+atom-list row click both write the atom index into the same hidden inbox
+Textarea, so both go through ``on_measure_inbox_changed``; every pick change
+calls :func:`sync_selection_views`, which redraws the list's highlighted rows
+and the footer. The 3D highlight is the measurement overlay
+(``push_highlight``), py3Dmol only.
+
+The layout can be switched off (System Settings → Workspace layout,
+``ui.workspace_layout``); the viewer block then sits at the top of the
+Analysis tab as before, still with the toolbar and atom list.
+"""
+
+from __future__ import annotations
+
+import html as _html
+import logging
+from typing import Any, Dict, Optional, Sequence
+
+import ipywidgets as widgets
+
+from quantui import theme as _theme
+from quantui.app_measurement import MEASURE_INBOX_CLASS, on_measure_clear
+from quantui.config import (
+    WORKSPACE_ATOM_LIST_MAX_HEIGHT,
+    WORKSPACE_STACK_BELOW_PX,
+    WORKSPACE_VIEWER_HEIGHT,
+    WORKSPACE_VIEWER_WIDTH,
+)
+
+logger = logging.getLogger(__name__)
+
+SHELL_CLASS = "quantui-ws-shell"
+PANE_CLASS = "quantui-ws-pane"
+MAIN_CLASS = "quantui-ws-main"
+TOOLBAR_CLASS = "quantui-ws-toolbar"
+ATOM_LIST_CLASS = "quantui-ws-atoms"
+FOOTER_CLASS = "quantui-ws-footer"
+
+# Short toolbar labels for the shared style values (viz_style_dd options).
+_STYLE_SHORT = {
+    "ball+stick": "Ball & stick",
+    "stick": "Stick",
+    "sphere": "VDW",
+    "line": "Line",
+}
+
+# Same chrome yellow as the 3D pick highlight (app_measurement), so a picked
+# row and a picked atom read as the same thing.
+_PICK_BADGE_BG = "#FFEA00"
+
+# The pane holds the viewer frame plus a little padding.
+_PANE_WIDTH_PX = WORKSPACE_VIEWER_WIDTH + 24
+
+WORKSPACE_CSS = f"""
+/* Two-pane workspace (app_workspace) ------------------------------------ */
+/* position:sticky (pane, footer) binds to the nearest ancestor with any
+   overflow other than visible. Widget boxes default to overflow:auto and the
+   notebook output area to auto/hidden, so between the shell and the page's
+   real scroller (Voila: #rendered_cells) everything is made visible. Scoped
+   with :has() to the output that holds the app; browsers without :has()
+   ignore the rule and the pane / footer simply scroll with the page. */
+.jp-OutputArea:has(.{SHELL_CLASS}),
+.jp-OutputArea-child:has(.{SHELL_CLASS}),
+.jp-OutputArea-output:has(.{SHELL_CLASS}),
+.jupyter-widgets.widget-box:has(.{SHELL_CLASS}),
+.{SHELL_CLASS} {{
+    overflow: visible !important;
+}}
+.widget-hbox.{SHELL_CLASS} {{
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 16px;
+}}
+.{PANE_CLASS} {{
+    flex: 0 0 {_PANE_WIDTH_PX}px;
+    width: {_PANE_WIDTH_PX}px;
+    max-width: 100%;
+    /* Stays in view while a long tab (IR, orbitals) scrolls beside it. */
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    /* Leaves room for the sticky footer; taller content scrolls inside. */
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    z-index: 2;
+    background: var(--q-page-bg);
+    padding-right: 4px;
+}}
+/* Inside the height-capped pane no block may shrink: widget boxes are
+   overflow:auto, so a shrunk one clips its own content. */
+.{PANE_CLASS} > *,
+.{PANE_CLASS} .widget-vbox > * {{
+    flex-shrink: 0;
+}}
+.{MAIN_CLASS} {{
+    flex: 1 1 0;
+    min-width: 0;
+}}
+@media (max-width: {WORKSPACE_STACK_BELOW_PX - 1}px) {{
+    /* Narrow window (Chromebook, small Voila tab): viewer on top, tabs below. */
+    .widget-hbox.{SHELL_CLASS} {{
+        flex-direction: column !important;
+        align-items: stretch;
+    }}
+    .{PANE_CLASS} {{
+        position: static;
+        flex: 0 0 auto;
+        width: 100%;
+        max-height: none;
+        overflow-y: visible;
+    }}
+    .{MAIN_CLASS} {{
+        /* flex-basis 0 in a column would collapse the tabs to zero height. */
+        flex: 0 0 auto;
+    }}
+}}
+.{TOOLBAR_CLASS} .widget-toggle-buttons .widget-toggle-button {{
+    font-size: 12px;
+    padding: 0 6px;
+}}
+.{ATOM_LIST_CLASS} table {{
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}}
+.{ATOM_LIST_CLASS} th {{
+    position: sticky;
+    top: 0;
+    background: var(--q-bg-panel);
+    color: var(--q-text-muted);
+    font-weight: 600;
+    text-align: right;
+    padding: 3px 6px;
+    border-bottom: 1px solid var(--q-border);
+}}
+.{ATOM_LIST_CLASS} td {{
+    text-align: right;
+    padding: 2px 6px;
+    color: var(--q-text-body);
+    border-bottom: 1px solid var(--q-surface-muted-bg);
+    cursor: pointer;
+    white-space: nowrap;
+}}
+.{ATOM_LIST_CLASS} th:nth-child(2), .{ATOM_LIST_CLASS} td:nth-child(2) {{
+    text-align: left;
+}}
+.{ATOM_LIST_CLASS} tr[data-atom]:hover td {{
+    background: var(--q-surface-muted-bg);
+}}
+.{ATOM_LIST_CLASS} tr.is-picked td {{
+    background: var(--q-surface-info-bg);
+    color: var(--q-text-strong);
+    font-weight: 600;
+}}
+.quantui-ws-pick {{
+    display: inline-block;
+    min-width: 14px;
+    padding: 0 3px;
+    margin-right: 3px;
+    border-radius: 7px;
+    background: {_PICK_BADGE_BG};
+    color: #1e293b;
+    font-size: 10px;
+    text-align: center;
+}}
+.{FOOTER_CLASS} {{
+    /* A status bar: pinned to the bottom of the window while it scrolls. */
+    position: sticky;
+    /* Sticky offsets are measured inside the scroller's padding; reach into
+       it so page content does not show through below the bar. */
+    bottom: -16px;
+    padding-bottom: 16px;
+    z-index: 3;
+    background: var(--q-bg-panel);
+    border-top: 1px solid var(--q-border);
+    margin-top: 6px;
+}}
+"""
+
+# Row click → the measure inbox (the same transport as a viewer click; see
+# app_measurement.inject_click_js). Event delegation on the table, so one
+# handler serves every row; single quotes only — it sits in a "-quoted
+# attribute. widgets.HTML assigns innerHTML, which keeps inline handlers.
+_ROW_CLICK_JS = (
+    "var r=event.target.closest('tr[data-atom]');if(!r){return;}"
+    f"var b=document.querySelector('.{MEASURE_INBOX_CLASS} textarea');"
+    "if(!b){return;}"
+    "b.value=r.getAttribute('data-atom');"
+    "b.dispatchEvent(new Event('input',{bubbles:true}));"
+)
+
+# Remember the freshly rendered viewer's camera so "Reset view" can return
+# to it without a Python re-render (which would rebuild the viewer).
+_HOME_VIEW_JS = """
+(function(){
+  var U="__UID__";
+  function a(){
+    var v=window["viewer_"+U];
+    if(!v){ setTimeout(a,50); return; }
+    var home=v.getView();
+    window.__quantuiWorkspaceReset=function(){
+      var w=window["viewer_"+U];
+      if(w){ w.setView(home); w.render(); }
+    };
+  }
+  a();
+})();
+"""
+
+_RESET_PUSH_JS = (
+    "(function(){var n=0;function go(){n++;"
+    "var f=window.__quantuiWorkspaceReset;"
+    "if(f){f();}else if(n<40){setTimeout(go,50);}}go();})();"
+)
+
+_SCROLL_PUSH_JS = (
+    "(function(){var n=0;function go(){n++;"
+    "var r=document.querySelector('.%s tr[data-atom=\"%d\"]');"
+    "if(r){r.scrollIntoView({block:'nearest'});}"
+    "else if(n<20){setTimeout(go,50);}}go();})();"
+)
+
+
+# ---------------------------------------------------------------------------
+# State helpers
+# ---------------------------------------------------------------------------
+
+
+def workspace_enabled(app: Any) -> bool:
+    """True when the two-pane layout is active."""
+    return bool(getattr(app, "_ws_enabled", False))
+
+
+def labels_enabled(app: Any) -> bool:
+    """True when the toolbar's atom-index labels toggle is on."""
+    tb = getattr(app, "_ws_labels_tb", None)
+    return bool(isinstance(tb, widgets.ToggleButton) and tb.value)
+
+
+def viewer_render_kwargs(app: Any) -> Dict[str, Any]:
+    """Extra ``render_molecule_html`` kwargs for the Analysis/workspace viewer.
+
+    The pane is narrower than a tab, so the viewer renders smaller there; the
+    single-column fallback keeps the original 600×500 size.
+    """
+    kwargs: Dict[str, Any] = {"show_atom_indices": labels_enabled(app)}
+    if workspace_enabled(app):
+        kwargs["width"] = WORKSPACE_VIEWER_WIDTH
+        kwargs["height"] = WORKSPACE_VIEWER_HEIGHT
+    return kwargs
+
+
+def _viewed_molecule(app: Any) -> Any:
+    return getattr(app, "_analysis_displayed_molecule", None)
+
+
+def _picks(app: Any) -> list:
+    raw = getattr(app, "_measure_picks", None)
+    return list(raw) if isinstance(raw, (list, tuple)) else []
+
+
+# ---------------------------------------------------------------------------
+# Pure HTML builders (unit-testable without an app)
+# ---------------------------------------------------------------------------
+
+
+def _fmt_charge(value: Any) -> str:
+    try:
+        return f"{float(value):+.3f}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def atom_list_html(
+    molecule: Any,
+    picks: Sequence[int] = (),
+    *,
+    mulliken: Optional[Sequence[float]] = None,
+    npa: Optional[Sequence[float]] = None,
+) -> str:
+    """Read-only atom table: 1-based index, element, x/y/z (Å), charges.
+
+    Picked atoms (0-based ``picks``) are highlighted and carry their pick
+    order, matching the numbered chain the measurement readout describes.
+    Charge columns appear only when given and the right length.
+    """
+    if molecule is None:
+        return (
+            f'<div style="color:{_theme.css.TEXT_MUTED};font-size:12px;'
+            'padding:6px 2px;font-style:italic">No structure to list yet.</div>'
+        )
+    atoms = list(getattr(molecule, "atoms", []) or [])
+    coords = list(getattr(molecule, "coordinates", []) or [])
+    n = len(atoms)
+    cols = [("#", ""), ("El", ""), ("x (Å)", ""), ("y (Å)", ""), ("z (Å)", "")]
+    mull = list(mulliken) if mulliken is not None and len(mulliken) == n else None
+    npa_l = list(npa) if npa is not None and len(npa) == n else None
+    if mull is not None:
+        cols.append(("q Mulliken", "Mulliken partial charge (e)"))
+    if npa_l is not None:
+        cols.append(("q NPA", "Natural population analysis charge (e)"))
+    order = {int(p): k + 1 for k, p in enumerate(picks)}
+    head = "".join(
+        f'<th title="{_html.escape(tip)}">{_html.escape(name)}</th>'
+        for name, tip in cols
+    )
+    rows = []
+    for i in range(n):
+        x, y, z = (float(c) for c in coords[i])
+        badge = f'<span class="quantui-ws-pick">{order[i]}</span>' if i in order else ""
+        cells = [
+            f"{badge}{i + 1}",
+            _html.escape(str(atoms[i])),
+            f"{x:.4f}",
+            f"{y:.4f}",
+            f"{z:.4f}",
+        ]
+        if mull is not None:
+            cells.append(_fmt_charge(mull[i]))
+        if npa_l is not None:
+            cells.append(_fmt_charge(npa_l[i]))
+        cls = ' class="is-picked"' if i in order else ""
+        rows.append(
+            f'<tr data-atom="{i}"{cls}>' + "".join(f"<td>{c}</td>" for c in cells)
+        )
+    return (
+        f'<table onclick="{_ROW_CLICK_JS}">'
+        f"<thead><tr>{head}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+    )
+
+
+def selection_text(molecule: Any, picks: Sequence[int]) -> str:
+    """Footer text for the current selection (plain text, unescaped)."""
+    if molecule is None or not picks:
+        return "Selected: none — click an atom or a row"
+    from quantui.measurement import atom_label, describe_picks
+
+    try:
+        if len(picks) == 1:
+            i = int(picks[0])
+            x, y, z = (float(c) for c in molecule.coordinates[i])
+            return f"Selected: {atom_label(molecule, i)} ({x:.3f}, {y:.3f}, {z:.3f} Å)"
+        return "Selected: " + describe_picks(molecule, picks).removeprefix("Picked: ")
+    except (IndexError, ValueError, ZeroDivisionError) as exc:
+        logger.debug("selection text failed: %s", exc)
+        return "Selected: " + ", ".join(str(int(p) + 1) for p in picks)
+
+
+_JOB_COLORS = {
+    "idle": _theme.css.TEXT_SUBTLE,
+    "running": _theme.css.ACCENT_WARNING,
+    "done": _theme.css.ACCENT_SUCCESS,
+    "failed": _theme.css.ACCENT_ERROR,
+}
+
+
+def job_state(app: Any) -> tuple[str, str]:
+    """(key, label) for the current job: idle / running / done / failed.
+
+    Read from the existing run state — ``_calc_running`` and the step
+    indicator's last two steps (run, results) — rather than a second copy.
+    """
+    if bool(getattr(app, "_calc_running", False)):
+        calc = getattr(getattr(app, "calc_type_dd", None), "value", "") or ""
+        return "running", f"Running {calc}".strip() + "…"
+    states = list(getattr(getattr(app, "step_progress", None), "_states", []) or [])
+    if len(states) > 2 and states[2] == "fail":
+        return "failed", "Failed"
+    if len(states) > 3 and states[3] == "done":
+        return "done", "Done"
+    return "idle", "Idle"
+
+
+def footer_html(app: Any) -> str:
+    """The status bar: job state · viewed molecule · selection."""
+    key, label = job_state(app)
+    color = _JOB_COLORS.get(key, _theme.css.TEXT_SUBTLE)
+    parts = [
+        f'<span style="color:{color};font-weight:600" title="Job status">'
+        f"&#9679; {_html.escape(label)}</span>"
+    ]
+    mol = _viewed_molecule(app)
+    if mol is not None:
+        n = len(getattr(mol, "atoms", []) or [])
+        source = getattr(app, "_ws_source", None)
+        tag = {"result": "result", "input": "input"}.get(str(source), "")
+        parts.append(
+            f'<span><b style="color:{_theme.css.TEXT_STRONG}">'
+            f"{_html.escape(mol.get_formula())}</b> · {n} atom"
+            f"{'s' if n != 1 else ''} · charge {int(getattr(mol, 'charge', 0))} · "
+            f"mult {int(getattr(mol, 'multiplicity', 1))}"
+            + (
+                f' <span style="color:{_theme.css.TEXT_SUBTLE}">({tag})</span>'
+                if tag
+                else ""
+            )
+            + "</span>"
+        )
+        parts.append(f"<span>{_html.escape(selection_text(mol, _picks(app)))}</span>")
+    else:
+        parts.append(
+            f'<span style="color:{_theme.css.TEXT_SUBTLE}">No molecule loaded</span>'
+        )
+    return (
+        '<div style="display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;'
+        f'font-size:12px;color:{_theme.css.TEXT_BODY};padding:4px 10px">'
+        + "".join(parts)
+        + "</div>"
+    )
+
+
+def caption_html(app: Any) -> str:
+    """One line above the viewer saying what it shows."""
+    mol = _viewed_molecule(app)
+    source = getattr(app, "_ws_source", None)
+    style = f"font-size:12px;color:{_theme.css.TEXT_SECONDARY};margin:2px 0 4px"
+    if mol is None:
+        text = "No structure yet — load a molecule on the Calculate tab."
+    elif source == "input":
+        text = (
+            f"Input structure <b>{_html.escape(mol.get_formula())}</b> — run a "
+            "calculation to analyse it."
+        )
+    else:
+        label = str(getattr(app, "_ws_result_label", "") or mol.get_formula())
+        text = f"Result: <b>{_html.escape(label)}</b>"
+    return f'<div style="{style}">{text}</div>'
+
+
+# ---------------------------------------------------------------------------
+# Construction + layout
+# ---------------------------------------------------------------------------
+
+
+def build_workspace(app: Any, *, layout_fn: Any, enabled: bool = True) -> None:
+    """Build the toolbar, atom list, footer and the two-pane shell.
+
+    Must run after ``_assemble_tabs`` built ``root_tab`` and after the
+    Analysis tab built ``_ana_viewer_row`` (the viewer + measure panel).
+    """
+    safe = getattr(app, "_safe_cb", lambda f: f)
+
+    # ── View toolbar ──────────────────────────────────────────────────────
+    style_dd = app.viz_style_dd
+    app._ws_style_tb = widgets.ToggleButtons(
+        options=[
+            (_STYLE_SHORT.get(value, str(label)), value)
+            for label, value in style_dd.options
+        ],
+        value=style_dd.value,
+        disabled=style_dd.disabled,
+        tooltips=[
+            "Balls and sticks",
+            "Sticks only",
+            "Space-filling van der Waals spheres",
+            "Thin lines",
+        ][: len(style_dd.options)],
+        style={"button_width": "auto"},
+        layout=layout_fn(margin="0"),
+    )
+    # One source of truth: the toolbar edits the Calculate tab's style
+    # dropdown (whose observer sets app._viz_style and re-renders).
+    app._ws_style_link = widgets.link((style_dd, "value"), (app._ws_style_tb, "value"))
+    app._ws_labels_tb = widgets.ToggleButton(
+        value=False,
+        description="Labels",
+        icon="tag",
+        tooltip="Show atom numbers (1-based, as in the atom list) in the viewers",
+        disabled=style_dd.disabled,
+        layout=layout_fn(width="84px"),
+    )
+    app._ws_reset_btn = widgets.Button(
+        description="Reset view",
+        icon="crosshairs",
+        tooltip="Return the 3D view to its starting orientation and zoom",
+        layout=layout_fn(width="104px"),
+    )
+    toolbar_items: list[Any] = [app._ws_style_tb, app._ws_labels_tb, app._ws_reset_btn]
+    backend_tb = getattr(app, "viz_backend_toggle_ana", None)
+    if backend_tb is not None:
+        backend_tb.layout.margin = "0"
+        toolbar_items.append(backend_tb)
+        # The old "Backend:" row beside the viewer is now in the toolbar.
+        _drop_child(app._ana_viewer_row, getattr(app, "_ana_backend_row", None))
+    app._ws_toolbar = widgets.HBox(
+        toolbar_items,
+        layout=layout_fn(
+            flex_flow="row wrap", align_items="center", gap="4px 6px", margin="0 0 4px"
+        ),
+    )
+    app._ws_toolbar.add_class(TOOLBAR_CLASS)
+
+    # ── Caption, atom list ────────────────────────────────────────────────
+    app._ws_caption = widgets.HTML(value=caption_html(app))
+    app._ws_atom_count = widgets.HTML(value="")
+    app._ws_atom_clear_btn = widgets.Button(
+        description="Clear selection",
+        icon="times",
+        tooltip="Deselect all atoms (also clears the measurement)",
+        layout=layout_fn(width="130px", height="26px"),
+    )
+    app._ws_atom_html = widgets.HTML(
+        value=atom_list_html(None),
+        layout=layout_fn(
+            max_height=WORKSPACE_ATOM_LIST_MAX_HEIGHT,
+            overflow="auto",
+            border=f"1px solid {_theme.css.BORDER}",
+            margin="2px 0 0",
+        ),
+    )
+    app._ws_atom_html.add_class(ATOM_LIST_CLASS)
+    app._ws_js_bridge = widgets.Output(
+        layout=layout_fn(width="0px", height="0px", visibility="hidden")
+    )
+    app._ws_atom_box = widgets.VBox(
+        [
+            widgets.HBox(
+                [app._ws_atom_count, app._ws_atom_clear_btn],
+                layout=layout_fn(
+                    justify_content="space-between",
+                    align_items="center",
+                    margin="6px 0 0",
+                ),
+            ),
+            app._ws_atom_html,
+            app._ws_js_bridge,
+        ]
+    )
+
+    # The block that moves between the pane and the Analysis tab.
+    app._ws_viewer_block = widgets.VBox(
+        [app._ws_toolbar, app._ws_caption, app._ana_viewer_row, app._ws_atom_box],
+        layout=layout_fn(margin="0 0 8px"),
+    )
+
+    # ── Footer + shell ────────────────────────────────────────────────────
+    app._ws_footer = widgets.HTML(value=footer_html(app))
+    app._ws_footer.add_class(FOOTER_CLASS)
+    app._ws_pane = widgets.VBox(layout=layout_fn(min_width="0"))
+    app._ws_pane.add_class(PANE_CLASS)
+    app._ws_main = widgets.VBox([app.root_tab], layout=layout_fn(min_width="0"))
+    app._ws_main.add_class(MAIN_CLASS)
+    app._ws_row = widgets.HBox([app._ws_main], layout=layout_fn(width="100%"))
+    app._ws_row.add_class(SHELL_CLASS)
+    app._ws_shell = widgets.VBox([app._ws_row, app._ws_footer])
+
+    # ── Wiring ────────────────────────────────────────────────────────────
+    app._ws_labels_tb.observe(
+        safe(lambda ch: on_labels_toggled(app, ch)), names="value"
+    )
+    app._ws_reset_btn.on_click(lambda _b: on_reset_view(app))
+    app._ws_atom_clear_btn.on_click(lambda _b: on_measure_clear(app))
+    layout_cb = getattr(app, "workspace_layout_cb", None)
+    if layout_cb is not None:
+        layout_cb.observe(
+            safe(lambda ch: on_workspace_layout_changed(app, ch)), names="value"
+        )
+    # Footer job state follows the existing run state. These widgets change
+    # exactly at run start / end / failure; the activity light is NOT
+    # observed: _safe_cb itself pulses it, which would loop.
+    for w, trait in (
+        (getattr(getattr(app, "step_progress", None), "widget", None), "value"),
+        (getattr(app, "run_btn", None), "disabled"),
+        (getattr(app, "cancel_btn", None), "disabled"),
+        (getattr(app, "charge_si", None), "value"),
+        (getattr(app, "mult_si", None), "value"),
+    ):
+        if isinstance(w, widgets.Widget) and w.has_trait(trait):
+            w.observe(safe(lambda _ch: refresh_footer(app)), names=trait)
+
+    app._ws_enabled = False
+    app._ws_source = None
+    apply_workspace_layout(app, enabled, rerender=False)
+
+
+def _drop_child(box: Any, child: Any) -> None:
+    """Remove *child* from *box* (and from any box nested inside it)."""
+    if box is None or child is None or not hasattr(box, "children"):
+        return
+    kids = list(box.children)
+    if child in kids:
+        kids.remove(child)
+        box.children = tuple(kids)
+        return
+    for k in kids:
+        _drop_child(k, child)
+
+
+def apply_workspace_layout(app: Any, enabled: bool, *, rerender: bool = True) -> None:
+    """Place the viewer block in the side pane (on) or the Analysis tab (off)."""
+    block = app._ws_viewer_block
+    panel = app.analysis_tab_panel
+    row = getattr(app, "_ana_viewer_row", None)
+    kids = [c for c in panel.children if c is not block and c is not row]
+    if enabled:
+        panel.children = tuple(kids)
+        app._ws_pane.children = (block,)
+        app._ws_row.children = (app._ws_pane, app._ws_main)
+    else:
+        app._ws_pane.children = ()
+        app._ws_row.children = (app._ws_main,)
+        ctx_lbl = getattr(app, "_analysis_context_lbl", None)
+        at = kids.index(ctx_lbl) + 1 if ctx_lbl in kids else 0
+        kids.insert(at, block)
+        panel.children = tuple(kids)
+    app._ws_enabled = bool(enabled)
+    app._ws_caption.layout.display = "" if enabled else "none"
+    if not rerender:
+        return
+    if not enabled and getattr(app, "_ws_source", None) == "input":
+        # The single-column layout shows results only, as before.
+        app._clear_output_widget(app._analysis_mol_output)
+        app._analysis_displayed_molecule = None
+        app._ws_source = None
+        from quantui.app_measurement import reset_picks
+
+        reset_picks(app)
+    elif enabled and _viewed_molecule(app) is None:
+        show_input_preview(app)
+    elif _viewed_molecule(app) is not None:
+        # The viewer changes size with the layout.
+        render_viewer(app, keep_picks=True)
+    refresh_workspace(app)
+
+
+def on_workspace_layout_changed(app: Any, change: dict) -> None:
+    """Settings checkbox: persist and re-arrange live."""
+    enabled = bool((change or {}).get("new"))
+    settings = getattr(app, "_user_settings", None)
+    if settings is not None:
+        settings.ui.workspace_layout = enabled
+        settings.save()
+    try:
+        from quantui import calc_log as _clog
+
+        _clog.log_event("workspace_layout_changed", f"enabled={enabled}")
+    except OSError as exc:
+        logger.debug("workspace layout log failed: %s", exc)
+    apply_workspace_layout(app, enabled)
+
+
+# ---------------------------------------------------------------------------
+# Rendering the (single) Analysis / workspace viewer
+# ---------------------------------------------------------------------------
+
+
+def finalize_viewer_html(app: Any, html: str, backend: Any) -> str:
+    """Append the Reset-view camera snapshot to a py3Dmol viewer's HTML."""
+    if str(backend) != "py3dmol":
+        return html
+    import re
+
+    m = re.search(r"3dmolviewer_(\w+)", html)
+    if m is None:
+        return html
+    return f"{html}<script>{_HOME_VIEW_JS.replace('__UID__', m.group(1))}</script>"
+
+
+def render_viewer(app: Any, molecule: Any = None, *, keep_picks: bool) -> bool:
+    """(Re)draw the Analysis/workspace viewer through the router.
+
+    Same task, render function, PNG-capture slot and click-to-measure wiring
+    as ``app_visualization.show_result_3d``'s Analysis branch. Returns True
+    when something was rendered.
+    """
+    import quantui.app as _app_mod
+    from quantui.app_builders import _MOL_ANALYSIS_PNG_INBOX_CLASS
+    from quantui.app_measurement import finalize_analysis_html
+    from quantui.app_visualization import _viz_render_event
+    from quantui.viz_backend_router import VizTask
+
+    render_fn = getattr(_app_mod, "_render_molecule_html", None)
+    mol = molecule if molecule is not None else _viewed_molecule(app)
+    out = getattr(app, "_analysis_mol_output", None)
+    if render_fn is None or mol is None or out is None:
+        return False
+    chosen = app._resolve_backend(VizTask.ANALYSIS_STRUCTURE_VIEW)
+    if chosen is None:
+        return False
+    with _viz_render_event(app, task="analysis_structure_view", backend=str(chosen)):
+        html = render_fn(
+            mol,
+            backend=str(chosen),
+            style=app._viz_style,
+            lighting=app._viz_lighting,
+            bgcolor=app._plotly_theme_colors()["scene_bgcolor"],
+            capture_class=_MOL_ANALYSIS_PNG_INBOX_CLASS,
+            show_info=False,
+            **viewer_render_kwargs(app),
+        )
+        html = finalize_analysis_html(app, html, chosen, keep_picks=keep_picks)
+        html = finalize_viewer_html(app, html, chosen)
+        app._set_html_output(out, html)
+    app._analysis_displayed_molecule = mol
+    app._update_analysis_backend_label(chosen)
+    return True
+
+
+def show_input_preview(app: Any, *, force: bool = False) -> None:
+    """Show the Calculate-tab molecule in the workspace viewer.
+
+    Only in the two-pane layout (the single-column fallback keeps the old
+    "result only" Analysis viewer), and never over a result unless *force*
+    (a new run starting: its result replaces the input when it lands).
+    """
+    if not workspace_enabled(app):
+        return
+    mol = getattr(app, "_molecule", None)
+    if mol is None:
+        return
+    if getattr(app, "_ws_source", None) == "result" and not force:
+        refresh_footer(app)
+        return
+    app._ws_source = "input"
+    app._ws_result_label = ""
+    if not render_viewer(app, mol, keep_picks=False):
+        app._analysis_displayed_molecule = mol
+    refresh_workspace(app)
+
+
+def on_result_shown(app: Any) -> None:
+    """``show_result_3d`` drew a result into the viewer."""
+    app._ws_source = "result"
+    refresh_workspace(app)
+
+
+def on_analysis_context_applied(app: Any, ctx: Any) -> None:
+    """End of ``apply_analysis_context``: result label + charge columns."""
+    try:
+        from quantui.app_analysis import _analysis_heading_label
+
+        app._ws_result_label = _analysis_heading_label(ctx)
+    except (AttributeError, TypeError, ValueError) as exc:
+        logger.debug("workspace result label failed: %s", exc)
+        app._ws_result_label = str(getattr(ctx, "formula", "") or "")
+    refresh_workspace(app)
+
+
+# ---------------------------------------------------------------------------
+# Refresh
+# ---------------------------------------------------------------------------
+
+
+def _has_workspace(app: Any) -> bool:
+    return isinstance(getattr(app, "_ws_atom_html", None), widgets.HTML)
+
+
+def refresh_footer(app: Any) -> None:
+    footer = getattr(app, "_ws_footer", None)
+    if isinstance(footer, widgets.HTML):
+        footer.value = footer_html(app)
+
+
+def _refresh_atom_list(app: Any) -> None:
+    mol = _viewed_molecule(app)
+    mull = npa = None
+    if getattr(app, "_ws_source", None) == "result":
+        mull = getattr(app, "_last_mulliken_charges", None)
+        npa = getattr(app, "_last_npa_charges", None)
+    app._ws_atom_html.value = atom_list_html(mol, _picks(app), mulliken=mull, npa=npa)
+    n = len(getattr(mol, "atoms", []) or []) if mol is not None else 0
+    hint = " · click a row or an atom in the viewer" if n else ""
+    app._ws_atom_count.value = (
+        f'<span style="font-size:13px;font-weight:600;color:{_theme.css.TEXT_BODY}">'
+        f"Atoms ({n})</span>"
+        f'<span style="font-size:12px;color:{_theme.css.TEXT_SUBTLE}">{hint}</span>'
+    )
+
+
+def refresh_workspace(app: Any) -> None:
+    """Redraw caption, atom list and footer from the current app state."""
+    if not _has_workspace(app):
+        return
+    app._ws_caption.value = caption_html(app)
+    _refresh_atom_list(app)
+    refresh_footer(app)
+
+
+def sync_selection_views(app: Any) -> None:
+    """The pick chain changed: re-highlight list rows, update the footer.
+
+    Called by app_measurement for every change (viewer click, row click,
+    Clear, viewer re-render).
+    """
+    if not _has_workspace(app):
+        return
+    _refresh_atom_list(app)
+    refresh_footer(app)
+    picks = _picks(app)
+    if picks:
+        _push_js(app, _SCROLL_PUSH_JS % (ATOM_LIST_CLASS, int(picks[-1])))
+
+
+def _push_js(app: Any, js: str) -> None:
+    bridge = getattr(app, "_ws_js_bridge", None)
+    if not isinstance(bridge, widgets.Output):
+        return
+    from IPython.display import Javascript, display
+
+    try:
+        bridge.clear_output(wait=True)
+        with bridge:
+            display(Javascript(js))
+    except Exception as exc:  # noqa: BLE001 — a cosmetic push must never raise
+        logger.debug("workspace JS push failed: %s", exc)
+
+
+# ---------------------------------------------------------------------------
+# Toolbar handlers
+# ---------------------------------------------------------------------------
+
+
+def on_labels_toggled(app: Any, change: dict) -> None:
+    """Atom-number labels on/off: redraw the structure viewers, keep picks."""
+    _ = change
+    app._rerender_3d_views(keep_picks=True)
+
+
+def on_reset_view(app: Any) -> None:
+    """Back to the starting camera: client-side for py3Dmol, redraw otherwise."""
+    from quantui.viz_backend_router import VizTask
+
+    if _viewed_molecule(app) is None:
+        return
+    chosen = app._resolve_backend(VizTask.ANALYSIS_STRUCTURE_VIEW)
+    if str(chosen) == "py3dmol":
+        _push_js(app, _RESET_PUSH_JS)
+    else:
+        render_viewer(app, keep_picks=True)
+
+
+__all__ = [
+    "ATOM_LIST_CLASS",
+    "FOOTER_CLASS",
+    "PANE_CLASS",
+    "SHELL_CLASS",
+    "WORKSPACE_CSS",
+    "apply_workspace_layout",
+    "atom_list_html",
+    "build_workspace",
+    "caption_html",
+    "finalize_viewer_html",
+    "footer_html",
+    "job_state",
+    "labels_enabled",
+    "on_analysis_context_applied",
+    "on_result_shown",
+    "refresh_workspace",
+    "render_viewer",
+    "selection_text",
+    "show_input_preview",
+    "sync_selection_views",
+    "viewer_render_kwargs",
+    "workspace_enabled",
+]

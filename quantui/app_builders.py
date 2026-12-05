@@ -182,6 +182,7 @@ def build_status_panel(
     slurm_job_root: str = "",
     slurm_job_root_env_locked: bool = False,
     slurm_job_root_effective: str = "",
+    workspace_layout: bool = True,
 ) -> None:
     """Build the System Settings tab panel."""
     cores, mem_gb = get_session_resources_fn()
@@ -327,6 +328,21 @@ def build_status_panel(
         f'<div style="font-size:12px;color:{_theme.css.TEXT_SLATE_DARK};margin-top:8px;'
         'margin-bottom:0px">Default 3D backend '
         "</div>"
+    )
+    # Two-pane workspace on/off — persisted in ui.*; the
+    # handler (app_workspace.on_workspace_layout_changed) re-arranges live.
+    workspace_label = widgets.HTML(
+        f'<div style="font-size:12px;color:{_theme.css.TEXT_SLATE_DARK};margin-top:12px;'
+        'margin-bottom:0px">Workspace layout '
+        f'<span style="color:{_theme.css.TEXT_SUBTLE};font-size:12px">'
+        "(3D viewer, view toolbar and atom list beside the tabs; off puts the "
+        "viewer back at the top of the Analysis tab)</span></div>"
+    )
+    app.workspace_layout_cb = widgets.Checkbox(
+        value=bool(workspace_layout),
+        description="Two-pane workspace",
+        indent=False,
+        layout=layout_fn(width="320px", margin="2px 0 0 0"),
     )
     engine_options = [
         ("Automatic (PySCF preferred)", "auto"),
@@ -515,6 +531,8 @@ def build_status_panel(
             settings_html,
             viz_backend_label,
             app.viz_default_backend_dd,
+            workspace_label,
+            app.workspace_layout_cb,
             engine_label,
             app.quantum_engine_dd,
             app.quantum_engine_note,
@@ -4027,22 +4045,28 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     )
     app._build_ana_switcher()
 
-    # Viewer beside Measurement.
+    # Viewer beside Measurement. (app_workspace moves the backend toggle into
+    # its view toolbar and drops this row.)
+    app._ana_backend_row = ana_backend_row
     ana_right: list[Any] = [app._measure_panel]
     if ana_backend_row is not None:
         ana_right.append(ana_backend_row)
+    # Kept as an attribute: app_workspace wraps this row (with the view
+    # toolbar and atom list) into the viewer block that lives either in the
+    # persistent workspace pane or here at the top of the Analysis tab.
+    app._ana_viewer_row = side_by_side(
+        [
+            app._analysis_mol_output,
+            app._mol_analysis_png_status,
+            app._mol_analysis_png_inbox,
+        ],
+        ana_right,
+        layout_fn=layout_fn,
+    )
     ana_children = [
         app._analysis_scroll_bridge,
         app._analysis_context_lbl,
-        side_by_side(
-            [
-                app._analysis_mol_output,
-                app._mol_analysis_png_status,
-                app._mol_analysis_png_inbox,
-            ],
-            ana_right,
-            layout_fn=layout_fn,
-        ),
+        app._ana_viewer_row,
     ]
     ana_children.extend(
         [
