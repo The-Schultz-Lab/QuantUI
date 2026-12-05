@@ -35,6 +35,10 @@ import quantui.calc_log as _calc_log
 import quantui.issue_tracker as _issue_tracker
 from quantui import molecule_library as _ml
 from quantui import theme as _theme
+from quantui.app_a11y import A11Y_CSS as _A11Y_CSS
+from quantui.app_a11y import a11y_js as _a11y_js
+from quantui.app_a11y import build_live_region as _a11y_build_live_region
+from quantui.app_a11y import skip_link_html as _a11y_skip_link_html
 from quantui.app_analysis import (
     activate_ana_panel as _ana_activate_ana_panel,
 )
@@ -1032,6 +1036,8 @@ button.jupyter-button.quantui-history-recent:not(.mod-info):not(.mod-success):no
 }
 """
     + _theme.slider_chrome_css()
+    + _theme.focus_ring_css()
+    + _theme.disabled_button_css()
     + """
 .quantui-completion-banner {
     padding: 10px 12px;
@@ -2372,10 +2378,13 @@ class QuantUIApp:
             + _WS_CSS
             + _MB_CSS
             + _SD_CSS
+            + _A11Y_CSS
         )
         display(HTML(_theme.theme_injection_html(app_css, style_id="quantui-app-css")))
         display(Javascript(_HELP_ESC_JS))
         display(Javascript(_mb_menubar_js()))
+        # After the menu bar's handler: its Esc closes a menu first.
+        display(Javascript(_a11y_js()))
         display(Javascript(_PLOT_RESIZE_JS))
         # NOTE: 3Dmol.js is loaded offline per-view via py3Dmol's own loader
         # (``viz_assets.make_view`` passes ``js=<vendored data: URI>``), NOT a
@@ -2397,6 +2406,10 @@ class QuantUIApp:
         display(
             widgets.VBox(
                 [
+                    # First Tab stop: jumps past the header and menus.
+                    widgets.HTML(value=_a11y_skip_link_html()),
+                    # Screen-reader announcements (run started / done).
+                    _a11y_build_live_region(self),
                     self._plotly_bootstrap_out,
                     # Title and toolbar share one row; the toolbar wraps
                     # under the title on narrow windows.

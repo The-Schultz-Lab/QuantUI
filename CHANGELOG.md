@@ -7,6 +7,32 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Accessibility
+
+- **Visible keyboard focus.** One `:focus-visible` rule in the theme draws a
+  2 px ring in the palette's accent colour (at least 3:1 on every palette)
+  around buttons, dropdowns (including the Theme selector), text inputs, tabs
+  and accordion headers. Mouse clicks do not show it.
+- **Keyboard menus.** The menu bar has menu roles (`menubar`, `menu`,
+  `menuitem`, `aria-expanded`, `aria-disabled`). ArrowDown/ArrowUp open a
+  menu and move through its items, ArrowLeft/ArrowRight move between menus,
+  Home/End jump to the ends, Esc closes the menu and returns focus to its
+  title.
+- **Setup dialog** is announced as a modal dialog; focus moves into it, Tab
+  stays inside it, and focus returns to the opener when it closes.
+- **Run status is announced** to screen readers (a polite live region says
+  when a calculation starts, finishes or fails).
+- **Shorter Tab path:** the header status chip is no longer a Tab stop, and a
+  "Skip to molecule input" link appears on the first Tab press.
+- **Contrast (WCAG AA):** secondary text in the Midnight, Dark Blue, Dark
+  Maroon and Hot Pink palettes now clears 4.5:1 (was 3.5–4.46:1); in Light,
+  the Run button and success-coloured text use a darker green (5.0:1, was
+  3.3:1) and the lightest grey text is darker (5.1:1, was 4.3:1). A test now
+  computes contrast from the tokens of every palette.
+- **Disabled buttons look disabled** on every palette: panel-coloured
+  surface, subtle text and a dashed border instead of a faded accent colour
+  (a disabled Run looked clickable on dark palettes).
+
 ## [0.13.2] - 2026-12-05
 
 ### Changed

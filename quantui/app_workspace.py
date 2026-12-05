@@ -900,6 +900,10 @@ def refresh_footer(app: Any) -> None:
     footer = getattr(app, "_ws_footer", None)
     if isinstance(footer, widgets.HTML):
         footer.value = footer_html(app)
+    # Screen readers hear a run start, finish or fail (app_a11y live region).
+    from quantui.app_a11y import announce_job_state
+
+    announce_job_state(app, *job_state(app))
 
 
 def _refresh_atom_list(app: Any) -> None:
