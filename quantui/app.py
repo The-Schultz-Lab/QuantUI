@@ -630,6 +630,12 @@ from quantui.app_visualization import (
 from quantui.app_visualization import (
     wire_uv_controls as _viz_wire_uv_controls,
 )
+from quantui.app_workspace import WORKSPACE_CSS as _WS_CSS
+from quantui.app_workspace import build_workspace as _ws_build_workspace
+from quantui.app_workspace import finalize_viewer_html as _ws_finalize_viewer_html
+from quantui.app_workspace import labels_enabled as _ws_labels_enabled
+from quantui.app_workspace import show_input_preview as _ws_show_input_preview
+from quantui.app_workspace import viewer_render_kwargs as _ws_viewer_render_kwargs
 from quantui.app_xyz_input import (
     on_load_xyz as _xyz_on_load_xyz,
 )
@@ -1990,6 +1996,7 @@ class QuantUIApp:
         _analysis_context_lbl: Any
         _analysis_empty_html: Any
         _analysis_mol_output: Any
+        _ws_shell: Any
         _ana_unavail_html: Any
         accumulate_btn: Any
         analysis_tab_panel: Any
@@ -2318,7 +2325,7 @@ class QuantUIApp:
 
     def display(self) -> None:
         """Inject global CSS and render the application widget."""
-        app_css = _APP_CSS.removeprefix("<style>").removesuffix("</style>")
+        app_css = _APP_CSS.removeprefix("<style>").removesuffix("</style>") + _WS_CSS
         display(HTML(_theme.theme_injection_html(app_css, style_id="quantui-app-css")))
         display(Javascript(_HELP_ESC_JS))
         display(Javascript(_PLOT_RESIZE_JS))
@@ -2382,7 +2389,9 @@ class QuantUIApp:
                         if getattr(self, "_viewer_mode", False)
                         else []
                     ),
-                    self.root_tab,
+                    # root_tab inside the workspace shell: persistent viewer
+                    # pane beside it, status footer below (app_workspace).
+                    self._ws_shell,
                 ]
             )
         )
@@ -2554,6 +2563,7 @@ class QuantUIApp:
             slurm_job_root=self._user_settings.compute.slurm_job_root,
             slurm_job_root_env_locked=_cluster_cfg.staging_root_env_configured(),
             slurm_job_root_effective=str(_cluster_cfg.default_staging_root()),
+            workspace_layout=self._user_settings.ui.workspace_layout,
         )
 
     # ── Welcome header ────────────────────────────────────────────────────
@@ -3026,6 +3036,12 @@ class QuantUIApp:
         self._sync_root_tab_layout()
         self.root_tab.observe(
             self._safe_cb(self._on_root_tab_changed), names="selected_index"
+        )
+        # Two-pane workspace around root_tab.
+        _ws_build_workspace(
+            self,
+            layout_fn=_layout,
+            enabled=self._user_settings.ui.workspace_layout,
         )
 
     # ══ CALLBACK WIRING ══════════════════════════════════════════════════════
@@ -4290,7 +4306,11 @@ class QuantUIApp:
         )
 
         _editing = editing_active(self)
-        show_atom_indices = _editing or self.calc_type_dd.value == "PES Scan"
+        show_atom_indices = (
+            _editing
+            or self.calc_type_dd.value == "PES Scan"
+            or _ws_labels_enabled(self)
+        )
         html = _render_molecule_html(
             self._molecule,
             backend=backend_to_use,
@@ -4359,7 +4379,7 @@ class QuantUIApp:
         # its old background until something else happened to redraw it.
         # _rerender_3d_views already handled both; it just was not reached from
         # here. Reported 2026-08-04.
-        self._rerender_3d_views()
+        self._rerender_3d_views(keep_picks=True)
         # ...and the isosurface / vibrational viewers, which bake the same
         # colour into their generated HTML. Without this they keep the old
         # background until the user regenerates — reported 2026-08-04. Both
@@ -4474,9 +4494,13 @@ class QuantUIApp:
         # Re-render all currently-visible 3D molecule viewers via the router.
         self._rerender_3d_views()
 
-    def _rerender_3d_views(self) -> None:
+    def _rerender_3d_views(self, *, keep_picks: bool = False) -> None:
         """Re-render visible 3D molecule viewers using the router to pick a
-        backend per task. Updates the "Rendering with: X" label widgets."""
+        backend per task. Updates the "Rendering with: X" label widgets.
+
+        ``keep_picks`` keeps the Analysis viewer's atom selection (the
+        measurement picks) for redraws of the same molecule — view style,
+        labels, theme. A backend switch still starts fresh."""
         if _render_molecule_html is None:
             return
 
@@ -4507,13 +4531,15 @@ class QuantUIApp:
                     bgcolor=self._plotly_theme_colors()["scene_bgcolor"],
                     capture_class=_MOL_ANALYSIS_PNG_INBOX_CLASS,
                     show_info=False,
+                    **_ws_viewer_render_kwargs(self),
                 )
                 # Click-to-measure: same wiring as the post-calc render path — a
                 # backend-toggle switch is still a fresh viewer, so stale
                 # picks from the previous backend must not survive it.
                 from quantui.app_measurement import finalize_analysis_html
 
-                html = finalize_analysis_html(self, html, chosen)
+                html = finalize_analysis_html(self, html, chosen, keep_picks=keep_picks)
+                html = _ws_finalize_viewer_html(self, html, chosen)
                 self._set_html_output(self._analysis_mol_output, html)
                 self._update_analysis_backend_label(chosen)
 
@@ -4817,8 +4843,10 @@ class QuantUIApp:
                 self._on_vib_mode_changed({"new": current_mode})
 
     def _on_viz_style_changed(self, change) -> None:
+        # One style for every structure viewer (Calculate, workspace/Analysis,
+        # Populations); the workspace toolbar is linked to this dropdown.
         self._viz_style = change["new"]
-        self._refresh_calc_mol_viewer()
+        self._rerender_3d_views(keep_picks=True)
 
     def _on_viz_lighting_changed(self, change) -> None:
         self._viz_lighting = change["new"]
@@ -6179,6 +6207,8 @@ class QuantUIApp:
         # for the Analysis tab. The molecule attribute on
         # the app was set just above; the helper reads it.
         self._refresh_calc_mol_viewer()
+        # Persistent workspace viewer: previews the input until a result.
+        _ws_show_input_preview(self)
 
         self._update_notes()
         self._sync_spin_helper(mol)

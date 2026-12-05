@@ -258,6 +258,10 @@ def on_run_clicked(app: Any, btn: Any) -> None:
     app.result_output.clear_output()
     app.result_viz_output.clear_output()
     app._analysis_mol_output.clear_output()
+    # The workspace viewer shows the input until this run's result lands.
+    from quantui.app_workspace import show_input_preview
+
+    show_input_preview(app, force=True)
     app._viz_label.layout.display = "none"
     app._viz_label.value = ""
     app._deactivate_all_ana_panels()
