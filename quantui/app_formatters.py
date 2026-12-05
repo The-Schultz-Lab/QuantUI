@@ -1118,6 +1118,16 @@ def format_nmr_result(r: Any) -> str:
             "constants instead.</span></td></tr>"
         )
 
+    _j = getattr(r, "j_couplings", None)
+    if _j:
+        _n_pairs = len(_j.get("pairs") or [])
+        header_rows += (
+            f'<tr><td style="padding:3px 18px 3px 0;color:{_theme.css.TEXT_LABEL}">J couplings</td>'
+            f'<td style="color:{_theme.css.TEXT_HEADING}">{_n_pairs} pair'
+            f"{'s' if _n_pairs != 1 else ''} (FC + SD + PSO + DSO) — table in "
+            "the NMR panel</td></tr>"
+        )
+
     def _nmr_table(label: str, shifts: list, sym: str) -> str:
         if not shifts:
             return ""
@@ -1186,6 +1196,9 @@ def format_pes_scan_result(r: Any) -> str:
     """Format a PESScanResult as an HTML result card."""
     import math
 
+    if int(getattr(r, "dimensions", 1) or 1) == 2:
+        return format_pes_scan_2d_result(r)
+
     from quantui.measurement import atom_label
 
     n_fail = sum(1 for e in r.energies_hartree if not math.isfinite(e))
@@ -1232,6 +1245,59 @@ def format_pes_scan_result(r: Any) -> str:
         f'<tr><td style="padding:3px 18px 3px 0;color:{_theme.css.TEXT_LABEL}">All converged</td>'
         f'<td style="color:{_cc}">{_conv}</td></tr>'
         f"</table>" + _RESULT_CARD_CLOSE
+    )
+
+
+def format_pes_scan_2d_result(r: Any) -> str:
+    """Result card for a 2-D relaxed scan (:class:`PESScan2DResult`)."""
+    import math
+
+    energies = r.energies_hartree
+    n_fail = sum(1 for e in energies if not math.isfinite(e))
+    _conv = (
+        "Yes"
+        if r.converged_all
+        else (
+            f"No ({n_fail} failed point{'s' if n_fail != 1 else ''})"
+            if n_fail
+            else "No (some optimizations hit the step limit)"
+        )
+    )
+    _cc = _converged_color(r.converged_all)
+    lbl = f'style="padding:3px 18px 3px 0;color:{_theme.css.TEXT_LABEL}"'
+    val = f'style="color:{_theme.css.TEXT_HEADING}"'
+
+    def _axis_row(name: str, axis: Any, values: list) -> str:
+        return (
+            f"<tr><td {lbl}>{name}</td><td {val}>{_esc(axis.name)}: "
+            f"{values[0]:.3f} → {values[-1]:.3f} {axis.unit} "
+            f"({len(values)} points)</td></tr>"
+        )
+
+    rows = _axis_row("Coordinate 1", r.axis1, r.values1) + _axis_row(
+        "Coordinate 2", r.axis2, r.values2
+    )
+    rows += (
+        f"<tr><td {lbl}>Grid</td><td {val}>{len(r.values1)} × {len(r.values2)} = "
+        f"{r.n_steps} constrained optimizations</td></tr>"
+    )
+    finite = [e for e in energies if math.isfinite(e)]
+    if finite:
+        i, j = r.min_grid_index
+        rows += (
+            f"<tr><td {lbl}>Min energy</td><td {val}>{min(finite):.8f} Ha "
+            f"({_esc(r.point_label(i * len(r.values2) + j))})</td></tr>"
+            f"<tr><td {lbl}>Energy range</td><td {val}>"
+            f"{(max(finite) - min(finite)) * 627.509474:.2f} kcal/mol</td></tr>"
+        )
+    rows += f'<tr><td {lbl}>All converged</td><td style="color:{_cc}">{_conv}</td></tr>'
+    return (
+        _result_card_open() + f"<b>2-D PES Scan &mdash; {_formula_html(r.formula)} "
+        f"({_method_basis_label(r.method, r.basis, None)})</b>"
+        + _result_card_table_open()
+        + rows
+        + "</table>"
+        + _RESULT_CARD_CLOSE
     )
 
 

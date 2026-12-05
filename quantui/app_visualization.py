@@ -1598,10 +1598,22 @@ def show_nmr_spectrum(
     h_shifts: List[tuple[int, float]],
     c_shifts: List[tuple[int, float]],
     reference: str = "TMS",
+    j_couplings: Optional[dict] = None,
 ) -> bool:
     """Populate NMR accordion with a stick spectrum and shielding tables."""
     if not atom_symbols:
         return False
+
+    from quantui.nmr_plot import h_couplings_from_block
+
+    app._last_nmr_j = j_couplings or None
+    _split = getattr(app, "_nmr_split_cb", None)
+    if _split is not None:
+        _has_hh = bool(h_couplings_from_block(j_couplings))
+        _split.layout.display = "" if _has_hh else "none"
+        if not _has_hh:
+            _split.value = False
+    _j_html = nmr_j_table_html(j_couplings)
 
     app._last_nmr_atom_symbols = list(atom_symbols)
     app._last_nmr_shielding = list(shielding_iso_ppm)
@@ -1617,16 +1629,22 @@ def show_nmr_spectrum(
     if not options:
         # Shielding-only fallback: table without a stick plot.
         app._last_nmr_fig = None
-        app._nmr_summary.value = _nmr_summary_html(
-            atom_symbols, shielding_iso_ppm, h_shifts, c_shifts, reference
+        app._nmr_summary.value = (
+            _nmr_summary_html(
+                atom_symbols, shielding_iso_ppm, h_shifts, c_shifts, reference
+            )
+            + _j_html
         )
         app._set_html_output(app._nmr_fig, "")
         return True
 
     app._nmr_nucleus_toggle.options = options
     app._nmr_nucleus_toggle.value = options[0]
-    app._nmr_summary.value = _nmr_summary_html(
-        atom_symbols, shielding_iso_ppm, h_shifts, c_shifts, reference
+    app._nmr_summary.value = (
+        _nmr_summary_html(
+            atom_symbols, shielding_iso_ppm, h_shifts, c_shifts, reference
+        )
+        + _j_html
     )
     app._update_nmr_figure(app._nmr_nucleus_toggle.value)
     app._queue_main_thread_callback(app._wire_nmr_controls)
@@ -1671,6 +1689,62 @@ def _nmr_summary_html(
     )
 
 
+def nmr_j_table_html(block: Optional[dict]) -> str:
+    """Table of spin-spin coupling constants: pair, nJ, total J and its terms."""
+    pairs = list((block or {}).get("pairs") or [])
+    if not block:
+        return ""
+    from . import theme as _theme
+    from .nmr_ssc import coupling_label
+
+    head = '<div style="font-size:13px;margin-top:14px"><b>Spin-spin couplings J</b>'
+    if not pairs:
+        return (
+            head + f'<div style="font-size:12px;color:{_theme.css.TEXT_MUTED}">'
+            "No H–H, C–H or C–C pairs in this molecule.</div></div>"
+        )
+    th = (
+        f'style="text-align:right;color:{_theme.css.TEXT_SECONDARY};'
+        'font-size:12px;padding:2px 12px 2px 0"'
+    )
+    td = f'style="text-align:right;padding:2px 12px 2px 0;color:{_theme.css.TEXT_HEADING}"'
+    tdl = f'style="padding:2px 12px 2px 0;color:{_theme.css.TEXT_SECONDARY}"'
+
+    def _row(p: dict) -> str:
+        n = p.get("n_bonds")
+        return (
+            f"<tr><td {tdl}>{html.escape(str(p.get('label', '')))}</td>"
+            f"<td {tdl}>{coupling_label(n)}</td>"
+            f"<td {td}><b>{float(p['j_hz']):.2f}</b></td>"
+            + "".join(
+                f"<td {td}>{float(p.get(k, 0.0)):.2f}</td>"
+                for k in ("fc_hz", "sd_hz", "pso_hz", "dso_hz")
+            )
+            + "</tr>"
+        )
+
+    # Through-bond order: ¹J first, then ²J, ³J …; unconnected pairs last.
+    pairs.sort(key=lambda p: (p.get("n_bonds") or 99, p["atoms"]))
+    iso = (block.get("isotopes") or {}).values()
+    return (
+        head + '<table style="border-collapse:collapse;margin-top:4px">'
+        f'<tr><th style="text-align:left;color:{_theme.css.TEXT_SECONDARY};'
+        'font-size:12px;padding:2px 12px 2px 0">Pair</th>'
+        f'<th style="text-align:left;color:{_theme.css.TEXT_SECONDARY};'
+        'font-size:12px;padding:2px 12px 2px 0">Type</th>'
+        f"<th {th}>J (Hz)</th><th {th}>FC</th><th {th}>SD</th>"
+        f"<th {th}>PSO</th><th {th}>DSO</th></tr>"
+        + "".join(_row(p) for p in pairs)
+        + "</table>"
+        f'<div style="font-size:12px;color:{_theme.css.TEXT_MUTED};margin-top:4px">'
+        f"Isotopes {', '.join(html.escape(str(i)) for i in iso)}. "
+        f"{html.escape(str(block.get('terms_note', '')))} "
+        "ⁿJ counts the bonds between the two atoms. One static geometry: "
+        "couplings that molecular motion averages (e.g. inside a CH₃ group) "
+        "are not averaged here.</div></div>"
+    )
+
+
 def wire_nmr_controls(app: Any) -> None:
     """Reset NMR nucleus toggle default on the main thread after a new result."""
     options = list(
@@ -1700,12 +1774,19 @@ def update_nmr_figure(app: Any, nucleus: str) -> None:
         return
     try:
 
-        from quantui.nmr_plot import plot_nmr_spectrum
+        from quantui.nmr_plot import h_couplings_from_block, plot_nmr_spectrum
 
+        _split = getattr(app, "_nmr_split_cb", None)
+        couplings = (
+            h_couplings_from_block(getattr(app, "_last_nmr_j", None))
+            if _split is not None and _split.value
+            else None
+        )
         fig = plot_nmr_spectrum(
             shifts,
             symbols,
             nucleus_label=nucleus,
+            h_couplings=couplings,
         )
         app._apply_plotly_theme(fig)
         app._last_nmr_fig = fig
@@ -4734,6 +4815,11 @@ def _vib_bridge_set_fps(app: Any, fps: int) -> None:
 def show_pes_scan_result(app: Any, result: Any) -> bool:
     """Render PES energy profile chart and stash latest PES result."""
     import math
+
+    if int(getattr(result, "dimensions", 1) or 1) == 2:
+        from quantui.app_pes2d import show_pes_scan_2d_result
+
+        return show_pes_scan_2d_result(app, result)
 
     app._last_pes_result = result
     try:

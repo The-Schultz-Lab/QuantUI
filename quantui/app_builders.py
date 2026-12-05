@@ -1642,6 +1642,21 @@ def build_shared_widgets(
         )
     )
 
+    # NMR: opt-in spin-spin coupling constants (several times the cost).
+    app._nmr_j_cb = widgets.Checkbox(
+        value=False,
+        description="Also compute J couplings (slower)",
+        indent=False,
+        layout=layout_fn(width="auto"),
+        tooltip="Spin-spin coupling constants J (Hz) for H–H, C–H and C–C "
+        "pairs (FC + SD + PSO + DSO); several times the cost of the shifts",
+    )
+
+    # 2-D relaxed scan: a second coordinate, hidden until switched on.
+    from quantui.app_pes2d import build_scan2d_widgets
+
+    build_scan2d_widgets(app, layout_fn)
+
     # Reorganization energy (Marcus 4-point). The mode selector chooses which
     # charge-transfer channel(s) to compute; "Both" shares the neutral geometry
     # optimization across the hole and electron channels.
@@ -3593,6 +3608,14 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     app._nmr_fig = widgets.Output(
         layout=layout_fn(width="100%", min_height="300px"),
     )
+    # First-order ¹H multiplets from computed H–H couplings; shown only for
+    # a result that has them.
+    app._nmr_split_cb = widgets.Checkbox(
+        value=False,
+        description="Split ¹H peaks by J (first order, 400 MHz)",
+        indent=False,
+        layout=layout_fn(width="auto", display="none"),
+    )
     app._nmr_summary = widgets.HTML(value="", layout=layout_fn(width="100%"))
     nmr_export_row = _plot_export_row("nmr")
     app._nmr_accordion = widgets.Accordion(
@@ -3600,6 +3623,7 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
             widgets.VBox(
                 [
                     app._nmr_nucleus_toggle,
+                    app._nmr_split_cb,
                     nmr_export_row,
                     app._nmr_fig,
                     app._nmr_summary,

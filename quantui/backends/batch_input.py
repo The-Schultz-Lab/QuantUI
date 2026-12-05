@@ -51,7 +51,7 @@ CALC_OPTION_KEYS: Dict[str, frozenset] = {
     "irc": frozenset({"max_steps", "dx", "fmax"}),
     "frequency": frozenset({"symmetry_number"}),
     "tddft": frozenset({"nstates"}),
-    "nmr": frozenset(),
+    "nmr": frozenset({"j_couplings"}),
     "pes_scan": frozenset(
         {
             "scan_type",
@@ -62,12 +62,20 @@ CALC_OPTION_KEYS: Dict[str, frozenset] = {
             "grid",
             "fmax",
             "max_opt_steps",
+            # 2-D scan: a second coordinate, same meaning as the keys above.
+            "scan2_type",
+            "scan2_atom_indices",
+            "scan2_start",
+            "scan2_stop",
+            "scan2_steps",
         }
     ),
     "reorganization_energy": frozenset({"mode", "fmax", "max_steps"}),
 }
 # Options the worker reads with bool(): the string "no" would be True.
-BOOLEAN_OPTION_KEYS = frozenset({"scf_rescue", "preopt_before_run", "stability_check"})
+BOOLEAN_OPTION_KEYS = frozenset(
+    {"scf_rescue", "preopt_before_run", "stability_check", "j_couplings"}
+)
 _TRUE_WORDS = frozenset({"true", "yes", "on", "1"})
 _FALSE_WORDS = frozenset({"false", "no", "off", "0"})
 # A request id names the job record file, so no path separators or "..".
@@ -418,6 +426,29 @@ def check_options(request: CalculationRequest) -> List[str]:
     ]
 
 
+def check_scan_2d(request: CalculationRequest) -> None:
+    """Refuse a 2-D PES scan whose coordinates or grid size cannot run.
+
+    A ``pes_scan`` request with ``scan2_type`` is a 2-D scan; its grid is
+    capped (``quantui.pes_scan_2d.MAX_2D_GRID_POINTS``) so a typo such as
+    ``steps=100`` does not queue thousands of optimizations.
+    """
+    if request.calc_type != "pes_scan" or not request.options.get("scan2_type"):
+        return
+    from quantui.pes_scan_2d import scan_2d_problems, scan_axes_from_options
+
+    if request.options.get("grid", "linear") != "linear":
+        raise BatchInputError("a 2-D scan uses linear spacing only (grid=linear).")
+    try:
+        axis1, axis2 = scan_axes_from_options(request.options)
+    except (TypeError, ValueError) as exc:
+        raise BatchInputError(f"2-D scan options: {exc}") from exc
+    n_atoms = len((request.molecule or {}).get("atoms") or [])
+    problems = scan_2d_problems(n_atoms, axis1, axis2)
+    if problems:
+        raise BatchInputError("2-D scan: " + " ".join(problems))
+
+
 def known_basis_sets() -> List[str]:
     """QuantUI's basis sets, plus the parenthesis spelling of starred Pople sets."""
     from quantui import config
@@ -572,6 +603,7 @@ def _load_request(
         check_method(request)
         warnings += check_basis(request)
         warnings += check_options(request)
+        check_scan_2d(request)
         return request, warnings
 
     data = json.loads(path.read_text())
@@ -604,4 +636,5 @@ def _load_request(
     check_method(request)
     warnings += check_basis(request)
     warnings += check_options(request)
+    check_scan_2d(request)
     return request, warnings

@@ -264,6 +264,7 @@ from quantui.app_measurement import (
 from quantui.app_measurement import (
     on_measure_inbox_changed as _measure_on_inbox_changed,
 )
+from quantui.app_pes2d import scan2d_enabled as _scan2d_enabled
 from quantui.app_runflow import (
     apply_scan_range_around_current as _run_apply_scan_range_around_current,
 )
@@ -3171,6 +3172,9 @@ class QuantUIApp:
         self._scan_help_btn.on_click(
             self._safe_cb(lambda _btn: self._show_help_topic("pes_scan"))
         )
+        from quantui.app_pes2d import wire_scan2d
+
+        wire_scan2d(self)
         # Notes + estimate
         self.method_dd.observe(self._safe_cb(self._update_notes), names="value")
         self.basis_dd.observe(self._safe_cb(self._update_notes), names="value")
@@ -3272,6 +3276,12 @@ class QuantUIApp:
         )
         self._ecd_sigma_slider.observe(
             self._safe_cb(self._on_ecd_sigma_changed), names="value"
+        )
+        self._nmr_split_cb.observe(
+            self._safe_cb(
+                lambda _c: self._update_nmr_figure(self._nmr_nucleus_toggle.value)
+            ),
+            names="value",
         )
         self._nmr_nucleus_toggle.observe(
             self._safe_cb(self._on_nmr_nucleus_changed), names="value"
@@ -5567,8 +5577,12 @@ class QuantUIApp:
 
         min_i, min_e = min(finite, key=lambda pair: pair[1])
         mol = frames[min_i]
-        coord = result.scan_parameter_values[min_i]
-        unit = getattr(result, "scan_unit", "")
+        if int(getattr(result, "dimensions", 1) or 1) == 2:
+            _where = result.point_label(min_i)
+        else:
+            coord = result.scan_parameter_values[min_i]
+            unit = getattr(result, "scan_unit", "")
+            _where = f"{result.scan_coordinate_label}={coord:.4f} {unit}"
         target_dir = (
             self._last_result_dir
             if isinstance(self._last_result_dir, Path)
@@ -5583,7 +5597,7 @@ class QuantUIApp:
         comment = (
             f"{mol.get_formula()}  charge={mol.charge} multiplicity={mol.multiplicity}  "
             f"PES minimum point {min_i + 1}/{len(frames)}  "
-            f"{result.scan_coordinate_label}={coord:.4f} {unit}  "
+            f"{_where}  "
             f"E={min_e:.10f} Ha  {result.method}/{result.basis}"
         )
         try:
@@ -5715,6 +5729,7 @@ class QuantUIApp:
         stem: str,
         title: str,
         status_widget: widgets.HTML,
+        csv_text: Optional[str] = None,
     ) -> None:
         """Write a Plotly figure's data to CSV + try to copy to clipboard.
 
@@ -5733,7 +5748,8 @@ class QuantUIApp:
             )
             return
 
-        csv_text = self._fig_to_csv(fig, title=title)
+        if csv_text is None:
+            csv_text = self._fig_to_csv(fig, title=title)
         if not csv_text:
             status_widget.value = (
                 f'<span style="color:{_theme.css.ACCENT_ERROR};font-size:12px">'
@@ -5837,11 +5853,17 @@ class QuantUIApp:
         )
 
     def _on_pes_copy_data(self, _btn) -> None:
+        _res = getattr(self, "_last_pes_result", None)
+        _csv = None
+        if int(getattr(_res, "dimensions", 1) or 1) == 2:
+            # A 2-D scan: one row per grid point, not per plotted trace.
+            _csv = _res.to_csv()
         self._copy_plot_data(
             fig=getattr(self, "_last_pes_fig", None),
-            stem="pes_scan_profile",
+            stem="pes_scan_profile" if _csv is None else "pes_scan_2d_grid",
             title="PES Scan Profile",
             status_widget=self._pes_export_status,
+            csv_text=_csv,
         )
 
     def _export_molecule_and_label(self):
@@ -6559,6 +6581,7 @@ class QuantUIApp:
         h_shifts: list[tuple[int, float]],
         c_shifts: list[tuple[int, float]],
         reference: str = "TMS",
+        j_couplings: Optional[dict] = None,
     ) -> bool:
         return _viz_show_nmr_spectrum(
             self,
@@ -6567,6 +6590,7 @@ class QuantUIApp:
             h_shifts=h_shifts,
             c_shifts=c_shifts,
             reference=reference,
+            j_couplings=j_couplings,
         )
 
     def _wire_nmr_controls(self) -> None:
@@ -8043,6 +8067,7 @@ class QuantUIApp:
             method=rc.method,
             basis=rc.basis,
             progress_stream=rc.log,  # type: ignore[arg-type]
+            j_couplings=bool(self._nmr_j_cb.value),
         )
         rc.result_html = self._format_nmr_result(rc.result)
         rc.save_spectra = {
@@ -8066,12 +8091,17 @@ class QuantUIApp:
                 "is_fallback_reference": getattr(
                     rc.result, "is_fallback_reference", False
                 ),
+                # Spin-spin couplings (opt-in); None when not computed.
+                "j_couplings": getattr(rc.result, "j_couplings", None),
             }
         }
         rc.save_type = "nmr"
 
     def _run_calc_pes_scan(self, rc: _RunContext) -> None:
         """PES Scan branch of :meth:`_do_run`."""
+        if _scan2d_enabled(self):
+            self._run_calc_pes_scan_2d(rc)
+            return
         self.run_status.value = "Running PES scan…"
         from quantui.pes_scan import run_pes_scan
 
@@ -8111,6 +8141,29 @@ class QuantUIApp:
                 "energies_hartree": rc.result.energies_hartree,
             }
         }
+        rc.save_type = "pes_scan"
+
+    def _run_calc_pes_scan_2d(self, rc: _RunContext) -> None:
+        """PES Scan with a second coordinate switched on: a 2-D relaxed scan."""
+        self.run_status.value = "Running 2-D PES scan…"
+        from quantui.app_pes2d import scan_axes_from_app
+        from quantui.pes_scan_2d import run_pes_scan_2d
+
+        _axis1, _axis2 = scan_axes_from_app(self)
+        rc.result = run_pes_scan_2d(
+            molecule=rc.calc_mol,
+            method=rc.method,
+            basis=rc.basis,
+            axis1=_axis1,
+            axis2=_axis2,
+            fmax=rc.fmax,
+            max_opt_steps=rc.max_steps,
+            progress_stream=rc.log,  # type: ignore[arg-type]
+            checkpoint=rc.ckpt,
+            resume=rc.resume,
+        )
+        rc.result_html = self._format_pes_scan_result(rc.result)
+        rc.save_spectra = {"pes_scan": rc.result.to_spectra()}
         rc.save_type = "pes_scan"
 
     def _run_calc_reorganization_energy(self, rc: _RunContext) -> None:
@@ -8390,6 +8443,8 @@ class QuantUIApp:
             if self.calc_type_dd.value == "PES Scan":
                 # Lets the resume offer say "8 of 20" rather than just "8".
                 extra["total_points"] = int(self._scan_steps.value)
+                if _scan2d_enabled(self):
+                    extra["total_points"] *= int(self._scan2_steps.value)
                 # Scan geometry isn't part of the checkpoint identity, so
                 # without these a restore would reinstate the molecule and
                 # method but silently leave a different scan range — and the
@@ -8404,6 +8459,10 @@ class QuantUIApp:
                     "scan_stop": float(self._scan_stop.value),
                     "scan_steps": int(self._scan_steps.value),
                 }
+                if _scan2d_enabled(self):
+                    from quantui.app_pes2d import scan2d_settings
+
+                    extra["settings"].update(scan2d_settings(self))
             if not ckpt.begin(**extra):
                 return None
             return ckpt

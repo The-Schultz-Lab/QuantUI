@@ -42,6 +42,12 @@ TOLERANCES: Dict[str, Tuple[float, float, str]] = {
     "shielding_iso_ppm": (0.05, 0.0, "ppm"),
     "chemical_shifts_ppm": (1e-6, 0.0, "ppm"),
     "max_gradient_hartree_bohr": (0.0, 0.0, "Eh/bohr"),
+    # Relaxed scans: the backend energy at QuantUI's saved constrained
+    # geometry, and the constrained coordinates measured on it.
+    "scan_energies_hartree": (1e-6, 0.0, "Eh"),
+    "scan_bond_angstrom": (1e-4, 0.0, "Å"),
+    "scan_angle_degree": (1e-2, 0.0, "°"),
+    "j_coupling_hz": (0.05, 0.0, "Hz"),
 }
 
 
@@ -195,6 +201,30 @@ CASES: Tuple[XCase, ...] = (
         options={"fmax": 0.05},
         description="The final geometry is a stationary point of the backend.",
     ),
+    XCase(
+        "pes2d-h2o-rhf-sto3g",
+        "pes_scan",
+        ("O", "H", "H"),
+        _H2O,
+        "RHF",
+        "STO-3G",
+        options={
+            "scan_type": "bond",
+            "atom_indices": [0, 1],
+            "start": 0.9,
+            "stop": 1.1,
+            "steps": 3,
+            "scan2_type": "angle",
+            "scan2_atom_indices": [1, 0, 2],
+            "scan2_start": 95.0,
+            "scan2_stop": 115.0,
+            "scan2_steps": 3,
+            "fmax": 0.05,
+        },
+        description="2-D relaxed scan (O-H bond x H-O-H angle, 3 x 3): at each "
+        "grid point the backend energy at QuantUI's constrained geometry, and "
+        "both constrained coordinates.",
+    ),
     # ---- full tier: minutes ---------------------------------------------
     XCase(
         "sp-ch2o-pbe0-631gs",
@@ -305,6 +335,18 @@ CASES: Tuple[XCase, ...] = (
         "6-31G*",
         tier="full",
         description="GIAO isotropic shieldings; shift = reference - sigma.",
+    ),
+    XCase(
+        "nmrj-ch4-b3lyp-631g",
+        "nmr",
+        ("C", "H", "H", "H", "H"),
+        _CH4,
+        "B3LYP",
+        "6-31G",
+        tier="full",
+        options={"j_couplings": True},
+        description="Spin-spin coupling constants J (Hz, 13C/1H): FC + SD + "
+        "PSO + DSO for every C-H and H-H pair.",
     ),
 )
 

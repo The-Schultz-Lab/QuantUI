@@ -405,7 +405,19 @@ quantui submit water.xyz --calc frequency --depends-on <request id>
 
 # Write the job folder (request.json + submit.slurm) but do not call sbatch
 quantui submit water.xyz --calc geometry_opt --prepare-only
+
+# 2-D relaxed scan: O-H bond (3 points) x H-O-H angle (3 points), atoms 0-based
+quantui submit water.xyz --calc pes_scan --method RHF --basis STO-3G \
+  --option scan_type=bond --option atom_indices=[0,1] \
+  --option start=0.9 --option stop=1.1 --option steps=3 \
+  --option scan2_type=angle --option scan2_atom_indices=[1,0,2] \
+  --option scan2_start=95 --option scan2_stop=115 --option scan2_steps=3
+
+# NMR with spin-spin coupling constants J (Hz) for H-H, C-H and C-C pairs
+quantui submit ethanol.xyz --calc nmr --option j_couplings=true
 ```
+
+A 2-D scan's grid (`steps` × `scan2_steps`) is limited to 400 points.
 
 Useful flags: `--charge`, `--mult`, `--solvent`, `--preopt`,
 `--option KEY=VALUE` (repeatable), `--cores`, `--memory-gb`, `--walltime`,
