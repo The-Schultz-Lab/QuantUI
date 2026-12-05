@@ -1524,7 +1524,7 @@ ORBITAL_COLOR_SCHEMES: dict[str, tuple[str, str]] = {
 }
 ORBITAL_COLOR_OPTIONS: list[tuple[str, str]] = [
     ("Blue / Red — Avogadro, Jmol", "blue-red"),
-    ("Orange / Blue — GaussView", "orange-blue"),
+    ("Orange / Blue", "orange-blue"),
     ("Yellow / Blue — journal figures", "yellow-blue"),
     ("Green / Purple", "green-purple"),
     ("Teal / Magenta", "teal-magenta"),
@@ -1603,7 +1603,7 @@ _ISO_VIEWER_JS = """
     // smoothness = Laplacian smoothing passes 3Dmol.js runs on the raw
     // marching-cubes mesh. Default (1) leaves visible triangle facets on the
     // lobes; the roughness is the mesh, not the grid, so more cubegen points
-    // don't fix it but a few smoothing passes do (GaussView-like surfaces).
+    // don't fix it but a few smoothing passes do (smooth lobes).
     shapes.push(vw.addVolumetricData(DATA,"cube",
       {isoval: state.iso, color: state.pos, opacity: state.op, smoothness: 5,
        wireframe: state.wf}));

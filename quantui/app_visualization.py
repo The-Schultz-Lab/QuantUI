@@ -3946,7 +3946,7 @@ _VIB_VIEWER_JS = """
   var NAT=__NAT__, NF=__NF__, AMP=__AMP__, IV=__IV__, BG=__BG__, INIT=__INIT__;
   var ARROWS=__ARROWS__, CUR=INIT, arrowShapes=[];
   function vw(){ return window["viewer_"+UID]; }
-  // Static displacement arrows (GaussView "display displacement vectors"):
+  // Static displacement arrows, drawn as fixed 3Dmol
   // shapes, so they stay put while the frames animate. Length follows the
   // animation amplitude; atoms that barely move get no arrow.
   function drawArrows(v, m){

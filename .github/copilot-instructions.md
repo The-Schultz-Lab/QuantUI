@@ -22,8 +22,8 @@ Central University and collaborators. The UI runs as a Voilà app so users can r
 serious quantum chemistry workflows without needing to work directly in code.
 
 **Strategic direction:** Build an open, powerful, researcher-grade alternative to
-closed-source, high-cost GUI quantum chemistry workflows (GaussView-style usability,
-with transparent and extensible open tooling).
+closed-source, high-cost GUI quantum chemistry workflows (desktop-application
+usability, with transparent and extensible open tooling).
 
 ---
 

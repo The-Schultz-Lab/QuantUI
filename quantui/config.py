@@ -147,7 +147,7 @@ METHOD_INFO = {
         "label": "PBE-D3 — PBE + D3 Dispersion Correction",
         "description": (
             "PBE GGA functional with Grimme's D3 empirical dispersion correction "
-            "(zero damping, as Gaussian's EmpiricalDispersion=GD3). "
+            "(zero damping, Grimme 2010). "
             "Dramatically improves non-covalent interaction energies over plain PBE "
             "at negligible extra cost."
         ),

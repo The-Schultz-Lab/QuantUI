@@ -701,7 +701,7 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
         "title": "Click-to-measure (bond / angle / dihedral)",
         "body": (
             "<p>Click atoms directly in the Analysis tab's molecule viewer to "
-            "read off geometry, the same way GaussView's picker works:</p>"
+            "read off geometry:</p>"
             "<table style='border-collapse:collapse; margin:6px 0;'>"
             f"<tr style='border-bottom:1px solid {_theme.css.BORDER_LEGACY};'>"
             "  <th style='padding:3px 12px; text-align:left;'>Clicks</th>"

@@ -275,8 +275,8 @@ _XC_ALIAS: Dict[str, str] = {
     "PBE-D3": "pbe",  # base functional; D3 applied separately
 }
 # Methods that require Grimme D3 dispersion correction, mapped to PySCF's
-# ``mf.disp`` version string. "-D3" means zero damping (Grimme 2010; Gaussian
-# EmpiricalDispersion=GD3), not Becke-Johnson. wB97X-D is NOT here: its own
+# ``mf.disp`` version string. "-D3" means zero damping (Grimme 2010),
+# not Becke-Johnson. wB97X-D is NOT here: its own
 # dispersion term (CHG-damped, Grimme-2006 C6) is added by
 # quantui.chg_dispersion instead — D3 on top would double-count it.
 _D3_VERSION: Dict[str, str] = {"PBE-D3": "d3zero"}

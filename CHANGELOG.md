@@ -867,7 +867,7 @@ should be recomputed.
 - **NMR stick plot** with a ¹H/¹³C nucleus toggle, mirroring the existing
   IR/UV-Vis panels; UV-Vis gains λ min/max axis-bound inputs.
 - **Click-to-measure atom selection** on the Analysis-tab viewer — click 2, 3,
-  or 4 atoms to read a bond length, angle, or dihedral, GaussView-style
+  or 4 atoms to read a bond length, angle, or dihedral
   (py3Dmol only for now; the Plotly viewer shows an explanatory message
   instead of a silent no-op).
 - **Interactive XYZ input.** An atom-row builder and a cleanup-coordinates
@@ -1068,7 +1068,7 @@ should be recomputed.
 - **Tunable isosurface resolution** — Coarse/Medium/Fine/Very fine grids,
   remembered between launches.
 - **Live isosurface controls**: isovalue, opacity and a colour-scheme dropdown
-  (GaussView orange/blue, Avogadro/Jmol red/blue, journal yellow/blue, and
+  (orange/blue, Avogadro/Jmol red/blue, journal yellow/blue, and
   more). All three update the existing viewer without recomputing anything, so
   the orientation you rotated into is preserved.
 - **The isovalue is explained in chemical terms.** Beside the slider, QuantUI

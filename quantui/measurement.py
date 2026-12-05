@@ -55,7 +55,7 @@ def atom_label(molecule: Molecule, i: int) -> str:
 def describe_picks(molecule: Molecule, picks: Sequence[int]) -> str:
     """Progressive click-to-measure readout for 1-4 picked atom indices.
 
-    Mirrors GaussView's convention: each atom after the first is annotated
+    Each atom after the first is annotated
     with the measurement it newly completes -- bond length for the 2nd pick,
     angle (vertex at the 2nd atom) for the 3rd, dihedral for the 4th.
     """

@@ -15,7 +15,7 @@ Broadened-mode normalization
 The "broadened" Lorentzian kernel below is HEIGHT-normalized: each peak's
 value at its own center equals the supplied intensity, exactly like the
 stick plot, so switching FWHM only changes peak width, never peak height
-— the same convention used by Gaussian/ORCA-style broadened spectra and
+— the usual convention for broadened stick spectra, and the one used
 by :mod:`quantui.raman_plot` and the UV-Vis broadening in
 app_visualization.py. This is deliberate, NOT a bug: it is not an
 area-normalized spectral density, so the AREA under a broadened peak
