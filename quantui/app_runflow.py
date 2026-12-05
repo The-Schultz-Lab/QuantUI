@@ -668,6 +668,7 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
                 layout=layout_fn(align_items="center", gap="6px", width="100%"),
             ),
             app._freq_seed_note,
+            app._nmr_j_cb,
             widgets.HTML(
                 f'<span style="color:{_theme.css.ACCENT_WARNING};font-size:12px">'
                 "⚠ Recommended: B3LYP/6-31G* or better. "

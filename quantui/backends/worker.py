@@ -912,6 +912,7 @@ def _run_nmr(request: CalculationRequest, staging_dir: Path, log_stream) -> Any:
         basis=request.basis,
         progress_stream=log_stream,
         scf_rescue=scf_rescue,
+        j_couplings=bool(options.get("j_couplings", False)),
     )
     return _ran_at(result, molecule)
 

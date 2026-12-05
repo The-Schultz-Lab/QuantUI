@@ -151,6 +151,10 @@ def build_calculation_request(
             options["frozen_atoms"] = frozen
     if calc_type == "tddft":
         options["nstates"] = int(app.nstates_si.value)
+    if calc_type == "nmr" and bool(
+        getattr(app, "_nmr_j_cb", None) and app._nmr_j_cb.value
+    ):
+        options["j_couplings"] = True
     if calc_type == "single_point":
         from quantui.app_scf_options import scf_run_options
 

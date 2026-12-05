@@ -412,6 +412,9 @@ quantui submit water.xyz --calc pes_scan --method RHF --basis STO-3G \
   --option start=0.9 --option stop=1.1 --option steps=3 \
   --option scan2_type=angle --option scan2_atom_indices=[1,0,2] \
   --option scan2_start=95 --option scan2_stop=115 --option scan2_steps=3
+
+# NMR with spin-spin coupling constants J (Hz) for H-H, C-H and C-C pairs
+quantui submit ethanol.xyz --calc nmr --option j_couplings=true
 ```
 
 A 2-D scan's grid (`steps` × `scan2_steps`) is limited to 400 points.

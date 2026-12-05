@@ -47,6 +47,7 @@ TOLERANCES: Dict[str, Tuple[float, float, str]] = {
     "scan_energies_hartree": (1e-6, 0.0, "Eh"),
     "scan_bond_angstrom": (1e-4, 0.0, "Å"),
     "scan_angle_degree": (1e-2, 0.0, "°"),
+    "j_coupling_hz": (0.05, 0.0, "Hz"),
 }
 
 
@@ -334,6 +335,18 @@ CASES: Tuple[XCase, ...] = (
         "6-31G*",
         tier="full",
         description="GIAO isotropic shieldings; shift = reference - sigma.",
+    ),
+    XCase(
+        "nmrj-ch4-b3lyp-631g",
+        "nmr",
+        ("C", "H", "H", "H", "H"),
+        _CH4,
+        "B3LYP",
+        "6-31G",
+        tier="full",
+        options={"j_couplings": True},
+        description="Spin-spin coupling constants J (Hz, 13C/1H): FC + SD + "
+        "PSO + DSO for every C-H and H-H pair.",
     ),
 )
 

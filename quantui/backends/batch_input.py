@@ -51,7 +51,7 @@ CALC_OPTION_KEYS: Dict[str, frozenset] = {
     "irc": frozenset({"max_steps", "dx", "fmax"}),
     "frequency": frozenset({"symmetry_number"}),
     "tddft": frozenset({"nstates"}),
-    "nmr": frozenset(),
+    "nmr": frozenset({"j_couplings"}),
     "pes_scan": frozenset(
         {
             "scan_type",
@@ -73,7 +73,9 @@ CALC_OPTION_KEYS: Dict[str, frozenset] = {
     "reorganization_energy": frozenset({"mode", "fmax", "max_steps"}),
 }
 # Options the worker reads with bool(): the string "no" would be True.
-BOOLEAN_OPTION_KEYS = frozenset({"scf_rescue", "preopt_before_run", "stability_check"})
+BOOLEAN_OPTION_KEYS = frozenset(
+    {"scf_rescue", "preopt_before_run", "stability_check", "j_couplings"}
+)
 _TRUE_WORDS = frozenset({"true", "yes", "on", "1"})
 _FALSE_WORDS = frozenset({"false", "no", "off", "0"})
 # A request id names the job record file, so no path separators or "..".

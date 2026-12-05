@@ -932,8 +932,10 @@ def pop_nmr_shielding(app: Any, ctx: Any) -> bool:
         except Exception:
             h_shifts, c_shifts = [], []
         ref = getattr(result, "reference_compound", "TMS")
+        j_block = getattr(result, "j_couplings", None)
     else:
         nmr = ctx.spectra_data.get("nmr", {})
+        j_block = nmr.get("j_couplings")
         atom_symbols = nmr.get("atom_symbols", [])
         shielding = nmr.get("shielding_iso_ppm", [])
         chem = nmr.get("chemical_shifts_ppm", {})
@@ -955,6 +957,7 @@ def pop_nmr_shielding(app: Any, ctx: Any) -> bool:
             h_shifts=h_shifts,
             c_shifts=c_shifts,
             reference=ref,
+            j_couplings=j_block,
         )
     )
 

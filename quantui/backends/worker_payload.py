@@ -413,6 +413,8 @@ def nmr_result_payload(result) -> Dict[str, Any]:
                 "reference_compound": result.reference_compound,
                 "reference_key": result.reference_key,
                 "is_fallback_reference": result.is_fallback_reference,
+                # Spin-spin couplings (opt-in); None when not computed.
+                "j_couplings": getattr(result, "j_couplings", None),
             }
         },
     }

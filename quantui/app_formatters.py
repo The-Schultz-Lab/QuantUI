@@ -1118,6 +1118,16 @@ def format_nmr_result(r: Any) -> str:
             "constants instead.</span></td></tr>"
         )
 
+    _j = getattr(r, "j_couplings", None)
+    if _j:
+        _n_pairs = len(_j.get("pairs") or [])
+        header_rows += (
+            f'<tr><td style="padding:3px 18px 3px 0;color:{_theme.css.TEXT_LABEL}">J couplings</td>'
+            f'<td style="color:{_theme.css.TEXT_HEADING}">{_n_pairs} pair'
+            f"{'s' if _n_pairs != 1 else ''} (FC + SD + PSO + DSO) — table in "
+            "the NMR panel</td></tr>"
+        )
+
     def _nmr_table(label: str, shifts: list, sym: str) -> str:
         if not shifts:
             return ""

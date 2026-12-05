@@ -584,3 +584,55 @@ def scan_points(
         dm0 = mf.make_rdm1()
         energies.append(float(mf.e_tot))
     return {"scan_energies_hartree": energies}
+
+
+# ---------------------------------------------------------------------------
+# NMR spin-spin coupling constants
+# ---------------------------------------------------------------------------
+
+
+def spin_spin_couplings(
+    atoms: Sequence[str],
+    coords: Sequence[Sequence[float]],
+    method: str,
+    basis: str,
+    charge: int = 0,
+    multiplicity: int = 1,
+    elements: Sequence[str] = ("H", "C"),
+) -> Dict[str, Any]:
+    """Isotropic J (Hz) for every pair of the given elements.
+
+    ``pyscf.prop.ssc`` with the full non-relativistic operator (FC + SD,
+    PSO, DSO; ``with_fcsd``), coupled-perturbed equations converged to 1e-9.
+    The reduced coupling K from the kernel (atomic units) is turned into J
+    with the nuclear magneton and each nucleus' g factor (PySCF's default
+    isotope: 1H, 13C): J = K * (Eh/h) * (m_e / 2 m_p)^2 * g_i * g_j.
+    Returns pairs as ``"i-j"`` (0-based, i < j) in that order.
+    """
+    from pyscf.data.gyro import get_nuc_g_factor
+    from pyscf.prop import ssc
+
+    mol = build_mol(atoms, coords, basis, charge, multiplicity)
+    mf = build_scf(mol, method)
+    mf.kernel()
+    if variant_name(mf) not in ("RHF", "RKS"):
+        raise RuntimeError("reference SSC supports closed-shell only")
+    idx = [k for k, a in enumerate(atoms) if a in elements]
+    pairs = [(i, j) for n, i in enumerate(idx) for j in idx[:n]]
+    obj = ssc.RHF(mf)
+    obj.nuc_pair = pairs
+    obj.with_fcsd = True
+    obj.cphf = True
+    obj.max_cycle_cphf = 50
+    obj.conv_tol = 1e-9
+    obj.verbose = 0
+    e11 = np.asarray(obj.kernel())
+    nist = _nist()
+    unit = nist.HARTREE2J / nist.PLANCK * (0.5 * nist.E_MASS / nist.PROTON_MASS) ** 2
+    out: Dict[str, float] = {}
+    for k, (i, j) in enumerate(pairs):
+        g = get_nuc_g_factor(atoms[i]) * get_nuc_g_factor(atoms[j])
+        key = f"{min(i, j)}-{max(i, j)}"
+        out[key] = float(unit * g * np.trace(e11[k]) / 3.0)
+    ordered = sorted(out, key=lambda s: tuple(int(x) for x in s.split("-")))
+    return {"pairs": ordered, "j_hz": [out[k] for k in ordered]}

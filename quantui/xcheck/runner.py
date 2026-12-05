@@ -684,7 +684,43 @@ def _check_nmr(case: XCase, path: str, data: Dict[str, Any]) -> List[CheckRow]:
                 f"element: implied reference {refs} ({nmr.get('reference_key') or 'reference'})",
             )
         )
+    if case.options.get("j_couplings"):
+        rows.append(_check_j_couplings(case, path, nmr))
     return rows
+
+
+def _check_j_couplings(case: XCase, path: str, nmr: Dict[str, Any]) -> CheckRow:
+    """J (Hz) per pair, matched by atom indices."""
+    from . import reference as ref
+
+    r = ref.spin_spin_couplings(
+        case.atoms, case.coords, case.method, case.basis, case.charge, case.multiplicity
+    )
+    block = nmr.get("j_couplings") or {}
+    q_by_pair = {
+        "-".join(str(a) for a in sorted(p["atoms"])): p["j_hz"]
+        for p in block.get("pairs") or []
+    }
+    q = [q_by_pair.get(k) for k in r["pairs"]] if q_by_pair else None
+    if q is not None and any(v is None for v in q):
+        return CheckRow(
+            case.case_id,
+            path,
+            "j_coupling_hz",
+            "fail",
+            sorted(q_by_pair),
+            r["pairs"],
+            note="QuantUI's pairs differ from the H-H/C-H/C-C pairs expected",
+        )
+    return compare(
+        case.case_id,
+        path,
+        "j_coupling_hz",
+        q,
+        r["j_hz"],
+        note=f"{len(r['pairs'])} pairs ({', '.join(r['pairs'])}, 0-based); backend: "
+        "pyscf.prop.ssc kernel, FC + SD + PSO + DSO",
+    )
 
 
 def _check_geometry_opt(case: XCase, path: str, data: Dict[str, Any]) -> List[CheckRow]:

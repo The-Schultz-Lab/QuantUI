@@ -3261,6 +3261,12 @@ class QuantUIApp:
         self._ecd_sigma_slider.observe(
             self._safe_cb(self._on_ecd_sigma_changed), names="value"
         )
+        self._nmr_split_cb.observe(
+            self._safe_cb(
+                lambda _c: self._update_nmr_figure(self._nmr_nucleus_toggle.value)
+            ),
+            names="value",
+        )
         self._nmr_nucleus_toggle.observe(
             self._safe_cb(self._on_nmr_nucleus_changed), names="value"
         )
@@ -6545,6 +6551,7 @@ class QuantUIApp:
         h_shifts: list[tuple[int, float]],
         c_shifts: list[tuple[int, float]],
         reference: str = "TMS",
+        j_couplings: Optional[dict] = None,
     ) -> bool:
         return _viz_show_nmr_spectrum(
             self,
@@ -6553,6 +6560,7 @@ class QuantUIApp:
             h_shifts=h_shifts,
             c_shifts=c_shifts,
             reference=reference,
+            j_couplings=j_couplings,
         )
 
     def _wire_nmr_controls(self) -> None:
@@ -8029,6 +8037,7 @@ class QuantUIApp:
             method=rc.method,
             basis=rc.basis,
             progress_stream=rc.log,  # type: ignore[arg-type]
+            j_couplings=bool(self._nmr_j_cb.value),
         )
         rc.result_html = self._format_nmr_result(rc.result)
         rc.save_spectra = {
@@ -8052,6 +8061,8 @@ class QuantUIApp:
                 "is_fallback_reference": getattr(
                     rc.result, "is_fallback_reference", False
                 ),
+                # Spin-spin couplings (opt-in); None when not computed.
+                "j_couplings": getattr(rc.result, "j_couplings", None),
             }
         }
         rc.save_type = "nmr"
