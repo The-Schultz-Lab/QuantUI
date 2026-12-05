@@ -4052,6 +4052,7 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
 
 def build_compare_section(app: Any, *, layout_fn: Any, rdkit_available: bool) -> None:
     """Build compare tab widgets and export accordion."""
+    from quantui.app_compare_tools import build_compare_tools
     from quantui.checklist_widget import CheckList
 
     # Checkboxes, not a Ctrl/Shift-click list box.
@@ -4090,6 +4091,8 @@ def build_compare_section(app: Any, *, layout_fn: Any, rdkit_available: bool) ->
                 layout=layout_fn(gap="8px", margin="6px 0"),
             ),
             app.compare_output,
+            # Spectrum / structure overlay and reaction energies.
+            build_compare_tools(app, layout_fn=layout_fn),
         ],
         layout=layout_fn(padding="8px 0"),
     )

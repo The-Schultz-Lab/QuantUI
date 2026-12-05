@@ -22,9 +22,9 @@ from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
-logger = logging.getLogger(__name__)
+from .config import HARTREE_TO_EV
 
-HARTREE_TO_EV: float = 27.211386245988
+logger = logging.getLogger(__name__)
 
 
 # ============================================================================

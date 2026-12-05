@@ -59,6 +59,7 @@ class VizTask(StrEnum):
     VIB_INTERACTIVE = "vib_interactive"
     VIB_EXPORT = "vib_export"
     ORBITAL_ISOSURFACE = "orbital_isosurface"
+    STRUCTURE_OVERLAY = "structure_overlay"
 
 
 class VizPreference(StrEnum):
@@ -174,6 +175,10 @@ _TASK_POLICY: dict[VizTask, tuple[VizBackend, VizBackend | None]] = {
     # (user decision 2026-08-04).
     VizTask.VIB_EXPORT: (VizBackend.PY3DMOL, None),
     VizTask.ORBITAL_ISOSURFACE: (VizBackend.PY3DMOL, None),
+    # Compare tab: two structures superimposed in one view, the second
+    # translucent. Needs per-model styles (opacity, colour) in one viewer,
+    # which only the py3Dmol path builds.
+    VizTask.STRUCTURE_OVERLAY: (VizBackend.PY3DMOL, None),
 }
 
 
