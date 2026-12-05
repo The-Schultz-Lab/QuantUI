@@ -97,6 +97,29 @@ def text_download_link_html(
     )
 
 
+def bytes_download_link_html(
+    data: bytes, filename: str, label: Optional[str] = None
+) -> str:
+    """Like :func:`text_download_link_html` for binary content (a PNG),
+    nothing written to disk."""
+    from quantui import theme as _theme
+
+    name = html.escape(Path(filename).name)
+    if len(data) > MAX_DOWNLOAD_BYTES:
+        return (
+            f'<span style="color:{_theme.css.ACCENT_WARNING}">{name} is too '
+            "large for a browser download link.</span>"
+        )
+    mime = _MIME.get(Path(filename).suffix.lower(), "application/octet-stream")
+    payload = base64.b64encode(bytes(data)).decode("ascii")
+    link_text = html.escape(label) if label else f"⬇ Download {name}"
+    return (
+        f'<a download="{name}" href="data:{mime};base64,{payload}" '
+        'style="font-weight:600;text-decoration:underline">'
+        f"{link_text}</a>"
+    )
+
+
 def saved_with_download_html(path: Union[str, Path]) -> str:
     """'Saved: <name>' status plus a download link, for HTML status widgets."""
     p = Path(path)

@@ -1701,6 +1701,7 @@ class QuantUIApp:
         _download_html: Any
         structure_upload: Any
         frozen_atoms_txt: Any
+        keep_symmetry_cb: Any
         _edit_accordion: Any
         _edit_atoms_txt: Any
         _edit_value: Any
@@ -7639,6 +7640,9 @@ class QuantUIApp:
                     "scf_rescue": True,
                     "use_gpu": bool(self._user_settings.compute.gpu_enabled),
                     "frozen_atoms": _run_frozen_atoms(self),
+                    "keep_symmetry": bool(
+                        getattr(getattr(self, "keep_symmetry_cb", None), "value", False)
+                    ),
                 },
                 progress_stream=rc.log,  # type: ignore[arg-type]
                 checkpoint=rc.ckpt,

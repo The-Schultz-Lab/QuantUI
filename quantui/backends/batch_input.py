@@ -45,7 +45,7 @@ GRADIENT_CALC_TYPES = frozenset({"transition_state", "irc"})
 CALC_OPTION_KEYS: Dict[str, frozenset] = {
     # broken_symmetry: {"flip_atoms": [0-based], "high_spin_multiplicity": n}
     "single_point": frozenset({"stability_check", "broken_symmetry"}),
-    "geometry_opt": frozenset({"fmax", "max_steps", "frozen_atoms"}),
+    "geometry_opt": frozenset({"fmax", "max_steps", "frozen_atoms", "keep_symmetry"}),
     # product / n_images: start from a reactant + product guess (TS.4).
     "transition_state": frozenset({"fmax", "max_steps", "product", "n_images"}),
     "irc": frozenset({"max_steps", "dx", "fmax"}),
@@ -74,7 +74,13 @@ CALC_OPTION_KEYS: Dict[str, frozenset] = {
 }
 # Options the worker reads with bool(): the string "no" would be True.
 BOOLEAN_OPTION_KEYS = frozenset(
-    {"scf_rescue", "preopt_before_run", "stability_check", "j_couplings"}
+    {
+        "scf_rescue",
+        "preopt_before_run",
+        "stability_check",
+        "j_couplings",
+        "keep_symmetry",
+    }
 )
 _TRUE_WORDS = frozenset({"true", "yes", "on", "1"})
 _FALSE_WORDS = frozenset({"false", "no", "off", "0"})

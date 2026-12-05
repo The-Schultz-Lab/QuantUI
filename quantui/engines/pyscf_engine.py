@@ -144,6 +144,7 @@ class PyscfEngine:
             use_gpu=request.options.get("use_gpu"),
             solvent=request.solvent,
             frozen_atoms=list(request.options.get("frozen_atoms") or []),
+            keep_symmetry=bool(request.options.get("keep_symmetry", False)),
         )
         return EngineResult(
             request_id=request.request_id,

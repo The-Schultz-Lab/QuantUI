@@ -86,6 +86,52 @@ def first_order_lines(
     return sorted((off / float(spectrometer_mhz), w) for off, w in lines.items())
 
 
+def equivalent_groups(
+    shifts: Sequence[Tuple[int, float]],
+    atom_symbols: Sequence[str],
+    nucleus_label: str = "¹H",
+) -> List[List[Tuple[int, float]]]:
+    """Group nuclei with the same δ (within the nucleus's merge window).
+
+    Returns lists of ``(atom_index, δ)`` sorted by δ; each list is one set of
+    equivalent nuclei.
+    """
+    pairs = sorted(
+        ((int(i), float(d)) for i, d in shifts if int(i) < len(atom_symbols)),
+        key=lambda p: p[1],
+    )
+    window = _MERGE_WINDOW_PPM.get(nucleus_label, 0.05)
+    groups: List[List[Tuple[int, float]]] = []
+    for idx, delta in pairs:
+        if groups and abs(groups[-1][-1][1] - delta) < window:
+            groups[-1].append((idx, delta))
+        else:
+            groups.append([(idx, delta)])
+    return groups
+
+
+def group_equivalent_shifts(
+    shifts: Sequence[Tuple[int, float]],
+    atom_symbols: Sequence[str],
+    nucleus_label: str = "¹H",
+) -> List[Tuple[float, float, str]]:
+    """Merge equivalent nuclei: ``[(mean δ, count, "H2, H3"), ...]`` by δ.
+
+    Equivalent nuclei (same δ within the nucleus's merge window) share one
+    stick, labelled with every atom and as tall as their count — the
+    integration a student reads off a real spectrum. Separate labels used to
+    print on top of each other.
+    """
+    return [
+        (
+            sum(d for _, d in group) / len(group),
+            float(len(group)),
+            ", ".join(f"{atom_symbols[i]}{i + 1}" for i, _ in group),
+        )
+        for group in equivalent_groups(shifts, atom_symbols, nucleus_label)
+    ]
+
+
 def plot_nmr_spectrum(
     shifts: Sequence[Tuple[int, float]],
     atom_symbols: Sequence[str],
@@ -153,18 +199,6 @@ def plot_nmr_spectrum(
     if not pairs:
         return fig
 
-    # Equivalent nuclei (same δ within the nucleus's merge window) share one
-    # stick, labelled with every atom and as tall as their count — the
-    # integration a student reads off a real spectrum. Separate labels used to
-    # print on top of each other.
-    window = _MERGE_WINDOW_PPM.get(nucleus_label, 0.05)
-    groups: List[List[Tuple[int, float]]] = []
-    for idx, delta in pairs:
-        if groups and abs(groups[-1][-1][1] - delta) < window:
-            groups[-1].append((idx, delta))
-        else:
-            groups.append([(idx, delta)])
-
     stick_x: List[Optional[float]] = []
     stick_y: List[Optional[float]] = []
     markers_x: List[float] = []
@@ -172,6 +206,7 @@ def plot_nmr_spectrum(
     hover_labels: List[str] = []
 
     split = bool(h_couplings) and nucleus_label == "¹H"
+    groups = equivalent_groups(pairs, atom_symbols, nucleus_label)
     members = [[i for i, _ in g] for g in groups]
     for k, group in enumerate(groups):
         delta = sum(d for _, d in group) / len(group)

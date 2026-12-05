@@ -347,6 +347,15 @@ CACTUS_CONNECT_TIMEOUT_S: float = 4.0
 # hand-type their own slightly different literal for this.)
 BOHR_TO_ANGSTROM: float = 0.52917721092
 
+# Energy conversions from the hartree (CODATA 2018): Eh = 27.211386245988 eV
+# = 4.3597447222071e-18 J; times the Avogadro constant (exact,
+# 6.02214076e23 /mol) = 2625.4996394799 kJ/mol; over 4.184 kJ/kcal
+# (thermochemical calorie, exact) = 627.5094740631 kcal/mol. One source for
+# the Compare tab's reaction energies and the comparison table.
+HARTREE_TO_EV: float = 27.211386245988
+HARTREE_TO_KJ_MOL: float = 2625.4996394799
+HARTREE_TO_KCAL_MOL: float = 627.5094740631
+
 # Bundled-library size budget + heavy-atom ceilings.
 # These are QC *starting* geometries, so keep them runnable in a classroom.
 LIBRARY_SIZE_BUDGET_BYTES: int = 10 * 1024 * 1024  # 10 MB

@@ -419,6 +419,7 @@ def format_opt_result(r: Any) -> str:
         + f"{_rows}"
         + _solvent_row(getattr(r, "solvent", None), "optimized in solvent")
         + _frozen_row(getattr(r, "frozen_atoms", None))
+        + symmetry_constraint_row(getattr(r, "symmetry_constraint", None))
         + _point_group_row(_opt_point_group_html(r))
         + "</table>"
         + _RESULT_CARD_CLOSE
@@ -465,6 +466,41 @@ def _frozen_row(frozen: Any) -> str:
         f'<td style="color:{_theme.css.TEXT_HEADING}">{nums}'
         f'<span style="color:{_theme.css.TEXT_MUTED}"> &mdash; held fixed '
         "(constrained optimization)</span></td></tr>"
+    )
+
+
+def symmetry_constraint_row(info: Any) -> str:
+    """'Symmetry kept' row for a Geometry Opt run with Keep symmetry ('' if off)."""
+    if not isinstance(info, dict) or not info.get("requested"):
+        return ""
+    from quantui.symmetry import html_group
+
+    group = str(info.get("point_group") or "?")
+    final = info.get("final_point_group")
+    final = str(final) if final else None
+    note = _esc(str(info.get("note") or ""))
+    if info.get("applied") and info.get("kept"):
+        value = f"{html_group(group)} &mdash; kept through the optimization"
+        if final and final != group:
+            value += f" (final structure {html_group(final)})"
+        color = _theme.css.TEXT_HEADING
+    elif info.get("applied"):
+        value = (
+            f"{html_group(group)} requested; final structure "
+            f"{html_group(final) if final else 'unknown'}"
+        )
+        color = _theme.css.ACCENT_WARNING
+    elif group == "C1":
+        value = "Nothing to keep (C<sub>1</sub>: no symmetry)"
+        color = _theme.css.TEXT_HEADING
+    else:
+        value = "Not applied"
+        color = _theme.css.ACCENT_WARNING
+    return (
+        f'<tr><td style="padding:3px 18px 3px 0;color:{_theme.css.TEXT_LABEL}">'
+        f'Symmetry kept</td><td style="color:{color}">{value}'
+        f'<div style="color:{_theme.css.TEXT_MUTED};font-size:12px">{note}</div>'
+        "</td></tr>"
     )
 
 
@@ -1738,6 +1774,8 @@ def format_past_result(data: dict[str, Any], result_dir: Optional[Path] = None) 
     # Shared 'extra' rows (correlation breakdown / solvent / device / dipole /
     # Mulliken) — same builder as the live card so the two never drift.
     _extra = _result_extra_rows(lambda k, d=None: data.get(k, d))
+    if ct == "geometry_opt":
+        _extra += symmetry_constraint_row(data.get("symmetry_constraint"))
     _extra += _slurm_provenance_row(data)
 
     # The saved thumbnail (a light, tiny copy of this card) was unreadable,

@@ -483,6 +483,9 @@ def save_result(
         # opt-in); None when not used.
         "scf_stability": getattr(result, "scf_stability", None),
         "broken_symmetry": getattr(result, "broken_symmetry", None),
+        # Geometry Opt with Keep symmetry: the point group kept and the
+        # final geometry's group (quantui.symmetry_constraint); None otherwise.
+        "symmetry_constraint": getattr(result, "symmetry_constraint", None),
         "spectra": spectra if spectra is not None else {},
     }
     _geom = geometry_payload_for_result(result, molecule=molecule)

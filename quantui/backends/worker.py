@@ -532,6 +532,8 @@ def _run_geometry_opt(
     scf_rescue = bool(options.get("scf_rescue", True))
     # 0-based indices held fixed; same option name as the app sends.
     frozen = [int(i) for i in (options.get("frozen_atoms") or [])]
+    # Same option name as the app sends (Keep symmetry).
+    keep_symmetry = bool(options.get("keep_symmetry", False))
     _write_progress(staging_dir, "running", "Optimizing geometry", 15.0)
 
     # A job killed by OOM/TIMEOUT can resume close to
@@ -567,6 +569,7 @@ def _run_geometry_opt(
         resume=resumable,
         solvent=request.solvent,
         frozen_atoms=frozen,
+        keep_symmetry=keep_symmetry,
     )
 
     # Mirror app.py's interactive "Geometry Opt": a required single point

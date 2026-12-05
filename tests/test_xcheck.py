@@ -96,6 +96,68 @@ class TestCases:
                 assert q in TOLERANCES and len(why) > 40
 
 
+class TestPointGroupNumpy:
+    """The reference's own point group (symmetry-element search, NumPy only)."""
+
+    @pytest.mark.parametrize(
+        "atoms, coords, group",
+        [
+            (
+                ["O", "H", "H"],
+                [[0, 0, 0.117], [0, 0.757, -0.469], [0, -0.757, -0.469]],
+                "C2v",
+            ),
+            (
+                ["N", "H", "H", "H"],
+                [
+                    [0, 0, 0.1162],
+                    [0, 0.9377, -0.2712],
+                    [0.8121, -0.4689, -0.2712],
+                    [-0.8121, -0.4689, -0.2712],
+                ],
+                "C3v",
+            ),
+            (
+                ["C", "H", "H", "H", "H"],
+                [
+                    [0, 0, 0],
+                    [0.63, 0.63, 0.63],
+                    [-0.63, -0.63, 0.63],
+                    [-0.63, 0.63, -0.63],
+                    [0.63, -0.63, -0.63],
+                ],
+                "Td",
+            ),
+            (["C", "O", "O"], [[0, 0, 0], [0, 0, 1.16], [0, 0, -1.16]], "Dooh"),
+            (["H", "F"], [[0, 0, 0], [0, 0, 0.92]], "Coov"),
+            (
+                ["N", "N", "H", "H"],
+                [[0, 0.62, 0], [0, -0.62, 0], [0.95, 0.95, 0], [-0.95, -0.95, 0]],
+                "C2h",
+            ),
+            (
+                ["C", "H", "F", "Cl", "Br"],
+                [
+                    [0, 0, 0],
+                    [0.63, 0.63, 0.63],
+                    [-0.8, -0.8, 0.7],
+                    [-0.9, 0.9, -0.9],
+                    [1.0, -1.0, -1.0],
+                ],
+                "C1",
+            ),
+        ],
+    )
+    def test_known_groups_in_any_orientation(self, atoms, coords, group):
+        import numpy as np
+
+        from quantui.xcheck.reference import point_group_numpy
+
+        rot = np.linalg.qr(np.random.default_rng(0).normal(size=(3, 3)))[0]
+        moved = np.asarray(coords, float) @ rot.T + [1.0, -2.0, 0.5]
+        assert point_group_numpy(atoms, moved) == group
+
+
 class TestCompare:
     def test_scalar_pass_and_fail(self):
         assert compare("c", "p", "energy_hartree", -1.0, -1.0 + 5e-7).status == "pass"

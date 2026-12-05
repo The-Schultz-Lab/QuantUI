@@ -149,6 +149,8 @@ def optimization_result_payload(result, *, trajectory_file: str) -> Dict[str, An
         "gpu_name": getattr(result, "gpu_name", None),
         "solvent": getattr(result, "solvent", None),
         "trajectory_file": trajectory_file,
+        # Keep-symmetry outcome (point group kept); None when not requested.
+        "symmetry_constraint": getattr(result, "symmetry_constraint", None),
         # The optimized geometry and its final-SCF dipole / Mulliken
         # charges, so a course step that needs them (CHEM-3200 Lab 3 dipoles)
         # or a chained job (batch_chain) reads them here.
