@@ -376,6 +376,7 @@ markers = [
     "unit: marks tests as unit tests",
     "network: marks tests that require network connectivity",
     "notebook: marks notebook smoke tests",
+    "xcheck: backend cross-check cases (M-XCHECK): QuantUI results vs PySCF run on its own",
     "pyfock: marks real PyFock integration/parity tests (opt in with QUANTUI_RUN_PYFOCK_INTEGRATION=1)",
     "gpu_integration: marks real NVIDIA GPU integration tests (opt in with QUANTUI_RUN_GPU_INTEGRATION=1)",
     "pyfock_gpu: marks real PyFock CuPy GPU tests (opt in with QUANTUI_RUN_PYFOCK_GPU_INTEGRATION=1)",

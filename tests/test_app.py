@@ -1491,12 +1491,14 @@ class TestNMRWidgets:
     def test_nmr_calc_type_shows_seed_and_note(self):
         app = QuantUIApp()
         app.calc_type_dd.value = "NMR Shielding"
-        assert len(app.calc_extra_opts.children) == 3
+        # seed row, seed note, J-coupling checkbox, method note
+        assert len(app.calc_extra_opts.children) == 4
+        assert app._nmr_j_cb in app.calc_extra_opts.children
         rendered = []
         for child in app.calc_extra_opts.children:
             rendered.extend(getattr(child, "children", [child]))
         assert app._freq_seed_dd in rendered
-        note = app.calc_extra_opts.children[2]
+        note = app.calc_extra_opts.children[-1]
         assert isinstance(note, widgets.HTML)
         assert "6-31G*" in note.value
 
@@ -1522,14 +1524,15 @@ class TestNMRWidgets:
     def test_nmr_note_mentions_sto3g_warning(self):
         app = QuantUIApp()
         app.calc_type_dd.value = "NMR Shielding"
-        note = app.calc_extra_opts.children[2]
+        note = app.calc_extra_opts.children[-1]
         assert "STO-3G" in note.value
 
     def test_switching_away_from_nmr_clears_opts(self):
         app = QuantUIApp()
         app.calc_type_dd.value = "NMR Shielding"
         app.calc_type_dd.value = "Single Point"
-        assert len(app.calc_extra_opts.children) == 0
+        # Only Single Point's own SCF options (stability / broken symmetry).
+        assert list(app.calc_extra_opts.children) == [app._scf_options_box]
 
 
 class TestReorganizationEnergyUI:

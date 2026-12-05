@@ -305,6 +305,7 @@ shielding, 1D PES scan, and Reorganization Energy; PCM implicit solvent
 | `6-31+G*` | Medium+ | 6-31G* plus diffuse functions on heavy atoms; anions |
 | `6-31G**` | Medium+ | Polarization on H too |
 | `6-31++G**` | Medium+ | 6-31G** plus diffuse functions on all atoms; anions |
+| `6-311G**` | Medium+ | Triple-split valence; polarization on all atoms |
 | `cc-pVDZ` | High | Correlation-consistent double-zeta |
 | `aug-cc-pVDZ` | High | cc-pVDZ plus diffuse functions; anions |
 | `cc-pVTZ` | High | Triple-zeta; near-CBS for small molecules |

@@ -21,6 +21,11 @@ from quantui.app_builders import (
     _TRAJ_PNG_INBOX_CLASS,
     _VIB_PNG_INBOX_CLASS,
 )
+from quantui.app_workspace import (
+    finalize_viewer_html,
+    on_result_shown,
+    viewer_render_kwargs,
+)
 from quantui.downloads import download_link_html as _download_link_html
 from quantui.orbital_visualization import _GENERIC_CAPTURE_JS, _png_capture_controls
 from quantui.plotly_embed import figure_html as _plotly_figure_html
@@ -190,6 +195,8 @@ def show_result_3d(
                         _MOL_ANALYSIS_PNG_INBOX_CLASS if is_analysis_output else ""
                     ),
                     show_info=False,
+                    # Workspace pane size + atom labels (app_workspace).
+                    **(viewer_render_kwargs(app) if is_analysis_output else {}),
                 )
                 if is_analysis_output:
                     # Wires click-to-measure into the freshly
@@ -198,6 +205,7 @@ def show_result_3d(
                     from quantui.app_measurement import finalize_analysis_html
 
                     html = finalize_analysis_html(app, html, chosen)
+                    html = finalize_viewer_html(app, html, chosen)
                 app._set_html_output(extra_output, html)
             if is_analysis_output:
                 app._update_analysis_backend_label(chosen)
@@ -206,6 +214,7 @@ def show_result_3d(
     # preference-change re-render path can find it.
     if is_analysis_output:
         app._analysis_displayed_molecule = molecule
+        on_result_shown(app)
 
 
 def on_traj_expand(app: Any, change: dict[str, Any]) -> None:
@@ -799,6 +808,43 @@ def wire_ir_controls(app: Any) -> None:
     app._ir_mode_toggle.value = "Stick"
     app._ir_fwhm_slider.value = 20.0
     app._ir_fwhm_slider.layout.display = "none"
+    shape_dd = getattr(app, "_ir_shape_dd", None)
+    if shape_dd is not None:
+        shape_dd.layout.display = "none"
+    # A scale factor belongs to one method/basis: a new result starts unscaled.
+    scale_fi = getattr(app, "_ir_scale_fi", None)
+    if scale_fi is not None:
+        scale_fi.value = 1.0
+
+
+def ir_display_options(app: Any) -> tuple[float, str, str]:
+    """(scale factor, line shape, y-axis mode) from the IR panel controls."""
+    try:
+        scale = float(getattr(getattr(app, "_ir_scale_fi", None), "value", 1.0))
+    except (TypeError, ValueError):
+        scale = 1.0
+    if not scale > 0:
+        scale = 1.0
+    shape = str(getattr(getattr(app, "_ir_shape_dd", None), "value", "lorentzian"))
+    yaxis = str(getattr(getattr(app, "_ir_yaxis_dd", None), "value", "intensity"))
+    return scale, shape, yaxis
+
+
+def ir_copy_title(app: Any) -> str:
+    """CSV header for IR "Copy data": names the scale factor when one is used."""
+    scale, _shape, yaxis = ir_display_options(app)
+    title = "IR Spectrum"
+    if abs(scale - 1.0) > 1e-12:
+        title += f" (frequencies scaled x {scale:.4g})"
+    if yaxis == "transmittance":
+        title += " (y = transmittance %)"
+    return title
+
+
+def on_ir_option_changed(app: Any, _change: Any = None) -> None:
+    """Re-render IR after a scale factor / line shape / y-axis change."""
+    if getattr(app, "_last_ir_freqs", None):
+        app._update_ir_figure(app._ir_mode_toggle.value, app._ir_fwhm_slider.value)
 
 
 def on_ir_mode_changed(app: Any, change: dict[str, Any]) -> None:
@@ -816,6 +862,9 @@ def on_ir_mode_changed(app: Any, change: dict[str, Any]) -> None:
     except Exception:
         pass
     app._ir_fwhm_slider.layout.display = "" if mode == "Broadened" else "none"
+    shape_dd = getattr(app, "_ir_shape_dd", None)
+    if shape_dd is not None:
+        shape_dd.layout.display = "" if mode == "Broadened" else "none"
     app._update_ir_figure(mode, app._ir_fwhm_slider.value)
 
 
@@ -836,12 +885,16 @@ def update_ir_figure(app: Any, mode: str, fwhm: float) -> None:
             if getattr(app, "_ir_intensities_real", True)
             else "Relative intensity (a.u.)"
         )
+        scale, shape, yaxis = ir_display_options(app)
         fig = plot_ir_spectrum(
             app._last_ir_freqs,
             app._last_ir_ints,
             mode=mode.lower(),
             fwhm=fwhm,
             yaxis_title=y_title,
+            scale_factor=scale,
+            lineshape=shape,
+            yaxis_mode=yaxis,
             descending=getattr(getattr(app, "_ir_axis_dd", None), "value", "descending")
             == "descending",
             labels=getattr(app, "_last_ir_labels", None),
@@ -997,6 +1050,60 @@ def update_raman_figure(app: Any, mode: str, fwhm: float) -> None:
         _show_plot_error(app, getattr(app, "_raman_fig", None), "Raman spectrum", exc)
 
 
+def _render_uv_energy_axis(
+    app: Any, fig: Any, mode_norm: str, osc: List[float], x_min: float, x_max: float
+) -> None:
+    """UV-Vis traces against excitation energy (eV) instead of λ."""
+    import numpy as _np
+    import plotly.graph_objects as _go
+
+    wl = list(getattr(app, "_last_uv_wavelengths_nm", []) or [])
+    energies = list(getattr(app, "_last_uv_energies_ev", []) or []) or [
+        _EV_NM / w for w in wl
+    ]
+    e_lo, e_hi = uv_energy_window(x_min, x_max)
+    if mode_norm == "broadened":
+        fwhm_ev = float(getattr(getattr(app, "_uv_fwhm_ev_slider", None), "value", 0.3))
+        e_grid = _np.linspace(e_lo, e_hi, 800)
+        y = uv_broadened_ev(energies, osc, e_grid, max(fwhm_ev, 0.01))
+        fig.add_trace(
+            _go.Scatter(
+                x=e_grid.tolist(),
+                y=list(map(float, y)),
+                mode="lines",
+                line=dict(color="#2563eb", width=2),
+                name="Broadened (eV)",
+            )
+        )
+        return
+    stick_x: list[float | None] = []
+    stick_y: list[float | None] = []
+    for e0, amp in zip(energies, osc):
+        stick_x.extend([e0, e0, None])
+        stick_y.extend([0.0, amp, None])
+    fig.add_trace(
+        _go.Scatter(
+            x=stick_x,
+            y=stick_y,
+            mode="lines",
+            line=dict(color="#2563eb", width=2),
+            name="Stick",
+        )
+    )
+    fig.add_trace(
+        _go.Scatter(
+            x=energies,
+            y=osc,
+            mode="markers",
+            marker=dict(color="#1d4ed8", size=6),
+            showlegend=False,
+            hovertemplate=(
+                "Energy: %{x:.3f} eV<br>Oscillator strength: %{y:.3f}<extra></extra>"
+            ),
+        )
+    )
+
+
 def show_uv_vis_spectrum(
     app: Any,
     energies_ev: List[float],
@@ -1043,6 +1150,9 @@ def wire_uv_controls(app: Any) -> None:
     app._uv_mode_toggle.value = "Stick"
     app._uv_fwhm_slider.value = 20.0
     app._uv_fwhm_slider.layout.display = "none"
+    ev_slider = getattr(app, "_uv_fwhm_ev_slider", None)
+    if ev_slider is not None:
+        ev_slider.layout.display = "none"
     wl = list(getattr(app, "_last_uv_wavelengths_nm", []) or [])
     if wl:
         gamma = max(float(app._uv_fwhm_slider.value), 1.0) / 2.0
@@ -1066,6 +1176,34 @@ def uv_default_range(wl: List[float], gamma: float) -> tuple[float, float]:
     shown = [w for w in wl if w >= _UV_MIN_DEFAULT_NM] or list(wl)
     pad = max(20.0, 0.15 * (max(shown) - min(shown)), 3.0 * gamma)
     return max(0.0, min(shown) - pad), max(shown) + pad
+
+
+_EV_NM = 1239.84198  # h·c in eV·nm
+
+
+def uv_energy_window(x_min_nm: float, x_max_nm: float) -> tuple[float, float]:
+    """The eV window matching a λ window (λ max ↔ lowest energy)."""
+    lo_nm = max(float(x_min_nm), 1e-6)
+    hi_nm = max(float(x_max_nm), lo_nm + 1e-6)
+    return _EV_NM / hi_nm, _EV_NM / lo_nm
+
+
+def uv_broadened_ev(
+    energies_ev: List[float],
+    strengths: List[float],
+    e_grid: Any,
+    fwhm_ev: float,
+) -> Any:
+    """Gaussian-broadened UV-Vis curve on an energy grid (eV).
+
+    Height-normalized like the nm curve (each band peaks at its oscillator
+    strength), but the width is constant in *energy*, where band widths are
+    roughly constant — so a band at 5 eV and one at 2 eV get the same eV
+    width, unlike a fixed width in nm.
+    """
+    from quantui.ir_plot import broadened_spectrum
+
+    return broadened_spectrum(e_grid, energies_ev, strengths, fwhm_ev, "gaussian")
 
 
 def uv_excitation_table_html(
@@ -1120,8 +1258,30 @@ def on_uv_range_changed(app: Any, _change: dict[str, Any] | None = None) -> None
 def on_uv_mode_changed(app: Any, change: dict[str, Any]) -> None:
     """Handle Stick/Broadened mode changes for UV-Vis panel."""
     mode = change["new"]
-    app._uv_fwhm_slider.layout.display = "" if mode == "Broadened" else "none"
+    sync_uv_width_sliders(app, mode)
     app._update_uv_vis_figure(mode, app._uv_fwhm_slider.value)
+
+
+def _uv_energy_axis(app: Any) -> bool:
+    return getattr(getattr(app, "_uv_xunit_dd", None), "value", "nm") == "ev"
+
+
+def sync_uv_width_sliders(app: Any, mode: Any = None) -> None:
+    """Show the width slider for the current axis, only in Broadened mode."""
+    mode = mode if mode is not None else app._uv_mode_toggle.value
+    broadened = mode == "Broadened"
+    ev = _uv_energy_axis(app)
+    app._uv_fwhm_slider.layout.display = "" if broadened and not ev else "none"
+    ev_slider = getattr(app, "_uv_fwhm_ev_slider", None)
+    if ev_slider is not None:
+        ev_slider.layout.display = "" if broadened and ev else "none"
+
+
+def on_uv_axis_option_changed(app: Any, _change: Any = None) -> None:
+    """Re-render UV-Vis after an x-axis unit or eV line-width change."""
+    sync_uv_width_sliders(app)
+    if getattr(app, "_last_uv_wavelengths_nm", None):
+        app._update_uv_vis_figure(app._uv_mode_toggle.value, app._uv_fwhm_slider.value)
 
 
 def on_uv_fwhm_changed(app: Any, change: dict[str, Any]) -> None:
@@ -1158,7 +1318,10 @@ def update_uv_vis_figure(app: Any, mode: str, fwhm: float) -> None:
         if x_min >= x_max:
             x_min, x_max = x_min_default, x_max_default
 
-        if mode_norm == "broadened":
+        energy_axis = _uv_energy_axis(app)
+        if energy_axis:
+            _render_uv_energy_axis(app, fig, mode_norm, osc, x_min, x_max)
+        elif mode_norm == "broadened":
             n_points = max(600, int((x_max - x_min) * 2.0))
             x_grid = _np.linspace(x_min, x_max, n_points)
             y_grid = _np.zeros_like(x_grid)
@@ -1208,7 +1371,7 @@ def update_uv_vis_figure(app: Any, mode: str, fwhm: float) -> None:
 
         tc = app._plotly_theme_colors()
         fig.update_layout(
-            xaxis_title="Wavelength (nm)",
+            xaxis_title="Energy (eV)" if energy_axis else "Wavelength (nm)",
             yaxis_title="Oscillator strength",
             height=320,
             margin=dict(l=60, r=20, t=30, b=50),
@@ -1221,7 +1384,9 @@ def update_uv_vis_figure(app: Any, mode: str, fwhm: float) -> None:
             showgrid=True,
             gridcolor=tc["grid_color"],
             zeroline=False,
-            range=[x_min, x_max],
+            range=(
+                list(uv_energy_window(x_min, x_max)) if energy_axis else [x_min, x_max]
+            ),
         )
         fig.update_yaxes(
             showgrid=True,
@@ -1433,10 +1598,22 @@ def show_nmr_spectrum(
     h_shifts: List[tuple[int, float]],
     c_shifts: List[tuple[int, float]],
     reference: str = "TMS",
+    j_couplings: Optional[dict] = None,
 ) -> bool:
     """Populate NMR accordion with a stick spectrum and shielding tables."""
     if not atom_symbols:
         return False
+
+    from quantui.nmr_plot import h_couplings_from_block
+
+    app._last_nmr_j = j_couplings or None
+    _split = getattr(app, "_nmr_split_cb", None)
+    if _split is not None:
+        _has_hh = bool(h_couplings_from_block(j_couplings))
+        _split.layout.display = "" if _has_hh else "none"
+        if not _has_hh:
+            _split.value = False
+    _j_html = nmr_j_table_html(j_couplings)
 
     app._last_nmr_atom_symbols = list(atom_symbols)
     app._last_nmr_shielding = list(shielding_iso_ppm)
@@ -1452,16 +1629,22 @@ def show_nmr_spectrum(
     if not options:
         # Shielding-only fallback: table without a stick plot.
         app._last_nmr_fig = None
-        app._nmr_summary.value = _nmr_summary_html(
-            atom_symbols, shielding_iso_ppm, h_shifts, c_shifts, reference
+        app._nmr_summary.value = (
+            _nmr_summary_html(
+                atom_symbols, shielding_iso_ppm, h_shifts, c_shifts, reference
+            )
+            + _j_html
         )
         app._set_html_output(app._nmr_fig, "")
         return True
 
     app._nmr_nucleus_toggle.options = options
     app._nmr_nucleus_toggle.value = options[0]
-    app._nmr_summary.value = _nmr_summary_html(
-        atom_symbols, shielding_iso_ppm, h_shifts, c_shifts, reference
+    app._nmr_summary.value = (
+        _nmr_summary_html(
+            atom_symbols, shielding_iso_ppm, h_shifts, c_shifts, reference
+        )
+        + _j_html
     )
     app._update_nmr_figure(app._nmr_nucleus_toggle.value)
     app._queue_main_thread_callback(app._wire_nmr_controls)
@@ -1506,6 +1689,62 @@ def _nmr_summary_html(
     )
 
 
+def nmr_j_table_html(block: Optional[dict]) -> str:
+    """Table of spin-spin coupling constants: pair, nJ, total J and its terms."""
+    pairs = list((block or {}).get("pairs") or [])
+    if not block:
+        return ""
+    from . import theme as _theme
+    from .nmr_ssc import coupling_label
+
+    head = '<div style="font-size:13px;margin-top:14px"><b>Spin-spin couplings J</b>'
+    if not pairs:
+        return (
+            head + f'<div style="font-size:12px;color:{_theme.css.TEXT_MUTED}">'
+            "No H–H, C–H or C–C pairs in this molecule.</div></div>"
+        )
+    th = (
+        f'style="text-align:right;color:{_theme.css.TEXT_SECONDARY};'
+        'font-size:12px;padding:2px 12px 2px 0"'
+    )
+    td = f'style="text-align:right;padding:2px 12px 2px 0;color:{_theme.css.TEXT_HEADING}"'
+    tdl = f'style="padding:2px 12px 2px 0;color:{_theme.css.TEXT_SECONDARY}"'
+
+    def _row(p: dict) -> str:
+        n = p.get("n_bonds")
+        return (
+            f"<tr><td {tdl}>{html.escape(str(p.get('label', '')))}</td>"
+            f"<td {tdl}>{coupling_label(n)}</td>"
+            f"<td {td}><b>{float(p['j_hz']):.2f}</b></td>"
+            + "".join(
+                f"<td {td}>{float(p.get(k, 0.0)):.2f}</td>"
+                for k in ("fc_hz", "sd_hz", "pso_hz", "dso_hz")
+            )
+            + "</tr>"
+        )
+
+    # Through-bond order: ¹J first, then ²J, ³J …; unconnected pairs last.
+    pairs.sort(key=lambda p: (p.get("n_bonds") or 99, p["atoms"]))
+    iso = (block.get("isotopes") or {}).values()
+    return (
+        head + '<table style="border-collapse:collapse;margin-top:4px">'
+        f'<tr><th style="text-align:left;color:{_theme.css.TEXT_SECONDARY};'
+        'font-size:12px;padding:2px 12px 2px 0">Pair</th>'
+        f'<th style="text-align:left;color:{_theme.css.TEXT_SECONDARY};'
+        'font-size:12px;padding:2px 12px 2px 0">Type</th>'
+        f"<th {th}>J (Hz)</th><th {th}>FC</th><th {th}>SD</th>"
+        f"<th {th}>PSO</th><th {th}>DSO</th></tr>"
+        + "".join(_row(p) for p in pairs)
+        + "</table>"
+        f'<div style="font-size:12px;color:{_theme.css.TEXT_MUTED};margin-top:4px">'
+        f"Isotopes {', '.join(html.escape(str(i)) for i in iso)}. "
+        f"{html.escape(str(block.get('terms_note', '')))} "
+        "ⁿJ counts the bonds between the two atoms. One static geometry: "
+        "couplings that molecular motion averages (e.g. inside a CH₃ group) "
+        "are not averaged here.</div></div>"
+    )
+
+
 def wire_nmr_controls(app: Any) -> None:
     """Reset NMR nucleus toggle default on the main thread after a new result."""
     options = list(
@@ -1535,12 +1774,19 @@ def update_nmr_figure(app: Any, nucleus: str) -> None:
         return
     try:
 
-        from quantui.nmr_plot import plot_nmr_spectrum
+        from quantui.nmr_plot import h_couplings_from_block, plot_nmr_spectrum
 
+        _split = getattr(app, "_nmr_split_cb", None)
+        couplings = (
+            h_couplings_from_block(getattr(app, "_last_nmr_j", None))
+            if _split is not None and _split.value
+            else None
+        )
         fig = plot_nmr_spectrum(
             shifts,
             symbols,
             nucleus_label=nucleus,
+            h_couplings=couplings,
         )
         app._apply_plotly_theme(fig)
         app._last_nmr_fig = fig
@@ -3946,7 +4192,7 @@ _VIB_VIEWER_JS = """
   var NAT=__NAT__, NF=__NF__, AMP=__AMP__, IV=__IV__, BG=__BG__, INIT=__INIT__;
   var ARROWS=__ARROWS__, CUR=INIT, arrowShapes=[];
   function vw(){ return window["viewer_"+UID]; }
-  // Static displacement arrows (GaussView "display displacement vectors"):
+  // Static displacement arrows, drawn as fixed 3Dmol
   // shapes, so they stay put while the frames animate. Length follows the
   // animation amplitude; atoms that barely move get no arrow.
   function drawArrows(v, m){
@@ -4332,6 +4578,17 @@ def show_thermo_box(
     app._thermo_source = (molecule, float(energy_hartree), list(frequencies_cm1))
     if box is not None:
         box.layout.display = ""
+    # Start from the sigma the result was computed with: the user's own
+    # value if they set one (audit SCF-4), else 0 = detect it.
+    sigma_w = getattr(app, "_thermo_sigma", None)
+    if sigma_w is not None:
+        saved = app._thermo_saved
+        sigma = (
+            getattr(saved, "symmetry_number", None)
+            if saved is not None and getattr(saved, "symmetry_overridden", False)
+            else None
+        )
+        sigma_w.value = int(sigma or 0)
     if not _pyscf_available():
         # T and P only change anything when they can be recomputed.
         saved = app._thermo_saved
@@ -4346,6 +4603,8 @@ def show_thermo_box(
             if value is not None:
                 widget.value = float(value)
             widget.disabled = True
+        if sigma_w is not None:
+            sigma_w.disabled = True
     on_thermo_inputs_changed(app)
 
 
@@ -4391,9 +4650,11 @@ def _thermo_from_saved(saved: Any) -> Any:
         "Cp_jmolk",
         "symmetry_number",
         "symmetry_group",
+        "symmetry_number_detected",
         "temperature_k",
     )
     ns = SimpleNamespace(**{f: saved.get(f) for f in fields})
+    ns.symmetry_overridden = bool(saved.get("symmetry_overridden"))
     ns.pressure_atm = saved.get("pressure_atm") or 1.0
     if ns.temperature_k is None:
         ns.temperature_k = 298.15
@@ -4444,6 +4705,9 @@ def on_thermo_inputs_changed(app: Any, change: Any = None) -> None:
     try:
         temp = float(app._thermo_T.value)
         pres = float(app._thermo_P.value)
+        # 0 = detect sigma from the point group; else the user's (SCF-4).
+        sigma_w = getattr(app, "_thermo_sigma", None)
+        sigma = int(sigma_w.value or 0) if sigma_w is not None else 0
         from quantui.freq_calc import compute_thermochemistry
 
         td = compute_thermochemistry(
@@ -4455,6 +4719,7 @@ def on_thermo_inputs_changed(app: Any, change: Any = None) -> None:
             multiplicity=int(getattr(molecule, "multiplicity", 1)),
             temperature_k=temp,
             pressure_atm=pres,
+            symmetry_number=sigma or None,
         )
     except Exception as exc:  # noqa: BLE001 — show, never raise from an input
         out.value = warning + (
@@ -4506,12 +4771,13 @@ def thermo_table_html(td: Any, energy_hartree: float) -> str:
     if td.Cp_jmolk is not None:
         rows.append(_row("Heat capacity Cp", f"{td.Cp_jmolk:.2f} J/(mol·K)"))
     if td.symmetry_number is not None:
-        _sigma_note = ""
-        _sigma_group = getattr(td, "symmetry_group", None)
-        if _sigma_group:
-            from quantui.symmetry import html_group
+        from quantui.app_formatters import symmetry_number_note
 
-            _sigma_note = f"point group {html_group(_sigma_group)}"
+        _sigma_note = symmetry_number_note(
+            getattr(td, "symmetry_group", None),
+            bool(getattr(td, "symmetry_overridden", False)),
+            getattr(td, "symmetry_number_detected", None),
+        )
         rows.append(
             _row("Rotational symmetry number σ", str(td.symmetry_number), _sigma_note)
         )
@@ -4549,6 +4815,11 @@ def _vib_bridge_set_fps(app: Any, fps: int) -> None:
 def show_pes_scan_result(app: Any, result: Any) -> bool:
     """Render PES energy profile chart and stash latest PES result."""
     import math
+
+    if int(getattr(result, "dimensions", 1) or 1) == 2:
+        from quantui.app_pes2d import show_pes_scan_2d_result
+
+        return show_pes_scan_2d_result(app, result)
 
     app._last_pes_result = result
     try:

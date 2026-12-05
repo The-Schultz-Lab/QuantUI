@@ -546,7 +546,7 @@ The notebooks are not in the PyPI package; clone the repository to run them.
 
 ### Basis sets
 
-STO-3G (fast, good for learning) → 3-21G → 6-31G / 6-31G\* / 6-31G\*\* →
+STO-3G (fast, good for learning) → 3-21G → 6-31G / 6-31G\* / 6-31G\*\* / 6-311G\*\* →
 cc-pVDZ / cc-pVTZ → def2-SVP / def2-TZVP → LANL2DZ
 
 **Diffuse** sets for anions (including radical anions) and weakly bound species:

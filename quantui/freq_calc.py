@@ -37,6 +37,7 @@ from typing import IO, Any, Dict, List, Optional, cast
 from .config import DEFAULT_FMAX as _DEFAULT_FMAX
 from .molecule import Molecule
 from .session_calc import HARTREE_TO_EV
+from .symmetry import normalize_symmetry_number
 
 logger = logging.getLogger(__name__)
 
@@ -88,8 +89,56 @@ class ThermoData:
     # Rotational symmetry number used for S_rot (2 for water, 3 for NH3).
     symmetry_number: Optional[int] = None
     # Point group sigma was taken from (PySCF name, e.g. "D6h"); None when
-    # PySCF's own detection was used.
+    # PySCF's own detection was used. With an override this is still the
+    # detected group, shown next to the sigma the user set.
     symmetry_group: Optional[str] = None
+    # True when symmetry_number was set by the user (audit SCF-4), not
+    # detected; symmetry_number_detected then keeps the detected value.
+    symmetry_overridden: bool = False
+    symmetry_number_detected: Optional[int] = None
+
+
+# Molar gas constant in J/(mol·K) (CODATA 2018), for the sigma override.
+_GAS_CONSTANT_JMOLK: float = 8.314462618
+
+
+def apply_symmetry_number(thermo: ThermoData, sigma: Optional[int]) -> ThermoData:
+    """*thermo* with the rotational symmetry number set to *sigma* (SCF-4).
+
+    Point-group detection can miss symmetry at a slightly distorted geometry
+    (benzene at D2h gets sigma 4, not 12), so a student can set sigma
+    themselves. Only the rotational entropy depends on it
+    (S_rot = R[... - ln sigma]), so S changes by -R ln(sigma / sigma_old) and
+    G = H - TS follows; ZPE, U, H, Cv and Cp do not change. ``None`` (auto)
+    returns *thermo* unchanged. If *thermo* has no recorded sigma there is
+    nothing to correct from, and it is returned unchanged.
+    """
+    import dataclasses
+    import math
+
+    sigma = normalize_symmetry_number(sigma)
+    if sigma is None:
+        return thermo
+    old = thermo.symmetry_number
+    if old is None or old < 1:
+        logger.warning(
+            "Symmetry number override %s ignored: no detected symmetry number "
+            "to correct from.",
+            sigma,
+        )
+        return thermo
+    detected = thermo.symmetry_number_detected if thermo.symmetry_overridden else old
+    ds_jmolk = -_GAS_CONSTANT_JMOLK * math.log(sigma / old)
+    s_jmol = thermo.S_jmol + ds_jmolk
+    g_hartree = thermo.G_hartree - thermo.temperature_k * ds_jmolk / _HARTREE_TO_JMOL
+    return dataclasses.replace(
+        thermo,
+        S_jmol=s_jmol,
+        G_hartree=g_hartree,
+        symmetry_number=sigma,
+        symmetry_overridden=True,
+        symmetry_number_detected=detected,
+    )
 
 
 def _cm1_to_thermo_au(frequencies_cm1: Any) -> Any:
@@ -220,6 +269,7 @@ def compute_thermochemistry(
     multiplicity: int = 1,
     temperature_k: float = 298.15,
     pressure_atm: float = 1.0,
+    symmetry_number: Optional[int] = None,
 ) -> ThermoData:
     """Thermochemistry at any temperature and pressure from stored results.
 
@@ -227,7 +277,10 @@ def compute_thermochemistry(
     frequencies — no new SCF or Hessian — so the UI can recompute it as the
     user changes T or P. Imaginary modes (negative entries) are left out of
     the vibrational partition function, as in the original calculation.
+    *symmetry_number* overrides the detected rotational symmetry number
+    (``None`` or 0 = detect it; see :func:`apply_symmetry_number`).
     """
+    sigma = normalize_symmetry_number(symmetry_number)
     from pyscf import gto
     from pyscf.hessian import thermo as pyscf_thermo
 
@@ -241,7 +294,8 @@ def compute_thermochemistry(
         mol = gto.M(atom=atom_spec, basis={}, charge=charge, spin=spin, verbose=0)
     freq_au = _cm1_to_thermo_au(frequencies_cm1)
     model = SimpleNamespace(mol=mol, e_tot=float(energy_hartree))
-    return _run_thermo(pyscf_thermo, model, freq_au, temperature_k, pressure_atm)
+    thermo = _run_thermo(pyscf_thermo, model, freq_au, temperature_k, pressure_atm)
+    return apply_symmetry_number(thermo, sigma)
 
 
 @dataclass

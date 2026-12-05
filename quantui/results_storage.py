@@ -479,6 +479,13 @@ def save_result(
         # must still say so when reloaded. None/"none" when not applicable.
         "dispersion_applied": getattr(result, "dispersion_applied", None),
         "scf_rescue_stage": getattr(result, "scf_rescue_stage", None) or None,
+        # SCF stability analysis / broken-symmetry start (single point,
+        # opt-in); None when not used.
+        "scf_stability": getattr(result, "scf_stability", None),
+        "broken_symmetry": getattr(result, "broken_symmetry", None),
+        # Geometry Opt with Keep symmetry: the point group kept and the
+        # final geometry's group (quantui.symmetry_constraint); None otherwise.
+        "symmetry_constraint": getattr(result, "symmetry_constraint", None),
         "spectra": spectra if spectra is not None else {},
     }
     _geom = geometry_payload_for_result(result, molecule=molecule)
@@ -719,7 +726,7 @@ def save_molden(
     try:
         from pyscf import gto
         from pyscf.tools import molden as _molden
-    except Exception:
+    except ImportError:  # no PySCF (the Viewer): no Molden file
         return None
 
     has_mo = (
@@ -916,7 +923,7 @@ def save_trajectory_ase(
         from ase import Atoms
         from ase.calculators.singlepoint import SinglePointCalculator
         from ase.io.trajectory import Trajectory
-    except Exception:
+    except ImportError:  # no ASE: no .traj file
         return None
 
     _HARTREE_TO_EV = 27.211386245988  # ASE uses eV for the calculator energy
@@ -973,7 +980,7 @@ def export_cube(
     dest = result_dir / f"{safe_label}.cube"
     try:
         shutil.copy2(src_cube_path, dest)
-    except Exception:
+    except OSError:  # shutil.Error / SameFileError are OSErrors too
         return None
     return dest
 
@@ -1020,7 +1027,7 @@ def export_result_bundle(
             root_dir=str(result_dir.parent),
             base_dir=result_dir.name,
         )
-    except Exception:
+    except (OSError, ValueError):  # I/O; zipfile: a timestamp before 1980
         return None
     return Path(archive_path)
 

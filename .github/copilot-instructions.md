@@ -22,8 +22,8 @@ Central University and collaborators. The UI runs as a Voilà app so users can r
 serious quantum chemistry workflows without needing to work directly in code.
 
 **Strategic direction:** Build an open, powerful, researcher-grade alternative to
-closed-source, high-cost GUI quantum chemistry workflows (GaussView-style usability,
-with transparent and extensible open tooling).
+closed-source, high-cost GUI quantum chemistry workflows (desktop-application
+usability, with transparent and extensible open tooling).
 
 ---
 
@@ -46,7 +46,8 @@ QuantUI/
 │   ├── app_visualization.py  ← Trajectory / vib / IR / orbital / PES rendering
 │   ├── app_history.py        ← History tab loaders, replay context
 │   ├── app_formatters.py     ← Result-card and text formatters
-│   ├── app_exports.py        ← Export handlers (XYZ/MOL/PDB/script)
+│   ├── app_exports.py        ← Export handlers (XYZ/MOL/PDB/script/Gaussian .gjf)
+│   ├── gaussian_input.py     ← Pure Gaussian-format (.gjf) input writer
 │   ├── molecule.py           ← Molecule dataclass + XYZ/SMILES parsing
 │   ├── session_calc.py       ← In-session PySCF runner (run_in_session)
 │   ├── optimizer.py          ← QM geometry optimization (ASE-BFGS + PySCF)
@@ -106,7 +107,13 @@ listed above. `app.py` keeps thin instance-method wrappers that pass
 When working on UI changes, prefer editing the relevant companion module
 rather than growing `app.py`. The conservative refactor close (DEC-014)
 intentionally leaves `_do_run` and a small molecule/theme/pubchem callback
-cluster in `app.py`.
+cluster in `app.py`. `_do_run` itself is split (audit LEAD-2): it reads the
+run's settings once into a `_RunContext`, then calls
+`_run_apply_seed_before_preopt`, `_run_optional_preopt` and
+`_run_dispatch_calculation`, which picks one `_run_calc_<type>` helper per
+calc type; each helper fills `rc.result`, `rc.result_html`,
+`rc.save_spectra` and `rc.save_type`. Add a calc type by adding a helper and
+its entry in `_run_dispatch_calculation`.
 
 ---
 
@@ -142,7 +149,7 @@ notebooks/molecule_computations.ipynb
       │    _wire_callbacks()                                               │
       │    _assemble_tabs()            → root_tab (7, or 8 with Cluster Jobs) │
       └─────────────────────────────────────────────────────────────────────┘
-                │  _do_run() dispatches by calc_type_dd.value:
+                │  _do_run() → _run_calc_<type>() by calc_type_dd.value:
                 ▼
     ┌──────────────────────────────────────────────────────────────┐
     │  Single Point  → engines.run_calc(EngineRequest)            │
@@ -254,7 +261,8 @@ returns `True` becomes the default panel, and `_pop_energies` must run before
    and accordion attribute lookup; `_build_ana_switcher()` reads it at init time)
 4. Write `_pop_xxx(self, ctx: _AnalysisContext) -> bool`
 5. Add the entry to `_PANEL_REGISTRY`
-6. If history replay needs data: ensure `save_spectra` in `_do_run` saves it
+6. If history replay needs data: ensure `rc.save_spectra` in that calc type's
+   `_run_calc_<type>` helper (called from `_do_run`) saves it
 
 ### Live run vs history replay — same code path
 
@@ -434,7 +442,7 @@ Source of truth: `_PANEL_META` / `_PANEL_REGISTRY` in `app.py`.
 | `quantui/tddft_calc.py` | `run_tddft_calc()` — excited states via `pyscf.tddft` |
 | `quantui/nmr_calc.py` | `run_nmr_calc()` — GIAO shielding; returns `NMRResult` |
 | `quantui/pes_scan.py` | `run_pes_scan()` — bond/angle/dihedral PES; returns `PESScanResult` |
-| `quantui/ir_plot.py` | `plot_ir_spectrum()` — Plotly stick/broadened IR chart |
+| `quantui/ir_plot.py` | `plot_ir_spectrum()` — Plotly stick/broadened IR chart (scale factor, Lorentzian/Gaussian bands, %T axis) |
 | `quantui/ecd_plot.py` | `ecd_delta_epsilon()` / `plot_ecd_spectrum()` — Gaussian Δε broadening (Stephens–Harada) and ECD chart |
 | `notebooks/molecule_computations.ipynb` | Thin launcher — 3 cells only (do not add logic here) |
 | your project `STATUS.md` | **Read this first every session** — current state, git log, open tasks |
@@ -527,7 +535,7 @@ M06-L, HSE06, PBE-D3, MP2, CCSD, CCSD(T) (defined in `config.SUPPORTED_METHODS`;
 post-HF subset in `config.POST_HF_METHODS`, single point only).
 
 **Supported basis sets:** STO-3G, 3-21G, 6-31G, 6-31G\*, 6-31+G\*, 6-31G\*\*,
-6-31++G\*\*, cc-pVDZ, aug-cc-pVDZ, cc-pVTZ, def2-SVP, def2-SVPD, def2-TZVP, LANL2DZ
+6-31++G\*\*, 6-311G\*\*, cc-pVDZ, aug-cc-pVDZ, cc-pVTZ, def2-SVP, def2-SVPD, def2-TZVP, LANL2DZ
 (defined in `config.SUPPORTED_BASIS_SETS`; diffuse subset in `config.DIFFUSE_BASIS_SETS`).
 
 ---

@@ -235,6 +235,19 @@ else
   echo "         evidence the GPU was used. Only gpu_used is."
 fi
 
+# ── Step 7 — GPU results agree with the backend's CPU reference (M-XCHECK) ──
+# The quick cross-check runs QuantUI's paths with the GPU available and
+# compares every saved number with plain PySCF on the CPU. Right answers
+# matter more than a fast path: a GPU-specific discrepancy shows up here.
+step "7. GPU-run results agree with the PySCF CPU reference (quantui xcheck)"
+if out=$($APPTAINER_CMD exec "${NV_FLAGS[@]}" "$IMAGE" quantui xcheck --tier quick --quiet 2>&1); then
+  echo "$out" | tail -n 5 | sed 's/^/         /'
+  ok "quick cross-check agrees with the backend"
+else
+  echo "$out" | tail -n 25 | sed 's/^/         /'
+  bad "quick cross-check found a disagreement (see rows above)"
+fi
+
 # ── Summary ──────────────────────────────────────────────────────────────────
 printf '\n%s────────────────────────────────────────────%s\n' "$c_dim" "$c_off"
 printf '  %spassed %d%s   %sfailed %d%s   %swarnings %d%s\n' \

@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import html as _html
 import logging
+import math
 import re
 import threading
 from contextlib import contextmanager
@@ -313,6 +314,32 @@ def _holds_within(
             if np.linalg.norm(same - moved[i], axis=1).min() > tol_bohr:
                 return False
     return True
+
+
+def normalize_symmetry_number(value: Any) -> Optional[int]:
+    """A user-supplied rotational symmetry number → ``int``, or ``None`` for auto.
+
+    ``None``, ``0`` and an empty string mean "detect it from the point
+    group". Anything else must be a whole number >= 1 (``"12"`` and
+    ``12.0`` are accepted); a fraction, a negative number or text raises
+    :class:`ValueError`.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str):
+        value = value.strip()
+        if value.lower() in ("", "auto"):
+            return None
+    message = f"symmetry number must be a whole number >= 1, not {value!r}"
+    if isinstance(value, bool):
+        raise ValueError(message)
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(message) from exc
+    if not math.isfinite(number) or number != int(number) or number < 0:
+        raise ValueError(message)
+    return int(number) or None
 
 
 def rotational_symmetry_number(group: str) -> int:

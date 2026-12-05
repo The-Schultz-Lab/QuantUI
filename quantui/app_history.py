@@ -13,6 +13,7 @@ import ipywidgets as widgets
 from IPython.display import HTML, display
 
 from . import theme as _theme
+from .app_exports import history_export_gaussian
 
 # ══ HISTORY SEARCH / FACETED FILTER ═════════════════════════════════════
 #
@@ -324,6 +325,23 @@ def on_past_dd_changed(app: Any, change: dict[str, Any], *, layout_fn: Any) -> N
                     app._history_load_analysis(rd, source_btns=(br, ba))
                 )
             )
+            # Gaussian input for this saved result: built in memory and
+            # offered as a download link, so it works in viewer mode too.
+            btn_gjf = widgets.Button(
+                description="Gaussian input (.gjf)",
+                icon="download",
+                layout=layout_fn(width="190px"),
+                tooltip=(
+                    "Download a Gaussian-format input file (.gjf) for this "
+                    "calculation at its saved geometry"
+                ),
+            )
+            gjf_status = widgets.HTML()
+            btn_gjf.on_click(
+                lambda _, d=data, rd=result_dir, st=gjf_status: (
+                    history_export_gaussian(app, d, rd, st)
+                )
+            )
             # Viewer mode has no Results tab — Analysis is the only destination.
             nav_btns = (
                 [btn_analysis]
@@ -332,10 +350,11 @@ def on_past_dd_changed(app: Any, change: dict[str, Any], *, layout_fn: Any) -> N
             )
             display(
                 widgets.HBox(
-                    nav_btns,
-                    layout=layout_fn(gap="8px", margin="6px 0 0"),
+                    nav_btns + [btn_gjf],
+                    layout=layout_fn(gap="8px", margin="6px 0 0", flex_wrap="wrap"),
                 )
             )
+            display(gjf_status)
         except Exception as exc:
             print(f"Could not load result: {exc}")
 

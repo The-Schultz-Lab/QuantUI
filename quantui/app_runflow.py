@@ -258,6 +258,10 @@ def on_run_clicked(app: Any, btn: Any) -> None:
     app.result_output.clear_output()
     app.result_viz_output.clear_output()
     app._analysis_mol_output.clear_output()
+    # The workspace viewer shows the input until this run's result lands.
+    from quantui.app_workspace import show_input_preview
+
+    show_input_preview(app, force=True)
     app._viz_label.layout.display = "none"
     app._viz_label.value = ""
     app._deactivate_all_ana_panels()
@@ -623,7 +627,10 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
                 [app.fmax_fi, app.max_steps_si],
                 layout=layout_fn(gap="8px"),
             ),
-            app.frozen_atoms_txt,
+            widgets.HBox(
+                [app.frozen_atoms_txt, app.keep_symmetry_cb],
+                layout=layout_fn(align_items="center", gap="12px", flex_wrap="wrap"),
+            ),
             widgets.HBox(
                 [app._geo_seed_dd, app._geo_seed_refresh_btn],
                 layout=layout_fn(align_items="center", gap="6px", width="100%"),
@@ -639,6 +646,10 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
             ),
             app._freq_perturb_box,
             app._freq_seed_note,
+            widgets.HBox(
+                [app._freq_sigma_si, app._freq_sigma_note],
+                layout=layout_fn(align_items="center", gap="8px"),
+            ),
         ]
         _update_freq_perturb_seed_ui(app, app._seed_dd.value or "")
     elif ct == "UV-Vis (TD-DFT)":
@@ -664,6 +675,7 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
                 layout=layout_fn(align_items="center", gap="6px", width="100%"),
             ),
             app._freq_seed_note,
+            app._nmr_j_cb,
             widgets.HTML(
                 f'<span style="color:{_theme.css.ACCENT_WARNING};font-size:12px">'
                 "⚠ Recommended: B3LYP/6-31G* or better. "
@@ -753,6 +765,8 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
                 layout=layout_fn(gap="4px", align_items="center", flex_wrap="wrap"),
             ),
             _scan_more_range_options(app, layout_fn),
+            app._scan_2d_cb,
+            app._scan2_box,
             widgets.HBox(
                 [app.fmax_fi, app.max_steps_si],
                 layout=layout_fn(gap="8px"),
@@ -760,6 +774,8 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
             app._scan_pick_inbox,
             app._scan_pick_bridge,
         ]
+    elif ct == "Single Point" and getattr(app, "_scf_options_box", None) is not None:
+        app.calc_extra_opts.children = [app._scf_options_box]
     else:
         app.calc_extra_opts.children = []
     _close_transient_extra_opts(app, _old_extra_children)
@@ -1027,8 +1043,11 @@ def refresh_pes_scan_widgets(
 
 def validate_pes_scan_before_run(app: Any) -> list[str]:
     """Pre-run validation for PES Scan; empty list means OK to proceed."""
+    from quantui.app_pes2d import scan2d_enabled, validate_scan2d_before_run
     from quantui.pes_scan_ui import validate_pes_scan_inputs
 
+    if scan2d_enabled(app):
+        return validate_scan2d_before_run(app)
     return validate_pes_scan_inputs(
         getattr(app, "_molecule", None),
         app._scan_type_dd.value,
@@ -2807,6 +2826,14 @@ def checkpoint_identity(app: Any) -> Any:
                 )
             except Exception:  # noqa: BLE001 — checkpointing is never load-bearing
                 extra = ()
+            try:
+                from quantui.app_pes2d import scan2d_enabled, scan2d_identity_extra
+
+                if scan2d_enabled(app):
+                    # A 2-D grid must never resume a 1-D scan, or another grid.
+                    extra = extra + scan2d_identity_extra(app)
+            except Exception:  # noqa: BLE001 — checkpointing is never load-bearing
+                pass
         # Frozen atoms change the optimization path, so a constrained run
         # must not resume an unconstrained one (or another constraint set).
         if _ct == "geometry_opt":
@@ -3071,6 +3098,16 @@ def _restore_calc_settings(app: Any, settings: dict) -> None:
     ):
         if key in settings:
             _assign_widget_value(getattr(app, attr, None), settings[key])
+    try:
+        from quantui.app_pes2d import restore_scan2d_settings
+
+        restore_scan2d_settings(app, settings)
+    except Exception as exc:  # noqa: BLE001 — a partial restore still helps
+        from quantui import calc_log as _calc_log_mod
+
+        _calc_log_mod.log_event(
+            "scan2d_restore_failed", f"{type(exc).__name__}: {exc}"[:200]
+        )
 
 
 def _assign_widget_value(widget: Any, value: Any) -> None:

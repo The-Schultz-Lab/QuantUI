@@ -125,6 +125,9 @@ def _basic_result(payload: dict[str, Any], record: JobRecord) -> SimpleNamespace
         gpu_used=bool(payload.get("gpu_used", False)),
         gpu_name=payload.get("gpu_name"),
         density_fit=bool(payload.get("density_fit", False)),
+        scf_stability=payload.get("scf_stability"),
+        broken_symmetry=payload.get("broken_symmetry"),
+        symmetry_constraint=payload.get("symmetry_constraint"),
     )
 
 
@@ -411,8 +414,13 @@ def completion_summary_html(saved_dir: Path, payload: dict[str, Any]) -> str:
         lines.append(f"Shift entries: {len(shifts)}<br>")
     if calc_type == "pes_scan":
         pes = (payload.get("spectra") or {}).get("pes_scan", {})
-        points = pes.get("scan_parameter_values") or []
-        lines.append(f"Scan points: {len(points)}<br>")
+        if int(pes.get("dimensions") or 1) == 2:
+            n1 = len(pes.get("values1") or [])
+            n2 = len(pes.get("values2") or [])
+            lines.append(f"Scan grid: {n1} × {n2} points<br>")
+        else:
+            points = pes.get("scan_parameter_values") or []
+            lines.append(f"Scan points: {len(points)}<br>")
     if calc_type == "reorganization_energy":
         channels = (
             (payload.get("spectra") or {})

@@ -1,8 +1,8 @@
 """PES Scan UI helpers — atom labels, range suggestions, and input validation.
 
 Keeps widget wiring in :mod:`quantui.app_runflow` / :mod:`quantui.app_builders`
-thin. All atom numbers exposed to the user are **1-based** (matching GaussView
-and the rest of QuantUI); conversion to 0-based ``atom_indices`` for
+thin. All atom numbers exposed to the user are **1-based** (as everywhere
+else in QuantUI); conversion to 0-based ``atom_indices`` for
 :func:`quantui.pes_scan.run_pes_scan` happens at dispatch time.
 """
 

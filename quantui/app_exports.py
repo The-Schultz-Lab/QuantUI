@@ -146,6 +146,118 @@ def on_export(app: Any, btn: Any) -> None:
         app.export_status.value = f"Error: {exc}"
 
 
+def on_export_gaussian(app: Any, btn: Any) -> None:
+    """Export the current setup as a Gaussian-format input file (``.gjf``).
+
+    Same inputs as Export Script: the Calculate-tab method, basis,
+    calculation type, solvent, TD-DFT state count and "optimize first" box.
+    The geometry is the optimized one when the last run optimized this
+    molecule, else the loaded structure.
+    """
+    if app._molecule is None:
+        app.export_status.value = "Load a molecule first."
+        return
+    from quantui.gaussian_input import (
+        GaussianExportError,
+        gaussian_filename,
+        gaussian_input_for_molecule,
+    )
+
+    try:
+        from quantui.app_runflow import _CALC_TYPE_KEYS
+        from quantui.backends.batch_input import SOLVENT_CALC_TYPES
+        from quantui.optimizer import OptimizationResult
+
+        method = app.method_dd.value
+        basis = app.basis_dd.value
+        calc_type = _CALC_TYPE_KEYS.get(app.calc_type_dd.value, "single_point")
+        result = _current_run_result(app)
+        from_opt = isinstance(result, OptimizationResult)
+        mol = result.molecule if from_opt else app._molecule
+        solvent = (
+            app.solvent_dd.value
+            if app.solvent_cb.value and calc_type in SOLVENT_CALC_TYPES
+            else None
+        )
+        # The "optimize before this calc" box only counts while it is shown
+        # (it is hidden, and its value ignored, for Opt/TS/IRC/Reorg).
+        preopt = getattr(app, "_freq_preopt_cb", None)
+        opt_first = bool(
+            preopt is not None
+            and preopt.value
+            and getattr(preopt.layout, "display", "") != "none"
+        )
+        nstates_w = getattr(app, "nstates_si", None)
+        gi = gaussian_input_for_molecule(
+            mol,
+            method=method,
+            basis=basis,
+            calc_type=calc_type,
+            solvent=solvent,
+            nstates=int(nstates_w.value) if nstates_w is not None else 10,
+            opt_first=opt_first,
+        )
+        dest = _structure_export_dest(
+            app, gaussian_filename(mol.get_formula(), method, basis)
+        )
+        dest.write_text(gi.text, encoding="utf-8")
+        status = f"Saved: {dest}"
+        if from_opt:
+            status += " (optimized geometry from the last run)"
+        if gi.notes:
+            status += " — " + " ".join(gi.notes)
+        app.export_status.value = status
+        offer_download(app, dest)
+    except GaussianExportError as exc:
+        app.export_status.value = f"Not exported: {exc}"
+    except Exception as exc:
+        logger.warning("Gaussian-format export failed: %s", exc)
+        app.export_status.value = f"Error: {exc}"
+
+
+def history_export_gaussian(
+    app: Any, data: dict, result_dir: Path, status_html: Any
+) -> None:
+    """Offer a saved History result as a ``.gjf`` input download.
+
+    Built in memory (``text_download_link_html``): nothing is written into
+    the result folder, so it also works in read-only viewer mode.
+    """
+    import html as _h
+
+    from .downloads import text_download_link_html
+    from .gaussian_input import (
+        GaussianExportError,
+        gaussian_filename,
+        gaussian_input_for_saved_result,
+    )
+
+    try:
+        mol = app._mol_from_result_dir(result_dir, data)
+        if mol is None:
+            status_html.value = (
+                f'<span style="color:{_theme.css.TEXT_FAINT}">This result has no '
+                "saved geometry to export.</span>"
+            )
+            return
+        gi = gaussian_input_for_saved_result(data, mol)
+        fname = gaussian_filename(
+            mol.get_formula(), str(data.get("method", "")), str(data.get("basis", ""))
+        )
+        link = text_download_link_html(gi.text, fname)
+        notes = "".join(
+            f'<div style="color:{_theme.css.TEXT_SECONDARY};font-size:12px">'
+            f"{_h.escape(n)}</div>"
+            for n in gi.notes
+        )
+        status_html.value = link + notes
+    except GaussianExportError as exc:
+        status_html.value = f'<span style="color:{_theme.css.ACCENT_WARNING}">Not exported: {_h.escape(str(exc))}</span>'
+    except Exception as exc:  # noqa: BLE001 — an export must not break History
+        logger.warning("Gaussian-format export from History failed: %s", exc)
+        status_html.value = f'<span style="color:{_theme.css.ACCENT_ERROR}">Error: {_h.escape(str(exc))}</span>'
+
+
 def on_export_xyz(app: Any, btn: Any) -> None:
     """Export molecule geometry to an XYZ file.
 

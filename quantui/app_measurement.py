@@ -205,10 +205,18 @@ _MEASURE_CLICK_JS = """
   // Retry-until-present: at the moment this script runs, the async 3Dmol
   // bundle may not have finished building the viewer yet (same shape as
   // iso_bridge_update's retry loop).
+  // Picks carried over from the previous viewer of the SAME molecule (a
+  // style / labels / theme re-render), re-drawn once the viewer exists.
+  var INITIAL=__INITIAL__;
   function attach(){
     var vw=v();
     if(!vw){ setTimeout(attach,50); return; }
     vw.setClickable({}, true, onClick);
+    // 3Dmol collects clickable atoms at render time. A viewer that is on
+    // screen when it is built has already rendered by now, so without this
+    // the first click (before any rotation re-renders) picked nothing.
+    if(INITIAL.length){ window["__quantuiMeasureHighlight_"+UID](INITIAL); }
+    else { vw.render(); }
   }
   attach();
 })();
@@ -232,7 +240,9 @@ def highlight_hook_name(slot: str) -> str:
     return "__quantuiMeasureHighlight@" + re.sub(r"[^A-Za-z0-9_-]", "_", slot)
 
 
-def inject_click_js(html: str, *, inbox_class: str) -> str:
+def inject_click_js(
+    html: str, *, inbox_class: str, initial_picks: Sequence[int] = ()
+) -> str:
     """Append the click-to-measure wiring to already-rendered py3Dmol HTML.
 
     Finds the viewer's uid the same way ``_build_iso_viewer`` does (py3Dmol
@@ -242,6 +252,10 @@ def inject_click_js(html: str, *, inbox_class: str) -> str:
     unchanged (logging a warning) if no viewer id is found — a click-to-
     measure feature that silently does nothing is worse than one that is
     visibly absent, but this must never turn a render failure into a crash.
+
+    ``initial_picks`` (0-based) are highlighted as soon as the viewer exists —
+    used when a viewer is re-rendered for the same molecule so the current
+    selection survives a style or label change.
     """
     m = re.search(r"3dmolviewer_(\w+)", html)
     if m is None:
@@ -255,6 +269,7 @@ def inject_click_js(html: str, *, inbox_class: str) -> str:
         .replace("__HL_OPACITY__", _HIGHLIGHT_OPACITY)
         .replace("__MEAS_LINE_COLOR__", _MEAS_LINE_COLOR)
         .replace("__HOOK_KEY__", json.dumps(highlight_hook_name(inbox_class)))
+        .replace("__INITIAL__", json.dumps([int(i) for i in initial_picks]))
     )
     return f"{html}<script>{js}</script>"
 
@@ -324,6 +339,21 @@ def _set_readout(app: Any, text: str) -> None:
         readout.value = _readout_html(text)
 
 
+def _notify_selection(app: Any) -> None:
+    """Tell the workspace (atom list + status footer) the picks changed.
+
+    The pick chain IS the workspace selection: a viewer
+    click and an atom-list row click both arrive through the same inbox, so
+    every change funnels through here.
+    """
+    from .app_workspace import sync_selection_views
+
+    try:
+        sync_selection_views(app)
+    except Exception as exc:  # noqa: BLE001 — a click must never crash the app
+        logger.debug("workspace selection sync failed: %s", exc)
+
+
 # ---------------------------------------------------------------------------
 # Python-side pick state machine
 # ---------------------------------------------------------------------------
@@ -377,6 +407,7 @@ def on_measure_inbox_changed(app: Any, change: dict) -> None:
         _set_readout(app, "Could not compute a measurement for these atoms.")
 
     push_highlight(app, picks)
+    _notify_selection(app)
     _clear_inbox()
 
 
@@ -386,6 +417,7 @@ def on_measure_clear(app: Any, btn: Any = None) -> None:
     app._measure_picks = []
     _set_readout(app, _PLACEHOLDER_TEXT)
     push_highlight(app, [])
+    _notify_selection(app)
 
 
 def reset_picks(app: Any) -> None:
@@ -400,6 +432,7 @@ def reset_picks(app: Any) -> None:
     """
     app._measure_picks = []
     _set_readout(app, _PLACEHOLDER_TEXT)
+    _notify_selection(app)
 
 
 # ---------------------------------------------------------------------------
@@ -430,7 +463,9 @@ def update_panel_for_backend(app: Any, backend: Any) -> None:
 # ---------------------------------------------------------------------------
 
 
-def finalize_analysis_html(app: Any, html: str, backend: Any) -> str:
+def finalize_analysis_html(
+    app: Any, html: str, backend: Any, *, keep_picks: bool = False
+) -> str:
     """Wire click-to-measure into the top Analysis-tab viewer HTML.
 
     Called at both places that render into ``app._analysis_mol_output``
@@ -441,11 +476,21 @@ def finalize_analysis_html(app: Any, html: str, backend: Any) -> str:
 
     Mulliken charge colouring lives in the dedicated Mulliken-panel viewer
     (see ``populations_overlay.show_mulliken_viewer``) — not here.
+
+    ``keep_picks`` is for a re-render of the molecule already on display
+    (view style, atom labels, theme, workspace resize): the picks — the
+    workspace selection — stay valid, so they are kept and re-drawn on the
+    new viewer instead of reset.
     """
     from .viz_backend_router import VizBackend
 
-    reset_picks(app)
+    picks: List[int] = list(getattr(app, "_measure_picks", None) or [])
+    if not keep_picks:
+        reset_picks(app)
+        picks = []
     update_panel_for_backend(app, backend)
     if backend == VizBackend.PY3DMOL:
-        html = inject_click_js(html, inbox_class=MEASURE_INBOX_CLASS)
+        html = inject_click_js(
+            html, inbox_class=MEASURE_INBOX_CLASS, initial_picks=picks
+        )
     return html

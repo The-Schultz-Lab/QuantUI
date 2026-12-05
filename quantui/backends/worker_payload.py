@@ -125,6 +125,8 @@ def session_result_payload(result) -> Dict[str, Any]:
         "gpu_used": bool(getattr(result, "gpu_used", False)),
         "gpu_name": getattr(result, "gpu_name", None),
         "density_fit": bool(getattr(result, "density_fit", False)),
+        "scf_stability": getattr(result, "scf_stability", None),
+        "broken_symmetry": getattr(result, "broken_symmetry", None),
     }
 
 
@@ -147,6 +149,8 @@ def optimization_result_payload(result, *, trajectory_file: str) -> Dict[str, An
         "gpu_name": getattr(result, "gpu_name", None),
         "solvent": getattr(result, "solvent", None),
         "trajectory_file": trajectory_file,
+        # Keep-symmetry outcome (point group kept); None when not requested.
+        "symmetry_constraint": getattr(result, "symmetry_constraint", None),
         # The optimized geometry and its final-SCF dipole / Mulliken
         # charges, so a course step that needs them (CHEM-3200 Lab 3 dipoles)
         # or a chained job (batch_chain) reads them here.
@@ -229,6 +233,12 @@ def freq_result_payload(result, molecule) -> Dict[str, Any]:
             "Cp_jmolk": getattr(_thermo, "Cp_jmolk", None),
             "symmetry_number": getattr(_thermo, "symmetry_number", None),
             "symmetry_group": getattr(_thermo, "symmetry_group", None),
+            # Whether sigma was set by the user (audit SCF-4) and, if so,
+            # the sigma detection gave.
+            "symmetry_overridden": bool(getattr(_thermo, "symmetry_overridden", False)),
+            "symmetry_number_detected": getattr(
+                _thermo, "symmetry_number_detected", None
+            ),
             # Pressure and the thermo model itself are recorded explicitly;
             # both are fixed by the harmonic-oscillator/
             # rigid-rotor/ideal-gas model at 1 atm used in freq_calc.py.
@@ -302,6 +312,12 @@ def ts_result_payload(result, *, trajectory_file: str) -> Dict[str, Any]:
         final_molecule=molecule_to_dict(result.molecule),
     )
     payload["spectra"]["transition_state"] = result.to_spectra()
+    guess = getattr(result, "guess", None)
+    if guess is not None:
+        # Reactant + product search (TS.4): the interpolated-path profile.
+        payload["spectra"]["ts_guess"] = (
+            guess.to_spectra() if hasattr(guess, "to_spectra") else dict(guess)
+        )
     return payload
 
 
@@ -399,12 +415,30 @@ def nmr_result_payload(result) -> Dict[str, Any]:
                 "reference_compound": result.reference_compound,
                 "reference_key": result.reference_key,
                 "is_fallback_reference": result.is_fallback_reference,
+                # Spin-spin couplings (opt-in); None when not computed.
+                "j_couplings": getattr(result, "j_couplings", None),
             }
         },
     }
 
 
 def pes_scan_result_payload(result, *, trajectory_file: str) -> Dict[str, Any]:
+    if int(getattr(result, "dimensions", 1) or 1) == 2:
+        # 2-D scan: its own spectra block (grid, both coordinates); failed
+        # points are null rather than NaN.
+        return {
+            "calc_type": "pes_scan",
+            "final_molecule": final_molecule_field(result),
+            "energy_hartree": result.energy_hartree,
+            "homo_lumo_gap_ev": None,
+            "converged": result.converged_all,
+            "n_iterations": -1,
+            "method": result.method,
+            "basis": result.basis,
+            "formula": result.formula,
+            "trajectory_file": trajectory_file,
+            "spectra": {"pes_scan": result.to_spectra()},
+        }
     return {
         "calc_type": "pes_scan",
         "final_molecule": final_molecule_field(result),

@@ -43,13 +43,15 @@ GRADIENT_CALC_TYPES = frozenset({"transition_state", "irc"})
 # so it gets a warning at submit. ``preopt_before_run`` is added for
 # PREOPT_CALC_TYPES below.
 CALC_OPTION_KEYS: Dict[str, frozenset] = {
-    "single_point": frozenset(),
-    "geometry_opt": frozenset({"fmax", "max_steps", "frozen_atoms"}),
-    "transition_state": frozenset({"fmax", "max_steps"}),
+    # broken_symmetry: {"flip_atoms": [0-based], "high_spin_multiplicity": n}
+    "single_point": frozenset({"stability_check", "broken_symmetry"}),
+    "geometry_opt": frozenset({"fmax", "max_steps", "frozen_atoms", "keep_symmetry"}),
+    # product / n_images: start from a reactant + product guess (TS.4).
+    "transition_state": frozenset({"fmax", "max_steps", "product", "n_images"}),
     "irc": frozenset({"max_steps", "dx", "fmax"}),
-    "frequency": frozenset(),
+    "frequency": frozenset({"symmetry_number"}),
     "tddft": frozenset({"nstates"}),
-    "nmr": frozenset(),
+    "nmr": frozenset({"j_couplings"}),
     "pes_scan": frozenset(
         {
             "scan_type",
@@ -60,12 +62,26 @@ CALC_OPTION_KEYS: Dict[str, frozenset] = {
             "grid",
             "fmax",
             "max_opt_steps",
+            # 2-D scan: a second coordinate, same meaning as the keys above.
+            "scan2_type",
+            "scan2_atom_indices",
+            "scan2_start",
+            "scan2_stop",
+            "scan2_steps",
         }
     ),
     "reorganization_energy": frozenset({"mode", "fmax", "max_steps"}),
 }
 # Options the worker reads with bool(): the string "no" would be True.
-BOOLEAN_OPTION_KEYS = frozenset({"scf_rescue", "preopt_before_run"})
+BOOLEAN_OPTION_KEYS = frozenset(
+    {
+        "scf_rescue",
+        "preopt_before_run",
+        "stability_check",
+        "j_couplings",
+        "keep_symmetry",
+    }
+)
 _TRUE_WORDS = frozenset({"true", "yes", "on", "1"})
 _FALSE_WORDS = frozenset({"false", "no", "off", "0"})
 # A request id names the job record file, so no path separators or "..".
@@ -221,6 +237,93 @@ def request_from_xyz(
     return request, warnings
 
 
+def product_from_xyz(
+    path: Path, *, charge: int = 0, multiplicity: int = 1
+) -> Dict[str, Any]:
+    """A product ``.xyz`` file → the ``options["product"]`` molecule dict.
+
+    For a transition-state search started from reactant + product (TS.4).
+    The product takes the reactant's charge and multiplicity.
+    """
+    from quantui.molecule import parse_xyz_input
+
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise BatchInputError(f"{path}: could not read product file — {exc}") from exc
+    try:
+        atoms, coords = parse_xyz_input(text)
+    except Exception as exc:  # noqa: BLE001 — parser errors are user input errors
+        raise BatchInputError(f"{path}: could not read product XYZ — {exc}") from exc
+    return {
+        "atoms": list(atoms),
+        "coords": [[float(c) for c in row] for row in coords],
+        "label": _file_label(path),
+        "charge": int(charge),
+        "multiplicity": int(multiplicity),
+    }
+
+
+def check_ts_product(request: CalculationRequest) -> None:
+    """Refuse a reactant + product request the guess builder would refuse.
+
+    Same atoms in the same order, same charge and multiplicity, and an
+    image count in range: checked at submit, not after the queue wait.
+    """
+    options = request.options or {}
+    if "product" not in options and "n_images" not in options:
+        return
+    from quantui.ts_guess import MAX_N_IMAGES, MIN_N_IMAGES
+
+    if request.calc_type != "transition_state":
+        raise BatchInputError(
+            "a product structure (--product / options.product) only applies "
+            f"to transition_state jobs, not {request.calc_type}."
+        )
+    if "n_images" in options:
+        n = options["n_images"]
+        if (
+            isinstance(n, bool)
+            or not isinstance(n, int)
+            or not MIN_N_IMAGES <= n <= MAX_N_IMAGES
+        ):
+            raise BatchInputError(
+                f"option n_images={n!r} must be a whole number from "
+                f"{MIN_N_IMAGES} to {MAX_N_IMAGES}."
+            )
+        if "product" not in options:
+            raise BatchInputError(
+                "option n_images needs a product structure (--product)."
+            )
+    product = options["product"]
+    if not isinstance(product, dict):
+        raise BatchInputError(
+            "option product must be a molecule: {'atoms': [...], 'coords': [...]}."
+        )
+    from quantui.molecule import Molecule
+    from quantui.ts_guess import validate_endpoints
+
+    mol = request.molecule
+    try:
+        reactant = Molecule(
+            list(mol.get("atoms") or []),
+            mol.get("coords") or mol.get("coordinates") or [],
+            charge=int(mol.get("charge", request.charge)),
+            multiplicity=int(mol.get("multiplicity", request.multiplicity)),
+            validate_spin=False,
+        )
+        prod = Molecule(
+            list(product.get("atoms") or []),
+            product.get("coords") or product.get("coordinates") or [],
+            charge=int(product.get("charge", reactant.charge)),
+            multiplicity=int(product.get("multiplicity", reactant.multiplicity)),
+            validate_spin=False,
+        )
+        validate_endpoints(reactant, prod)
+    except (ValueError, TypeError) as exc:
+        raise BatchInputError(f"product: {exc}") from exc
+
+
 def check_solvent(request: CalculationRequest) -> None:
     """Normalise ``request.solvent`` to QuantUI's spelling, or refuse it."""
     if not request.solvent:
@@ -306,6 +409,19 @@ def check_options(request: CalculationRequest) -> List[str]:
             raise BatchInputError(
                 f"option {key}={value!r} must be true or false (yes/no also work)."
             )
+    if "symmetry_number" in request.options:
+        # Thermochemistry sigma override (audit SCF-4): a whole number >= 1;
+        # 0 or "auto" means detect it, the same as leaving it out.
+        from quantui.symmetry import normalize_symmetry_number
+
+        try:
+            sigma = normalize_symmetry_number(request.options["symmetry_number"])
+        except ValueError as exc:
+            raise BatchInputError(f"option {exc}.") from exc
+        if sigma is None:
+            del request.options["symmetry_number"]
+        else:
+            request.options["symmetry_number"] = sigma
     allowed = option_keys_for(request.calc_type)
     unknown = sorted(k for k in request.options if k not in allowed)
     if not unknown:
@@ -314,6 +430,29 @@ def check_options(request: CalculationRequest) -> List[str]:
         f"option(s) {', '.join(unknown)} are ignored by a {request.calc_type} "
         f"job (it reads: {', '.join(sorted(allowed))})."
     ]
+
+
+def check_scan_2d(request: CalculationRequest) -> None:
+    """Refuse a 2-D PES scan whose coordinates or grid size cannot run.
+
+    A ``pes_scan`` request with ``scan2_type`` is a 2-D scan; its grid is
+    capped (``quantui.pes_scan_2d.MAX_2D_GRID_POINTS``) so a typo such as
+    ``steps=100`` does not queue thousands of optimizations.
+    """
+    if request.calc_type != "pes_scan" or not request.options.get("scan2_type"):
+        return
+    from quantui.pes_scan_2d import scan_2d_problems, scan_axes_from_options
+
+    if request.options.get("grid", "linear") != "linear":
+        raise BatchInputError("a 2-D scan uses linear spacing only (grid=linear).")
+    try:
+        axis1, axis2 = scan_axes_from_options(request.options)
+    except (TypeError, ValueError) as exc:
+        raise BatchInputError(f"2-D scan options: {exc}") from exc
+    n_atoms = len((request.molecule or {}).get("atoms") or [])
+    problems = scan_2d_problems(n_atoms, axis1, axis2)
+    if problems:
+        raise BatchInputError("2-D scan: " + " ".join(problems))
 
 
 def known_basis_sets() -> List[str]:
@@ -409,13 +548,49 @@ def load_request(
     solvent: Optional[str] = None,
     options: Optional[Dict[str, Any]] = None,
     preopt: bool = False,
+    product: Optional[Path] = None,
 ) -> Tuple[CalculationRequest, List[str]]:
     """Read *path* (``.xyz`` or request JSON) into a request.
 
     For JSON, flags left as ``None`` keep the file's values; flags that are
     given override them. For XYZ, unset method/basis fall back to the app's
-    defaults and charge/multiplicity to a neutral singlet.
+    defaults and charge/multiplicity to a neutral singlet. *product* (an
+    ``.xyz``) starts a transition_state search from reactant + product.
     """
+    request, warnings = _load_request(
+        path,
+        calc_type=calc_type,
+        method=method,
+        basis=basis,
+        charge=charge,
+        multiplicity=multiplicity,
+        solvent=solvent,
+        options=options,
+        preopt=preopt,
+    )
+    if product is not None:
+        mol = request.molecule
+        request.options["product"] = product_from_xyz(
+            product,
+            charge=int(mol.get("charge", request.charge)),
+            multiplicity=int(mol.get("multiplicity", request.multiplicity)),
+        )
+    check_ts_product(request)
+    return request, warnings
+
+
+def _load_request(
+    path: Path,
+    *,
+    calc_type: Optional[str] = None,
+    method: Optional[str] = None,
+    basis: Optional[str] = None,
+    charge: Optional[int] = None,
+    multiplicity: Optional[int] = None,
+    solvent: Optional[str] = None,
+    options: Optional[Dict[str, Any]] = None,
+    preopt: bool = False,
+) -> Tuple[CalculationRequest, List[str]]:
     if path.suffix.lower() == ".xyz":
         from quantui import config
 
@@ -434,6 +609,7 @@ def load_request(
         check_method(request)
         warnings += check_basis(request)
         warnings += check_options(request)
+        check_scan_2d(request)
         return request, warnings
 
     data = json.loads(path.read_text())
@@ -466,4 +642,5 @@ def load_request(
     check_method(request)
     warnings += check_basis(request)
     warnings += check_options(request)
+    check_scan_2d(request)
     return request, warnings

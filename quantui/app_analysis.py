@@ -393,6 +393,10 @@ def apply_analysis_context(app: Any, ctx: Any) -> None:
     has_any = bool(app._ana_available)
     app._to_analysis_btn.layout.display = "" if has_any else "none"
     app._analysis_empty_html.layout.display = "none" if has_any else ""
+    # Workspace caption + atom-list charge columns follow the new result.
+    from quantui.app_workspace import on_analysis_context_applied
+
+    on_analysis_context_applied(app, ctx)
 
 
 def order_analysis_panels(app: Any) -> None:
@@ -932,8 +936,10 @@ def pop_nmr_shielding(app: Any, ctx: Any) -> bool:
         except Exception:
             h_shifts, c_shifts = [], []
         ref = getattr(result, "reference_compound", "TMS")
+        j_block = getattr(result, "j_couplings", None)
     else:
         nmr = ctx.spectra_data.get("nmr", {})
+        j_block = nmr.get("j_couplings")
         atom_symbols = nmr.get("atom_symbols", [])
         shielding = nmr.get("shielding_iso_ppm", [])
         chem = nmr.get("chemical_shifts_ppm", {})
@@ -955,6 +961,7 @@ def pop_nmr_shielding(app: Any, ctx: Any) -> bool:
             h_shifts=h_shifts,
             c_shifts=c_shifts,
             reference=ref,
+            j_couplings=j_block,
         )
     )
 
@@ -1501,6 +1508,8 @@ def pop_pes_plot(app: Any, ctx: Any) -> bool:
     result = ctx.live_result
     if result is None:
         scan = ctx.spectra_data.get("pes_scan", {})
+        if int((scan or {}).get("dimensions") or 1) == 2:
+            return _pop_pes_plot_2d(app, ctx, scan)
         if not scan or not scan.get("energies_hartree"):
             return False
         # Failed scan points are saved as NaN (or null): a NaN first element
@@ -1541,6 +1550,31 @@ def pop_pes_plot(app: Any, ctx: Any) -> bool:
             scan_coordinate_label=label,
             converged_all=True,
         )
+    return bool(app._show_pes_scan_result(result))
+
+
+def _pop_pes_plot_2d(app: Any, ctx: Any, scan: dict) -> bool:
+    """A saved 2-D scan: rebuild the grid (and its geometries, for "Save min
+    geometry" and click-to-view) and draw the map."""
+    frames: list = []
+    if ctx.result_dir is not None and (ctx.result_dir / "trajectory.json").exists():
+        try:
+            from quantui.results_storage import load_trajectory
+
+            frames, _ = load_trajectory(ctx.result_dir)
+        except Exception:  # noqa: BLE001 — optional probe: the map needs no frames
+            frames = []
+    try:
+        from quantui.app_pes2d import history_result_from_block
+
+        result = history_result_from_block(scan, ctx, frames)
+    except (KeyError, TypeError, ValueError, IndexError):
+        _set_panel_unavailable_message(
+            app, "PES Scan", "Not available: this 2-D scan result is incomplete."
+        )
+        return False
+    if not any(e == e for row in result.energies_grid for e in row):
+        return False
     return bool(app._show_pes_scan_result(result))
 
 

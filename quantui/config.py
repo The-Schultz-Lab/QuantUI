@@ -147,7 +147,7 @@ METHOD_INFO = {
         "label": "PBE-D3 — PBE + D3 Dispersion Correction",
         "description": (
             "PBE GGA functional with Grimme's D3 empirical dispersion correction "
-            "(zero damping, as Gaussian's EmpiricalDispersion=GD3). "
+            "(zero damping, Grimme 2010). "
             "Dramatically improves non-covalent interaction energies over plain PBE "
             "at negligible extra cost."
         ),
@@ -198,6 +198,7 @@ SUPPORTED_BASIS_SETS = [
     "6-31+G*",
     "6-31G**",
     "6-31++G**",
+    "6-311G**",
     "cc-pVDZ",
     "aug-cc-pVDZ",
     "cc-pVTZ",
@@ -311,6 +312,16 @@ WIDGET_LAYOUT = {
 
 DESCRIPTION_WIDTH = "150px"
 
+# Two-pane workspace: the persistent 3D viewer beside the
+# tabs renders smaller than the 600×500 tab viewers so the tab pane keeps room
+# for its content. Below WORKSPACE_STACK_BELOW_PX of window width the two panes
+# stack (viewer on top) — see app_workspace.WORKSPACE_CSS.
+WORKSPACE_VIEWER_WIDTH: int = 440
+WORKSPACE_VIEWER_HEIGHT: int = 320
+WORKSPACE_STACK_BELOW_PX: int = 1100
+# Atom list scroll height (rows beyond this scroll inside the list).
+WORKSPACE_ATOM_LIST_MAX_HEIGHT = "240px"
+
 # ── External structure resolvers ─────────────────────────────────────────────
 # Network + throttle settings shared by the PubChem client (and, later, the
 # NCI CACTUS resolver). All timeouts/limits live here per constraint #5.
@@ -335,6 +346,15 @@ CACTUS_CONNECT_TIMEOUT_S: float = 4.0
 # actually computed with. (optimizer.py and freq_calc.py used to each
 # hand-type their own slightly different literal for this.)
 BOHR_TO_ANGSTROM: float = 0.52917721092
+
+# Energy conversions from the hartree (CODATA 2018): Eh = 27.211386245988 eV
+# = 4.3597447222071e-18 J; times the Avogadro constant (exact,
+# 6.02214076e23 /mol) = 2625.4996394799 kJ/mol; over 4.184 kJ/kcal
+# (thermochemical calorie, exact) = 627.5094740631 kcal/mol. One source for
+# the Compare tab's reaction energies and the comparison table.
+HARTREE_TO_EV: float = 27.211386245988
+HARTREE_TO_KJ_MOL: float = 2625.4996394799
+HARTREE_TO_KCAL_MOL: float = 627.5094740631
 
 # Bundled-library size budget + heavy-atom ceilings.
 # These are QC *starting* geometries, so keep them runnable in a classroom.
@@ -831,17 +851,24 @@ def main():
                 print(f"  CCSD correlation   : {{ccsd_correlation:.8f}} Ha")
                 if ccsd_t_correction is not None:
                     print(f"  (T) triples        : {{ccsd_t_correction:.8f}} Ha")
-            # UHF/UKS: mo_energy / mo_occ are (2, n_mo) arrays, not lists;
-            # report the alpha-channel gap, as the app does.
+            # UHF/UKS: mo_energy / mo_occ are (2, n_mo) arrays. As the app
+            # does, report the frontier gap across both spin channels: the
+            # highest occupied to the lowest empty orbital of either spin.
             mo_e = np.asarray(mf.mo_energy)
             mo_o = np.asarray(mf.mo_occ)
             _gap_label = "HOMO-LUMO gap"
-            if mo_e.ndim == 2:
-                mo_e, mo_o = mo_e[0], mo_o[0]
-                _gap_label = "HOMO-LUMO gap (alpha)"
-            n_occ = int((mo_o > 0).sum())
-            if 0 < n_occ < len(mo_e):
-                gap = float(mo_e[n_occ] - mo_e[n_occ - 1]) * 27.211386
+            if mo_e.ndim == 1:
+                mo_e, mo_o = mo_e[None, :], mo_o[None, :]
+            else:
+                _gap_label = "HOMO-LUMO gap (both spin channels)"
+                if mo_o.sum() <= 1:  # one electron: the empty spin is not physical
+                    _keep = [k for k in range(2) if (mo_o[k] > 0).any()]
+                    mo_e, mo_o = mo_e[_keep], mo_o[_keep]
+            _n = [int((o > 0).sum()) for o in mo_o]
+            homos = [e[n - 1] for e, n in zip(mo_e, _n) if n > 0]
+            lumos = [e[n] for e, n in zip(mo_e, _n) if n < len(e)]
+            if homos and lumos:
+                gap = float(min(lumos) - max(homos)) * 27.211386
                 print(f"{{_gap_label}}: {{gap:.4f}} eV")
             print()
 {post_scf_block}

@@ -36,6 +36,7 @@ _MIME = {
     ".cube": "chemical/x-cube",
     ".molden": "chemical/x-molden",
     ".py": "text/x-python",
+    ".gjf": "chemical/x-gaussian-input",
     ".zip": "application/zip",
 }
 
@@ -67,6 +68,55 @@ def download_link_html(path: Union[str, Path], label: Optional[str] = None) -> s
         f'<a download="{name}" href="data:{mime};base64,{payload}" '
         'style="font-weight:600;text-decoration:underline">'
         f"{text}</a>"
+    )
+
+
+def text_download_link_html(
+    text: str, filename: str, label: Optional[str] = None
+) -> str:
+    """An ``<a download>`` link carrying *text* as *filename*, nothing on disk.
+
+    For small generated files offered straight from memory (a ``.gjf``
+    input for a History result), so a read-only result folder is never
+    written to. Same size limit as :func:`download_link_html`.
+    """
+    data = str(text).encode("utf-8")
+    name = html.escape(Path(filename).name)
+    if len(data) > MAX_DOWNLOAD_BYTES:
+        return (
+            f'<span style="color:#92400e">{name} is too large for a browser '
+            "download link.</span>"
+        )
+    mime = _MIME.get(Path(filename).suffix.lower(), "text/plain")
+    payload = base64.b64encode(data).decode("ascii")
+    link_text = html.escape(label) if label else f"⬇ Download {name}"
+    return (
+        f'<a download="{name}" href="data:{mime};base64,{payload}" '
+        'style="font-weight:600;text-decoration:underline">'
+        f"{link_text}</a>"
+    )
+
+
+def bytes_download_link_html(
+    data: bytes, filename: str, label: Optional[str] = None
+) -> str:
+    """Like :func:`text_download_link_html` for binary content (a PNG),
+    nothing written to disk."""
+    from quantui import theme as _theme
+
+    name = html.escape(Path(filename).name)
+    if len(data) > MAX_DOWNLOAD_BYTES:
+        return (
+            f'<span style="color:{_theme.css.ACCENT_WARNING}">{name} is too '
+            "large for a browser download link.</span>"
+        )
+    mime = _MIME.get(Path(filename).suffix.lower(), "application/octet-stream")
+    payload = base64.b64encode(bytes(data)).decode("ascii")
+    link_text = html.escape(label) if label else f"⬇ Download {name}"
+    return (
+        f'<a download="{name}" href="data:{mime};base64,{payload}" '
+        'style="font-weight:600;text-decoration:underline">'
+        f"{link_text}</a>"
     )
 
 

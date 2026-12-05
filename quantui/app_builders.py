@@ -92,6 +92,14 @@ _CATEGORY_LABELS = {
 #: (Transition State from reactant + product, TS.4).
 TS_PRODUCT_XYZ = "__xyz__"
 
+#: Tooltip of the two thermochemistry sigma inputs (audit SCF-4).
+SIGMA_OVERRIDE_TOOLTIP = (
+    "Rotational symmetry number σ used for the rotational entropy. 0 = "
+    "detect it from the point group. Set it when a slightly distorted "
+    "geometry hides the true symmetry, e.g. 12 for benzene (D6h), 2 for "
+    "water (C2v), 3 for NH3 (C3v)."
+)
+
 
 def _category_label(cat: str) -> str:
     return _CATEGORY_LABELS.get(cat, cat.replace("-", " ").title())
@@ -174,6 +182,7 @@ def build_status_panel(
     slurm_job_root: str = "",
     slurm_job_root_env_locked: bool = False,
     slurm_job_root_effective: str = "",
+    workspace_layout: bool = True,
 ) -> None:
     """Build the System Settings tab panel."""
     cores, mem_gb = get_session_resources_fn()
@@ -319,6 +328,21 @@ def build_status_panel(
         f'<div style="font-size:12px;color:{_theme.css.TEXT_SLATE_DARK};margin-top:8px;'
         'margin-bottom:0px">Default 3D backend '
         "</div>"
+    )
+    # Two-pane workspace on/off — persisted in ui.*; the
+    # handler (app_workspace.on_workspace_layout_changed) re-arranges live.
+    workspace_label = widgets.HTML(
+        f'<div style="font-size:12px;color:{_theme.css.TEXT_SLATE_DARK};margin-top:12px;'
+        'margin-bottom:0px">Workspace layout '
+        f'<span style="color:{_theme.css.TEXT_SUBTLE};font-size:12px">'
+        "(3D viewer, view toolbar and atom list beside the tabs; off puts the "
+        "viewer back at the top of the Analysis tab)</span></div>"
+    )
+    app.workspace_layout_cb = widgets.Checkbox(
+        value=bool(workspace_layout),
+        description="Two-pane workspace",
+        indent=False,
+        layout=layout_fn(width="320px", margin="2px 0 0 0"),
     )
     engine_options = [
         ("Automatic (PySCF preferred)", "auto"),
@@ -507,6 +531,8 @@ def build_status_panel(
             settings_html,
             viz_backend_label,
             app.viz_default_backend_dd,
+            workspace_label,
+            app.workspace_layout_cb,
             engine_label,
             app.quantum_engine_dd,
             app.quantum_engine_note,
@@ -1360,6 +1386,19 @@ def build_shared_widgets(
         style={"description_width": "100px"},
         layout=layout_fn(width="330px"),
     )
+    # Geometry Opt: symmetrize the start to its point group and keep it.
+    app.keep_symmetry_cb = widgets.Checkbox(
+        value=False,
+        description="Keep symmetry",
+        indent=False,
+        tooltip=(
+            "Symmetrize the starting structure to its point group (atoms "
+            "within 0.01 Å of symmetric positions) and keep that point group "
+            "at every optimization step. A structure with no symmetry (C1) "
+            "has nothing to keep."
+        ),
+        layout=layout_fn(width="auto"),
+    )
     app.nstates_si = widgets.BoundedIntText(
         value=10,
         min=1,
@@ -1432,6 +1471,22 @@ def build_shared_widgets(
         app._tddft_seed_refresh_btn
     ) = app._seed_refresh_btn
     app._geo_seed_note = app._freq_seed_note = app._tddft_seed_note = app._seed_note
+
+    # Thermochemistry sigma for a Frequency run (audit SCF-4): 0 = detect it.
+    app._freq_sigma_si = widgets.BoundedIntText(
+        value=0,
+        min=0,
+        max=120,
+        step=1,
+        description="Symmetry number σ:",
+        tooltip=SIGMA_OVERRIDE_TOOLTIP,
+        style={"description_width": "130px"},
+        layout=layout_fn(width="210px"),
+    )
+    app._freq_sigma_note = widgets.HTML(
+        f'<span style="color:{_theme.css.TEXT_SECONDARY};font-size:12px">'
+        "0 = detect from the point group (thermochemistry only).</span>"
+    )
 
     app._freq_preopt_cb = widgets.Checkbox(
         value=False,
@@ -1600,6 +1655,21 @@ def build_shared_widgets(
         )
     )
 
+    # NMR: opt-in spin-spin coupling constants (several times the cost).
+    app._nmr_j_cb = widgets.Checkbox(
+        value=False,
+        description="Also compute J couplings (slower)",
+        indent=False,
+        layout=layout_fn(width="auto"),
+        tooltip="Spin-spin coupling constants J (Hz) for H–H, C–H and C–C "
+        "pairs (FC + SD + PSO + DSO); several times the cost of the shifts",
+    )
+
+    # 2-D relaxed scan: a second coordinate, hidden until switched on.
+    from quantui.app_pes2d import build_scan2d_widgets
+
+    build_scan2d_widgets(app, layout_fn)
+
     # Reorganization energy (Marcus 4-point). The mode selector chooses which
     # charge-transfer channel(s) to compute; "Both" shares the neutral geometry
     # optimization across the hole and electron channels.
@@ -1644,7 +1714,7 @@ def build_shared_widgets(
         "highest PES-scan point), or give a <b>product</b> below to build the "
         "starting guess from reactant + product." + _ts_avail + "</span>"
     )
-    # Optional product structure (TS.4, QST2-style guess): the current
+    # Optional product structure (TS.4, interpolated guess): the current
     # molecule is the reactant; the run interpolates to the product (IDPP)
     # and starts the search from the highest-energy image.
     from quantui.ts_guess import DEFAULT_N_IMAGES, MAX_N_IMAGES, MIN_N_IMAGES
@@ -1709,6 +1779,9 @@ def build_shared_widgets(
     )
 
     app.calc_extra_opts = widgets.VBox([])
+    from .app_scf_options import build_scf_options
+
+    build_scf_options(app, layout_fn=layout_fn)
 
     app.method_help_btn = widgets.Button(
         description="?",
@@ -1830,6 +1903,16 @@ def build_shared_widgets(
         icon="download",
         disabled=True,
         layout=layout_fn(width="160px"),
+    )
+    app.export_gjf_btn = widgets.Button(
+        description="Export Gaussian input (.gjf)",
+        icon="download",
+        disabled=True,
+        tooltip=(
+            "A Gaussian-format input file (.gjf) with this method, basis, "
+            "calculation type and solvent, for use with other software."
+        ),
+        layout=layout_fn(width="230px"),
     )
     app.export_status = widgets.Label()
     rdkit_tip = (
@@ -2572,6 +2655,17 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
         style={"description_width": "55px"},
         layout=layout_fn(width="170px"),
     )
+    # Rotational symmetry number override (audit SCF-4): 0 = detect it.
+    app._thermo_sigma = widgets.BoundedIntText(
+        value=0,
+        min=0,
+        max=120,
+        step=1,
+        description="σ:",
+        tooltip=SIGMA_OVERRIDE_TOOLTIP,
+        style={"description_width": "20px"},
+        layout=layout_fn(width="110px"),
+    )
     app._thermo_html = widgets.HTML(value="")
     app._thermo_box = widgets.VBox(
         [
@@ -2579,7 +2673,7 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
                 f'<div style="font-size:15px;color:{_theme.css.TEXT_STRONG};'
                 'font-weight:600;margin:4px 0 4px">Thermochemistry</div>'
             ),
-            widgets.HBox([app._thermo_T, app._thermo_P]),
+            widgets.HBox([app._thermo_T, app._thermo_P, app._thermo_sigma]),
             app._thermo_html,
         ],
         layout=layout_fn(display="none", margin="8px 0 0 0"),
@@ -2720,11 +2814,60 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
         tooltip="Wavenumber direction for the IR and Raman plots; 4000 → 400 is the FTIR convention",
     )
 
-    ir_controls = widgets.HBox(
-        [app._ir_mode_toggle, app._ir_axis_dd, app._ir_fwhm_slider],
-        layout=layout_fn(align_items="center", margin="0 0 6px 0"),
+    # Line shape (Broadened only), frequency scale factor and y axis.
+    app._ir_shape_dd = widgets.Dropdown(
+        options=[("Lorentzian", "lorentzian"), ("Gaussian", "gaussian")],
+        value="lorentzian",
+        description="Shape:",
+        style={"description_width": "45px"},
+        layout=layout_fn(width="170px", margin="0 0 0 8px", display="none"),
+        tooltip="Band shape for the broadened spectrum (same line width)",
     )
-    ir_body_children = [ir_controls, ir_export_row, app._ir_fig]
+    app._ir_scale_fi = widgets.BoundedFloatText(
+        value=1.0,
+        min=0.5,
+        max=1.5,
+        step=0.001,
+        description="Scale factor:",
+        style={"description_width": "85px"},
+        layout=layout_fn(width="175px", margin="0 8px 0 0"),
+        tooltip="Multiply every frequency by this factor (1 = unscaled)",
+    )
+    app._ir_yaxis_dd = widgets.Dropdown(
+        options=[
+            ("Intensity (km/mol)", "intensity"),
+            ("Transmittance (%T)", "transmittance"),
+        ],
+        value="intensity",
+        description="Y axis:",
+        style={"description_width": "50px"},
+        layout=layout_fn(width="240px"),
+    )
+    app._ir_scale_hint = widgets.HTML(
+        value=(
+            f'<p style="font-size:12px;color:{_theme.css.TEXT_SECONDARY};margin:0 0 6px">'
+            "Calculated (harmonic) frequencies run a few percent high. To compare "
+            "with an experimental spectrum, enter the scale factor for your "
+            "method and basis — the NIST CCCBDB lists precomputed vibrational "
+            "scaling factors. The frequency table is not scaled.</p>"
+        )
+    )
+
+    ir_controls = widgets.HBox(
+        [app._ir_mode_toggle, app._ir_axis_dd, app._ir_fwhm_slider, app._ir_shape_dd],
+        layout=layout_fn(align_items="center", margin="0 0 6px 0", flex_wrap="wrap"),
+    )
+    ir_options = widgets.HBox(
+        [app._ir_scale_fi, app._ir_yaxis_dd],
+        layout=layout_fn(align_items="center", margin="0 0 2px 0", flex_wrap="wrap"),
+    )
+    ir_body_children = [
+        ir_controls,
+        ir_options,
+        app._ir_scale_hint,
+        ir_export_row,
+        app._ir_fig,
+    ]
     app._ir_accordion = widgets.Accordion(
         children=[
             widgets.VBox(
@@ -3326,6 +3469,26 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
         # to scroll back to the top mid-drag.
         continuous_update=False,
     )
+    # Energy axis: Gaussian bands in eV (constant width in energy), the
+    # physically consistent broadening; its width slider replaces the nm one.
+    app._uv_xunit_dd = widgets.Dropdown(
+        options=[("Wavelength (nm)", "nm"), ("Energy (eV)", "ev")],
+        value="nm",
+        description="X axis:",
+        style={"description_width": "50px"},
+        layout=layout_fn(width="210px", margin="0 8px 0 0"),
+    )
+    app._uv_fwhm_ev_slider = widgets.FloatSlider(
+        value=0.3,
+        min=0.05,
+        max=1.0,
+        step=0.05,
+        description="Line width (eV):",
+        readout_format=".2f",
+        style={"description_width": "110px"},
+        layout=layout_fn(width="290px", display="none"),
+        continuous_update=False,
+    )
     app._uv_xmin_input = widgets.BoundedFloatText(
         value=200.0,
         min=1.0,
@@ -3347,7 +3510,10 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     app._uv_range_hint = widgets.HTML(
         value=(
             f'<p style="font-size:12px;color:{_theme.css.TEXT_SECONDARY};margin:0 0 6px">'
-            "Drag an end of the λ axis to zoom, or type exact bounds above.</p>"
+            "Drag an end of the axis to zoom, or type exact λ bounds above "
+            "(they also set the eV window). Broadening: Lorentzian of fixed "
+            "width in nm, or Gaussian of fixed width in eV on the energy "
+            "axis.</p>"
         )
     )
     # min_height matches the Plotly UV-Vis figure height (320px) so the
@@ -3358,8 +3524,13 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     )
     uv_export_row = _plot_export_row("uv")
     uv_controls = widgets.HBox(
-        [app._uv_mode_toggle, app._uv_fwhm_slider],
-        layout=layout_fn(align_items="center", margin="0 0 4px 0"),
+        [
+            app._uv_mode_toggle,
+            app._uv_xunit_dd,
+            app._uv_fwhm_slider,
+            app._uv_fwhm_ev_slider,
+        ],
+        layout=layout_fn(align_items="center", margin="0 0 4px 0", flex_wrap="wrap"),
     )
     uv_range_row = widgets.HBox(
         [app._uv_xmin_input, app._uv_xmax_input],
@@ -3450,6 +3621,14 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     app._nmr_fig = widgets.Output(
         layout=layout_fn(width="100%", min_height="300px"),
     )
+    # First-order ¹H multiplets from computed H–H couplings; shown only for
+    # a result that has them.
+    app._nmr_split_cb = widgets.Checkbox(
+        value=False,
+        description="Split ¹H peaks by J (first order, 400 MHz)",
+        indent=False,
+        layout=layout_fn(width="auto", display="none"),
+    )
     app._nmr_summary = widgets.HTML(value="", layout=layout_fn(width="100%"))
     nmr_export_row = _plot_export_row("nmr")
     app._nmr_accordion = widgets.Accordion(
@@ -3457,6 +3636,7 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
             widgets.VBox(
                 [
                     app._nmr_nucleus_toggle,
+                    app._nmr_split_cb,
                     nmr_export_row,
                     app._nmr_fig,
                     app._nmr_summary,
@@ -3878,22 +4058,28 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     )
     app._build_ana_switcher()
 
-    # Viewer beside Measurement.
+    # Viewer beside Measurement. (app_workspace moves the backend toggle into
+    # its view toolbar and drops this row.)
+    app._ana_backend_row = ana_backend_row
     ana_right: list[Any] = [app._measure_panel]
     if ana_backend_row is not None:
         ana_right.append(ana_backend_row)
+    # Kept as an attribute: app_workspace wraps this row (with the view
+    # toolbar and atom list) into the viewer block that lives either in the
+    # persistent workspace pane or here at the top of the Analysis tab.
+    app._ana_viewer_row = side_by_side(
+        [
+            app._analysis_mol_output,
+            app._mol_analysis_png_status,
+            app._mol_analysis_png_inbox,
+        ],
+        ana_right,
+        layout_fn=layout_fn,
+    )
     ana_children = [
         app._analysis_scroll_bridge,
         app._analysis_context_lbl,
-        side_by_side(
-            [
-                app._analysis_mol_output,
-                app._mol_analysis_png_status,
-                app._mol_analysis_png_inbox,
-            ],
-            ana_right,
-            layout_fn=layout_fn,
-        ),
+        app._ana_viewer_row,
     ]
     ana_children.extend(
         [
@@ -3927,6 +4113,7 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
 
 def build_compare_section(app: Any, *, layout_fn: Any, rdkit_available: bool) -> None:
     """Build compare tab widgets and export accordion."""
+    from quantui.app_compare_tools import build_compare_tools
     from quantui.checklist_widget import CheckList
 
     # Checkboxes, not a Ctrl/Shift-click list box.
@@ -3965,6 +4152,8 @@ def build_compare_section(app: Any, *, layout_fn: Any, rdkit_available: bool) ->
                 layout=layout_fn(gap="8px", margin="6px 0"),
             ),
             app.compare_output,
+            # Spectrum / structure overlay and reaction energies.
+            build_compare_tools(app, layout_fn=layout_fn),
         ],
         layout=layout_fn(padding="8px 0"),
     )
@@ -3979,9 +4168,14 @@ def build_compare_section(app: Any, *, layout_fn: Any, rdkit_available: bool) ->
         [
             widgets.HTML(
                 f'<p style="color:{_theme.css.TEXT_SECONDARY};font-size:13px;margin:0 0 8px">'
-                "Download a self-contained PySCF script you can study or run outside the notebook.</p>"
+                "Download a self-contained PySCF script you can study or run outside "
+                "the notebook, or a Gaussian-format input file (.gjf) for the same setup.</p>"
             ),
-            widgets.HBox([app.export_btn, app.export_status]),
+            widgets.HBox(
+                [app.export_btn, app.export_gjf_btn],
+                layout=layout_fn(flex_wrap="wrap", gap="6px"),
+            ),
+            app.export_status,
             widgets.HTML('<hr style="margin:10px 0 8px">'),
             widgets.HTML(
                 f'<p style="color:{_theme.css.TEXT_SECONDARY};font-size:13px;margin:0 0 6px">'

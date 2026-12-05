@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 import sys
 from dataclasses import dataclass
-from typing import IO, Any, Dict, List, Optional
+from typing import IO, Any, Dict, List, Optional, Tuple
 
 from .molecule import Molecule
 
@@ -93,11 +93,9 @@ class SessionResult:
         homo_lumo_gap_ev: HOMO-LUMO gap in electronvolts, or ``None`` if the
             gap cannot be determined (e.g. open-shell UHF with complex orbital
             occupations, or too few occupied orbitals).
-            For a 2-D ``mo_energy`` (UHF/UKS), this is the ALPHA-
-            channel gap only — the beta channel is not computed or reported
-            here. The result card labels this "HOMO-LUMO gap (α)" for an
-            open-shell reference; treat it as a single-channel descriptor,
-            not a complete open-shell orbital spectrum.
+            For a 2-D ``mo_energy`` (UHF/UKS) it is the frontier gap across
+            both spin channels (see :func:`frontier_orbital_energies`), and
+            the result card labels it "HOMO-LUMO gap (both spin channels)".
         converged: ``True`` if the SCF iterations reached the convergence
             threshold; ``False`` if the maximum iteration count was hit.
         n_iterations: Number of SCF macro-iterations completed.  May be
@@ -201,6 +199,12 @@ class SessionResult:
     # Quantum-engine provenance. Older saved results default to PySCF because
     # it was QuantUI's sole engine before the PyFock engine was added.
     engine_id: str = "pyscf"
+    # SCF stability analysis (quantui.scf_stability.StabilityResult.to_dict()),
+    # None when it was not requested.
+    scf_stability: Optional[Dict[str, Any]] = None
+    # Broken-symmetry start: {"flip_atoms": [0-based], "high_spin_multiplicity",
+    # "high_spin_energy_hartree"}; None when not used.
+    broken_symmetry: Optional[Dict[str, Any]] = None
 
     @property
     def energy_ev(self) -> float:
@@ -277,8 +281,8 @@ _XC_ALIAS: Dict[str, str] = {
     "PBE-D3": "pbe",  # base functional; D3 applied separately
 }
 # Methods that require Grimme D3 dispersion correction, mapped to PySCF's
-# ``mf.disp`` version string. "-D3" means zero damping (Grimme 2010; Gaussian
-# EmpiricalDispersion=GD3), not Becke-Johnson. wB97X-D is NOT here: its own
+# ``mf.disp`` version string. "-D3" means zero damping (Grimme 2010),
+# not Becke-Johnson. wB97X-D is NOT here: its own
 # dispersion term (CHG-damped, Grimme-2006 C6) is added by
 # quantui.chg_dispersion instead — D3 on top would double-count it.
 _D3_VERSION: Dict[str, str] = {"PBE-D3": "d3zero"}
@@ -613,6 +617,8 @@ def run_in_session(
     checkpoint: Optional[Any] = None,
     warm_start: bool = True,
     scf_rescue: bool = True,
+    stability_check: bool = False,
+    broken_symmetry: Optional[Dict[str, Any]] = None,
 ) -> SessionResult:
     """
     Run a quantum chemistry calculation in the current kernel using PySCF.
@@ -653,6 +659,14 @@ def run_in_session(
             :mod:`quantui.scf_robust`) — same-basis bootstrap, then a
             level-shift fallback. Default ``True``; a batch/reproducibility
             caller can pass ``False`` to see the plain PySCF result as-is.
+        stability_check: After convergence, check the SCF for internal (and,
+            for RHF/RKS, RHF→UHF external) instabilities; an internal one is
+            followed to the lower solution (see :mod:`quantui.scf_stability`).
+        broken_symmetry: ``{"flip_atoms": [0-based indices],
+            "high_spin_multiplicity": int}``: converge that high-spin state,
+            swap α/β density on the listed atoms and start the requested
+            (lower-spin) calculation from it. Forces an unrestricted
+            (UHF/UKS) calculation; not for MP2/CCSD.
 
     Returns:
         :class:`SessionResult` containing energy, HOMO-LUMO gap, convergence
@@ -693,6 +707,8 @@ def run_in_session(
             checkpoint=checkpoint,
             warm_start=warm_start,
             scf_rescue=scf_rescue,
+            stability_check=stability_check,
+            broken_symmetry=broken_symmetry,
             _dft=dft,
             _gto=gto,
             _scf=scf,
@@ -786,6 +802,8 @@ def _run_session_calc_body(
     checkpoint: Optional[Any] = None,
     warm_start: bool = True,
     scf_rescue: bool = True,
+    stability_check: bool = False,
+    broken_symmetry: Optional[Dict[str, Any]] = None,
     _dft: Any,
     _gto: Any,
     _scf: Any,
@@ -828,9 +846,20 @@ def _run_session_calc_body(
 
     # --- Select SCF method ---
     method_upper = method.upper()
+    if broken_symmetry and method_upper in ("MP2", "CCSD", "CCSD(T)"):
+        raise ValueError(
+            "A broken-symmetry start needs an unrestricted HF or DFT "
+            f"calculation; {method} uses a restricted reference."
+        )
+    # A broken-symmetry start is an unrestricted calculation even for a
+    # singlet (that is its point: alpha and beta localize on different atoms).
+    _force_unrestricted = bool(broken_symmetry)
 
     dispersion_applied: Optional[bool] = None
-    if method_upper == "RHF":
+    if method_upper == "RHF" and _force_unrestricted:
+        mf = scf.UHF(mol)
+        scf_variant = type(mf).__name__
+    elif method_upper == "RHF":
         mf = scf.RHF(mol)
         scf_variant = type(mf).__name__
     elif method_upper == "UHF":
@@ -859,7 +888,7 @@ def _run_session_calc_body(
         # DFT: resolve alias then auto-select RKS / UKS. ``resolve_xc`` maps
         # display names to LibXC; ``maybe_apply_d3`` adds PBE-D3's D3 or
         # wB97X-D's own dispersion term (see _XC_ALIAS).
-        if mol.spin == 0:
+        if mol.spin == 0 and not _force_unrestricted:
             mf = dft.RKS(mol)
         else:
             mf = dft.UKS(mol)
@@ -937,9 +966,15 @@ def _run_session_calc_body(
         method=method,
         basis=basis,
         checkpoint=checkpoint,
-        warm_start=warm_start,
+        # A broken-symmetry start replaces any warm-start density.
+        warm_start=warm_start and not broken_symmetry,
         stream=stream,
     )
+    broken_symmetry_info: Optional[Dict[str, Any]] = None
+    if broken_symmetry:
+        _dm0, broken_symmetry_info = _broken_symmetry_start(
+            mol, mf, method, broken_symmetry, scf_rescue=scf_rescue, stream=stream
+        )
 
     # --- Run SCF ---
     # Every attempt goes through run_scf_with_rescue instead of
@@ -985,6 +1020,23 @@ def _run_session_calc_body(
     # numerical difference. Checked once, right after the reference SCF,
     # before any post-HF method is even attempted.
     scf_converged = bool(getattr(mf, "converged", False))
+
+    # --- Optional SCF stability analysis ---
+    scf_stability: Optional[Dict[str, Any]] = None
+    if stability_check:
+        if gpu_used:
+            scf_stability = {
+                "checked": False,
+                "message": "Stability not checked: not available for GPU runs.",
+            }
+        else:
+            from .scf_stability import check_stability
+
+            emit_status(stream, "Checking SCF stability…")
+            mf, _stab = check_stability(mf, rescue=scf_rescue, stream=stream)
+            scf_stability = _stab.to_dict()
+            energy_hartree = float(mf.e_tot)
+            scf_converged = bool(getattr(mf, "converged", False))
 
     # --- MP2 correlation energy (post-HF) ---
     mp2_correlation_hartree: Optional[float] = None
@@ -1155,4 +1207,66 @@ def _run_session_calc_body(
         pyscf_mol_basis=_pyscf_mol_basis,
         scf_rescue_stage=getattr(mf, "scf_rescue_stage", "none"),
         scf_variant=scf_variant,
+        scf_stability=scf_stability,
+        broken_symmetry=broken_symmetry_info,
     )
+
+
+def _broken_symmetry_start(
+    mol: Any,
+    mf: Any,
+    method: str,
+    spec: Dict[str, Any],
+    *,
+    scf_rescue: bool,
+    stream: IO[str],
+) -> Tuple[Any, Dict[str, Any]]:
+    """Converge the high-spin state and return a broken-symmetry ``dm0``.
+
+    *spec*: ``{"flip_atoms": [0-based], "high_spin_multiplicity": int}``.
+    The high-spin calculation uses the same method, basis and ECPs as *mf*
+    (no solvent, no density fitting: it only supplies a starting density).
+    """
+    from .log_utils import emit_status
+    from .scf_robust import run_scf_with_rescue
+    from .scf_stability import broken_symmetry_density
+
+    flip = [int(i) for i in spec.get("flip_atoms") or []]
+    if not flip or any(i < 0 or i >= mol.natm for i in flip):
+        raise ValueError("Broken-symmetry start: invalid atom list.")
+    hs_mult = int(spec.get("high_spin_multiplicity") or 0)
+    if hs_mult <= mol.spin + 1 or (hs_mult - 1 - mol.spin) % 2:
+        raise ValueError(
+            "Broken-symmetry start: the high-spin multiplicity must be higher "
+            f"than the calculation's ({mol.spin + 1}) by an even number of "
+            "unpaired electrons (e.g. 1 -> 3, 2 -> 4)."
+        )
+    hs_mol = mol.copy()
+    hs_mol.spin = hs_mult - 1
+    hs_mol.build(False, False)
+    hs_mf = mf.__class__(hs_mol)
+    if hasattr(mf, "xc"):
+        hs_mf.xc = mf.xc
+    hs_mf.verbose = mol.verbose
+    hs_mf.stdout = stream
+    emit_status(stream, f"Broken-symmetry start: converging multiplicity {hs_mult}…")
+    run_scf_with_rescue(hs_mf, rescue=scf_rescue, stream=stream)
+    if not bool(getattr(hs_mf, "converged", False)):
+        raise RuntimeError(
+            "Broken-symmetry start: the high-spin calculation did not converge."
+        )
+    dm0 = broken_symmetry_density(hs_mf, flip)
+    info = {
+        "flip_atoms": flip,
+        "high_spin_multiplicity": hs_mult,
+        "high_spin_energy_hartree": float(hs_mf.e_tot),
+    }
+    try:
+        stream.write(
+            f"\nBroken-symmetry start from multiplicity {hs_mult} "
+            f"(E = {float(hs_mf.e_tot):.8f} Eh), spins flipped on atoms "
+            f"{', '.join(str(i + 1) for i in flip)}\n"
+        )
+    except Exception:  # noqa: BLE001 — closed log stream
+        pass
+    return dm0, info

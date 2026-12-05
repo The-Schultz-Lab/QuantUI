@@ -171,7 +171,7 @@ no need to walk them through which file does what.
 - [Molden file format spec](https://www.theochem.ru.nl/molden/molden_format.html)
 - [Extended-XYZ specification](https://wiki.fysik.dtu.dk/ase/ase/io/formatoptions.html#extended-xyz)
 - [ASE trajectory file format](https://wiki.fysik.dtu.dk/ase/ase/io/trajectory.html)
-- [Cube file format (Gaussian convention)](https://gaussian.com/cubegen/)
+- [Cube file format](https://paulbourke.net/dataformats/cube/)
 
 See the [CHANGELOG](https://github.com/The-Schultz-Lab/QuantUI/blob/main/CHANGELOG.md)
 for when each export was added.

@@ -54,6 +54,10 @@ class NMRResult:
     # Same meaning as SessionResult's fields (audit SCF-7).
     dispersion_applied: Optional[bool] = None
     scf_rescue_stage: str = "none"
+    # Spin-spin coupling constants (opt-in): the block
+    # quantui.nmr_ssc.compute_j_couplings returns, saved as
+    # spectra["nmr"]["j_couplings"]; None when not requested.
+    j_couplings: Optional[Dict[str, Any]] = None
 
     def h_shifts(self) -> List[Tuple[int, float]]:
         """(atom_index, δ ppm) pairs for all H atoms in molecule order."""
@@ -154,6 +158,7 @@ def run_nmr_calc(
     basis: str = "6-31G*",
     progress_stream=None,
     scf_rescue: bool = True,
+    j_couplings: bool = False,
 ) -> NMRResult:
     """Run NMR shielding calculation and return ¹H/¹³C chemical shifts.
 
@@ -169,6 +174,9 @@ def run_nmr_calc(
         scf_rescue: Whether the ground-state SCF automatically retries
             through the shared rescue helper on non-convergence
             (see :mod:`quantui.scf_robust`). Default ``True``.
+        j_couplings: Also compute the indirect spin-spin coupling constants
+            J (Hz) for H–H, C–H and C–C pairs (:mod:`quantui.nmr_ssc`).
+            Several times the cost of the shieldings. Default ``False``.
 
     Returns:
         :class:`NMRResult` with per-atom shieldings and ¹H/¹³C shifts.
@@ -211,6 +219,7 @@ def run_nmr_calc(
             basis=basis,
             progress_stream=progress_stream,
             scf_rescue=scf_rescue,
+            j_couplings=j_couplings,
             _dft=dft,
             _gto=gto,
             _scf=scf,
@@ -385,6 +394,7 @@ def _run_nmr_calc_body(
     basis: str,
     progress_stream: Any,
     scf_rescue: bool = True,
+    j_couplings: bool = False,
     _dft: Any,
     _gto: Any,
     _scf: Any,
@@ -517,6 +527,20 @@ def _run_nmr_calc_body(
         elif atom == "C":
             chemical_shifts[i] = round(ref_C - sigma, 2)
 
+    j_block: Optional[Dict[str, Any]] = None
+    if j_couplings:
+        from .nmr_ssc import compute_j_couplings
+
+        emit_status(stream, "Computing spin-spin couplings (J)…")
+        try:
+            j_block = compute_j_couplings(
+                mf, atoms, molecule.coordinates, stream=stream
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                f"Spin-spin coupling failed for {molecule.get_formula()}: {exc}"
+            ) from exc
+
     return NMRResult(
         atom_symbols=atoms,
         shielding_iso_ppm=shielding_iso,
@@ -531,4 +555,5 @@ def _run_nmr_calc_body(
         scf_variant=scf_variant,
         dispersion_applied=dispersion_applied,
         scf_rescue_stage=scf_rescue_stage,
+        j_couplings=j_block,
     )
