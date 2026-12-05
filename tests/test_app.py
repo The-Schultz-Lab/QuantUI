@@ -135,7 +135,7 @@ class TestDefaultWidgetValues:
 
     def test_theme_default(self):
         app = QuantUIApp()
-        assert app.theme_btn.value == "Dark"
+        assert app.theme_btn.value == "Warm"  # DEC-035: Warm is the default
 
     def test_charge_default(self):
         from quantui.config import DEFAULT_CHARGE

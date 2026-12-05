@@ -19,6 +19,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- **New default theme: Warm.** A cream page with warm charcoal text and a
+  deep teal accent replaces Dark as the default; every text, button and
+  focus-ring colour meets WCAG AA. The former Light theme is now called
+  **Bright**; a saved "Light" choice opens as Bright. 3D viewers and plots on
+  light themes sit on the page colour instead of pure white.
+
 - **Frequency calculations optimize the geometry first by default.**
   "Geometry optimization before calculation" now starts ticked for
   Frequency (other calculation types keep it unticked, and each type
@@ -124,6 +130,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   arrow keys in menus).
 
 ### Fixed
+
+- The Raman spectrum follows a theme switch; it used to keep the colours of
+  the theme active when the calculation ran, which hid its axis titles on
+  light themes.
+- The gold "minimum" star on PES scan plots has an outline, so it stays
+  visible on light backgrounds and on the light end of the 2-D colour scale.
 
 - The run status line next to Cancel wraps instead of being cut off at the
   panel edge.

@@ -58,7 +58,8 @@ class TestContrastMathIsCorrect:
 class TestPaletteRegistry:
     def test_presets_ship(self):
         assert set(theme.PALETTE_IDS) == {
-            "Light",
+            "Warm",
+            "Bright",
             "Dark",
             "Midnight",
             "Dark Blue",
@@ -112,7 +113,7 @@ class TestBordersMeetContrastBar:
             ), palette_id
 
     def test_strong_is_actually_stronger_than_default_on_light(self):
-        palette = theme.get_palette("Light")
+        palette = theme.get_palette("Bright")
         assert _contrast(
             _hex_rgb(palette.border_strong), _hex_rgb(palette.bg_panel)
         ) > _contrast(_hex_rgb(palette.border), _hex_rgb(palette.bg_panel))

@@ -465,9 +465,10 @@ def _widget_chrome_css() -> str:
 
 
 def _light_palette() -> ThemePalette:
+    """Bright: white page, slate text, blue accent (called "Light" before 0.14)."""
     return ThemePalette(
-        palette_id="Light",
-        display_name="Light",
+        palette_id="Bright",
+        display_name="Bright",
         is_dark=False,
         page_bg=PAGE_BG,
         border=BORDER,
@@ -715,9 +716,57 @@ def _dark_maroon_palette() -> ThemePalette:
     )
 
 
+def _warm_palette() -> ThemePalette:
+    """Warm (default): cream page, warm charcoal text, deep teal accent.
+
+    Every text token is at least 4.5:1 on ``page_bg``, ``bg_panel`` and
+    ``surface_muted_bg``; button text (``page_bg``) at least 4.5:1 on each
+    accent fill; borders and ``accent_info`` (focus ring) at least 3:1.
+    """
+    return ThemePalette(
+        palette_id="Warm",
+        display_name="Warm",
+        is_dark=False,
+        page_bg="#fffaf0",
+        border="#8a7b66",
+        border_strong="#776953",
+        border_legacy="#ddd3c2",
+        bg_panel="#fbf4e6",
+        text_heading="#1c1915",
+        text_label="#46403a",
+        text_secondary="#4d4640",
+        text_muted="#625a52",
+        text_muted_light="#655d55",
+        text_faint="#69615a",
+        text_subtle="#69615a",
+        text_body="#34302b",
+        text_strong="#25221e",
+        text_slate="#625a52",
+        text_slate_dark="#4d4640",
+        accent_error="#b4231b",
+        accent_error_alt="#a8201a",
+        accent_success="#2c6e3a",
+        accent_success_bg="#eaf3e3",
+        accent_success_alt="#35733f",
+        accent_warning="#9a4b00",
+        accent_warning_light="#985c06",
+        accent_info="#0d6a6c",
+        accent_purple="#6b3fa0",
+        accent_teal="#0f6b5c",
+        surface_info_bg="#e2f0ec",
+        surface_purple_bg="#f2ebf6",
+        surface_warning_bg="#fbefd6",
+        surface_teal_bg="#e3f1ea",
+        surface_green_bg="#e9f3e2",
+        surface_orange_bg="#fcecdc",
+        surface_muted_bg="#efe6d6",
+    )
+
+
 PALETTES: Dict[str, ThemePalette] = {
     p.palette_id: p
     for p in (
+        _warm_palette(),
         _light_palette(),
         _dark_palette(),
         _midnight_palette(),
@@ -728,12 +777,20 @@ PALETTES: Dict[str, ThemePalette] = {
 }
 
 PALETTE_IDS: Tuple[str, ...] = tuple(PALETTES.keys())
-DEFAULT_PALETTE_ID = "Dark"
+DEFAULT_PALETTE_ID = "Warm"
+
+# Old palette ids still accepted (saved settings, scripts): old id → current id.
+PALETTE_ALIASES: Dict[str, str] = {"Light": "Bright"}
+
+
+def resolve_palette_id(palette_id: str) -> str:
+    """Map an old palette id to its current name; unknown ids pass through."""
+    return PALETTE_ALIASES.get(palette_id, palette_id)
 
 
 def get_palette(palette_id: str) -> ThemePalette:
-    """Return a palette by id, falling back to the default."""
-    return PALETTES.get(palette_id, PALETTES[DEFAULT_PALETTE_ID])
+    """Return a palette by id (old ids accepted), falling back to the default."""
+    return PALETTES.get(resolve_palette_id(palette_id), PALETTES[DEFAULT_PALETTE_ID])
 
 
 LOGO_CLASS = "quantui-logo"
@@ -791,6 +848,19 @@ def theme_injection_html(css_text: str, *, style_id: str = "quantui-theme-css") 
     )
 
 
+def _lighter(a: str, b: str) -> str:
+    """Return whichever of two ``#rrggbb`` colours has the higher luminance."""
+
+    def lum(h: str) -> float:
+        h = h.lstrip("#")
+        if len(h) == 3:
+            h = "".join(c * 2 for c in h)
+        r, g, b_ = (int(h[i : i + 2], 16) / 255 for i in (0, 2, 4))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b_
+
+    return a if lum(a) >= lum(b) else b
+
+
 def plotly_colors(palette_id: str) -> dict:
     """Plotly layout colours for the selected palette."""
     palette = get_palette(palette_id)
@@ -804,9 +874,14 @@ def plotly_colors(palette_id: str) -> dict:
         # blue-gray meant for white backgrounds).
         "axis_line_color": palette.border_strong,
         # Dark palettes: the panel colour rather than pure black, so 3D
-        # viewers sit in the page instead of punching a black hole in it
-        # Light palettes keep a white scene.
-        "scene_bgcolor": palette.bg_panel if palette.is_dark else "#ffffff",
+        # viewers sit in the page instead of punching a black hole in it.
+        # Light palettes use the lighter of page and panel (white for Bright,
+        # the cream page for Warm) so plotted colours keep their contrast.
+        "scene_bgcolor": (
+            palette.bg_panel
+            if palette.is_dark
+            else _lighter(palette.page_bg, palette.bg_panel)
+        ),
     }
 
 
@@ -878,6 +953,7 @@ __all__ = [
     "BORDER_LEGACY",
     "BORDER_STRONG",
     "DEFAULT_PALETTE_ID",
+    "PALETTE_ALIASES",
     "PAGE_BG",
     "PALETTE_IDS",
     "PALETTES",
@@ -900,6 +976,7 @@ __all__ = [
     "LOGO_CLASS",
     "logo_css",
     "get_palette",
+    "resolve_palette_id",
     "plotly_colors",
     "theme_css_block",
     "theme_injection_html",

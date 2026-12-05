@@ -4525,6 +4525,13 @@ class QuantUIApp:
                 self._ir_mode_toggle.value,
                 self._ir_fwhm_slider.value,
             )
+        # Raman bakes the palette's axis colours in too: without this it kept
+        # the theme active when the calculation ran (UI/UX review 2026-12-05).
+        if getattr(self, "_last_raman_acts", None):
+            self._update_raman_figure(
+                self._raman_mode_toggle.value,
+                self._raman_fwhm_slider.value,
+            )
         if getattr(self, "_last_uv_wavelengths_nm", None):
             self._update_uv_vis_figure(
                 self._uv_mode_toggle.value,

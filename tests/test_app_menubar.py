@@ -255,10 +255,10 @@ class TestActions:
         assert app._ws_enabled is (not ws)
 
     def test_theme_item_sets_the_theme_dropdown(self, app):
-        _choose(app, "theme_Light")
-        assert app.theme_btn.value == "Light"
+        _choose(app, "theme_Bright")
+        assert app.theme_btn.value == "Bright"
         mb.open_menu(app, "View")
-        assert _item(app, "theme_Light").icon == "dot-circle-o"
+        assert _item(app, "theme_Bright").icon == "dot-circle-o"
 
     def test_load_molecule_and_upload_open_the_input_sub_tabs(self, app):
         _choose(app, "upload_structure")

@@ -4945,7 +4945,17 @@ def show_pes_scan_result(app: Any, result: Any) -> bool:
                     y=[valid_y[star_idx]],
                     mode="markers",
                     name=star_name.replace(" energy", ""),
-                    marker=dict(size=14, color="#ca8a04", symbol="star"),
+                    # Gold star with a text-coloured outline, so its edge
+                    # keeps 3:1 contrast on light and dark palettes.
+                    marker=dict(
+                        size=14,
+                        color="#ca8a04",
+                        symbol="star",
+                        line=dict(
+                            width=1.5,
+                            color=app._plotly_theme_colors()["font_color"],
+                        ),
+                    ),
                     hovertext=[valid_hover[star_idx] + f"<br><b>{star_name}</b>"],
                     hoverinfo="text",
                 )

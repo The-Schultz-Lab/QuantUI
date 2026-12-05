@@ -94,13 +94,13 @@ class TestThemeToggleKeepsSingleVibViewer:
         app._last_result_dir = tmp_path
         app._vib_single_viewer_active = False
 
-        app.theme_btn.value = "Light"
+        app.theme_btn.value = "Bright"
         _render_vib_mode_py3dmol(app, water_mol, mode_number=1)
         light = _vib_html(app)
         app.theme_btn.value = "Dark"
         _render_vib_mode_py3dmol(app, water_mol, mode_number=1)
         dark = _vib_html(app)
-        app.theme_btn.value = "Light"
+        app.theme_btn.value = "Bright"
         _render_vib_mode_py3dmol(app, water_mol, mode_number=1)
         light_again = _vib_html(app)
 

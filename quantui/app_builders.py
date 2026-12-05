@@ -2030,6 +2030,7 @@ def build_theme_selector(app: Any, *, layout_fn: Any) -> None:
         if default_palette is not None
         else _theme.DEFAULT_PALETTE_ID
     )
+    initial = _theme.resolve_palette_id(initial)
     if initial not in _theme.PALETTE_IDS:
         initial = _theme.DEFAULT_PALETTE_ID
     app.theme_btn = widgets.Dropdown(

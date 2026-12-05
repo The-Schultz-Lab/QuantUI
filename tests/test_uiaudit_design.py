@@ -254,7 +254,9 @@ class TestD17Smalls:
 
         dark = theme.get_palette("Dark")
         assert theme.plotly_colors("Dark")["scene_bgcolor"] == dark.bg_panel
-        assert theme.plotly_colors("Light")["scene_bgcolor"] == "#ffffff"
+        assert theme.plotly_colors("Bright")["scene_bgcolor"] == "#ffffff"
+        # Warm: the cream page (lighter than its panel), not pure white.
+        assert theme.plotly_colors("Warm")["scene_bgcolor"] == "#fffaf0"
 
     def test_unavailable_panels_say_what_they_need(self, app):
         titles = {
