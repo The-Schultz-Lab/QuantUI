@@ -106,7 +106,13 @@ listed above. `app.py` keeps thin instance-method wrappers that pass
 When working on UI changes, prefer editing the relevant companion module
 rather than growing `app.py`. The conservative refactor close (DEC-014)
 intentionally leaves `_do_run` and a small molecule/theme/pubchem callback
-cluster in `app.py`.
+cluster in `app.py`. `_do_run` itself is split (audit LEAD-2): it reads the
+run's settings once into a `_RunContext`, then calls
+`_run_apply_seed_before_preopt`, `_run_optional_preopt` and
+`_run_dispatch_calculation`, which picks one `_run_calc_<type>` helper per
+calc type; each helper fills `rc.result`, `rc.result_html`,
+`rc.save_spectra` and `rc.save_type`. Add a calc type by adding a helper and
+its entry in `_run_dispatch_calculation`.
 
 ---
 
@@ -142,7 +148,7 @@ notebooks/molecule_computations.ipynb
       │    _wire_callbacks()                                               │
       │    _assemble_tabs()            → root_tab (7, or 8 with Cluster Jobs) │
       └─────────────────────────────────────────────────────────────────────┘
-                │  _do_run() dispatches by calc_type_dd.value:
+                │  _do_run() → _run_calc_<type>() by calc_type_dd.value:
                 ▼
     ┌──────────────────────────────────────────────────────────────┐
     │  Single Point  → engines.run_calc(EngineRequest)            │
@@ -254,7 +260,8 @@ returns `True` becomes the default panel, and `_pop_energies` must run before
    and accordion attribute lookup; `_build_ana_switcher()` reads it at init time)
 4. Write `_pop_xxx(self, ctx: _AnalysisContext) -> bool`
 5. Add the entry to `_PANEL_REGISTRY`
-6. If history replay needs data: ensure `save_spectra` in `_do_run` saves it
+6. If history replay needs data: ensure `rc.save_spectra` in that calc type's
+   `_run_calc_<type>` helper (called from `_do_run`) saves it
 
 ### Live run vs history replay — same code path
 
