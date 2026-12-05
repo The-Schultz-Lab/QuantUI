@@ -363,6 +363,7 @@ def _cmd_submit(args: argparse.Namespace) -> int:
                 solvent=args.solvent,
                 options=extra_options,
                 preopt=args.preopt,
+                product=Path(args.product) if args.product else None,
             )
         except BatchInputError as exc:
             print(f"{request_path}: {exc}", file=sys.stderr)
@@ -839,6 +840,17 @@ def _build_parser() -> argparse.ArgumentParser:
         help=(
             "Optimize the geometry first (single_point, nmr, frequency, "
             "tddft, pes_scan)."
+        ),
+    )
+    input_group.add_argument(
+        "--product",
+        default=None,
+        metavar="FILE.xyz",
+        help=(
+            "transition_state only: the product structure (same atoms in the "
+            "same order). The search starts from the highest-energy image of "
+            "an IDPP path from the input (reactant) to this product; "
+            "--option n_images=N sets the number of images (default 7)."
         ),
     )
     input_group.add_argument(

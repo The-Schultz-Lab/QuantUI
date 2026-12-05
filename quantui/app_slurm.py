@@ -271,7 +271,16 @@ def submit_slurm_run(app: Any) -> None:
 
     ensure_job_registry(app)
     backend = slurm_backend_for_app(app)
-    request = build_calculation_request(app)
+    try:
+        request = build_calculation_request(app)
+        # A reactant + product request the worker would refuse (TS.4).
+        from quantui.backends.batch_input import check_ts_product
+
+        check_ts_product(request)
+    except ValueError as exc:  # BatchInputError too; an empty product box
+        app.run_status.value = str(exc)
+        _append_run_html(app, format_error_html(str(exc)))
+        return
 
     app._calc_running = True
     app._slurm_monitor_stop = threading.Event()

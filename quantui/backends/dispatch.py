@@ -131,6 +131,16 @@ def build_calculation_request(
         # Its own threshold, tighter than an optimization's (ts_search).
         options["fmax"] = float(app._ts_fmax_fi.value)
         options["max_steps"] = int(app.max_steps_si.value)
+        # Product picked on the Transition State setup (TS.4): the worker
+        # builds the reactant + product guess first, as a local run does.
+        from quantui.app_runflow import resolve_ts_product
+
+        product = resolve_ts_product(app, mol)
+        if product is not None:
+            options["product"] = molecule_dict_from_molecule(
+                product, multiplicity=int(product.multiplicity)
+            )
+            options["n_images"] = int(app._ts_n_images_si.value)
     if calc_type == "irc":
         options["max_steps"] = int(app.max_steps_si.value)
     if calc_type == "geometry_opt":

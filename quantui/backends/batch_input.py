@@ -45,7 +45,8 @@ GRADIENT_CALC_TYPES = frozenset({"transition_state", "irc"})
 CALC_OPTION_KEYS: Dict[str, frozenset] = {
     "single_point": frozenset(),
     "geometry_opt": frozenset({"fmax", "max_steps", "frozen_atoms"}),
-    "transition_state": frozenset({"fmax", "max_steps"}),
+    # product / n_images: start from a reactant + product guess (TS.4).
+    "transition_state": frozenset({"fmax", "max_steps", "product", "n_images"}),
     "irc": frozenset({"max_steps", "dx", "fmax"}),
     "frequency": frozenset({"symmetry_number"}),
     "tddft": frozenset({"nstates"}),
@@ -219,6 +220,93 @@ def request_from_xyz(
         run_context={"source_file": path.name},
     )
     return request, warnings
+
+
+def product_from_xyz(
+    path: Path, *, charge: int = 0, multiplicity: int = 1
+) -> Dict[str, Any]:
+    """A product ``.xyz`` file → the ``options["product"]`` molecule dict.
+
+    For a transition-state search started from reactant + product (TS.4).
+    The product takes the reactant's charge and multiplicity.
+    """
+    from quantui.molecule import parse_xyz_input
+
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise BatchInputError(f"{path}: could not read product file — {exc}") from exc
+    try:
+        atoms, coords = parse_xyz_input(text)
+    except Exception as exc:  # noqa: BLE001 — parser errors are user input errors
+        raise BatchInputError(f"{path}: could not read product XYZ — {exc}") from exc
+    return {
+        "atoms": list(atoms),
+        "coords": [[float(c) for c in row] for row in coords],
+        "label": _file_label(path),
+        "charge": int(charge),
+        "multiplicity": int(multiplicity),
+    }
+
+
+def check_ts_product(request: CalculationRequest) -> None:
+    """Refuse a reactant + product request the guess builder would refuse.
+
+    Same atoms in the same order, same charge and multiplicity, and an
+    image count in range: checked at submit, not after the queue wait.
+    """
+    options = request.options or {}
+    if "product" not in options and "n_images" not in options:
+        return
+    from quantui.ts_guess import MAX_N_IMAGES, MIN_N_IMAGES
+
+    if request.calc_type != "transition_state":
+        raise BatchInputError(
+            "a product structure (--product / options.product) only applies "
+            f"to transition_state jobs, not {request.calc_type}."
+        )
+    if "n_images" in options:
+        n = options["n_images"]
+        if (
+            isinstance(n, bool)
+            or not isinstance(n, int)
+            or not MIN_N_IMAGES <= n <= MAX_N_IMAGES
+        ):
+            raise BatchInputError(
+                f"option n_images={n!r} must be a whole number from "
+                f"{MIN_N_IMAGES} to {MAX_N_IMAGES}."
+            )
+        if "product" not in options:
+            raise BatchInputError(
+                "option n_images needs a product structure (--product)."
+            )
+    product = options["product"]
+    if not isinstance(product, dict):
+        raise BatchInputError(
+            "option product must be a molecule: {'atoms': [...], 'coords': [...]}."
+        )
+    from quantui.molecule import Molecule
+    from quantui.ts_guess import validate_endpoints
+
+    mol = request.molecule
+    try:
+        reactant = Molecule(
+            list(mol.get("atoms") or []),
+            mol.get("coords") or mol.get("coordinates") or [],
+            charge=int(mol.get("charge", request.charge)),
+            multiplicity=int(mol.get("multiplicity", request.multiplicity)),
+            validate_spin=False,
+        )
+        prod = Molecule(
+            list(product.get("atoms") or []),
+            product.get("coords") or product.get("coordinates") or [],
+            charge=int(product.get("charge", reactant.charge)),
+            multiplicity=int(product.get("multiplicity", reactant.multiplicity)),
+            validate_spin=False,
+        )
+        validate_endpoints(reactant, prod)
+    except (ValueError, TypeError) as exc:
+        raise BatchInputError(f"product: {exc}") from exc
 
 
 def check_solvent(request: CalculationRequest) -> None:
@@ -422,13 +510,49 @@ def load_request(
     solvent: Optional[str] = None,
     options: Optional[Dict[str, Any]] = None,
     preopt: bool = False,
+    product: Optional[Path] = None,
 ) -> Tuple[CalculationRequest, List[str]]:
     """Read *path* (``.xyz`` or request JSON) into a request.
 
     For JSON, flags left as ``None`` keep the file's values; flags that are
     given override them. For XYZ, unset method/basis fall back to the app's
-    defaults and charge/multiplicity to a neutral singlet.
+    defaults and charge/multiplicity to a neutral singlet. *product* (an
+    ``.xyz``) starts a transition_state search from reactant + product.
     """
+    request, warnings = _load_request(
+        path,
+        calc_type=calc_type,
+        method=method,
+        basis=basis,
+        charge=charge,
+        multiplicity=multiplicity,
+        solvent=solvent,
+        options=options,
+        preopt=preopt,
+    )
+    if product is not None:
+        mol = request.molecule
+        request.options["product"] = product_from_xyz(
+            product,
+            charge=int(mol.get("charge", request.charge)),
+            multiplicity=int(mol.get("multiplicity", request.multiplicity)),
+        )
+    check_ts_product(request)
+    return request, warnings
+
+
+def _load_request(
+    path: Path,
+    *,
+    calc_type: Optional[str] = None,
+    method: Optional[str] = None,
+    basis: Optional[str] = None,
+    charge: Optional[int] = None,
+    multiplicity: Optional[int] = None,
+    solvent: Optional[str] = None,
+    options: Optional[Dict[str, Any]] = None,
+    preopt: bool = False,
+) -> Tuple[CalculationRequest, List[str]]:
     if path.suffix.lower() == ".xyz":
         from quantui import config
 

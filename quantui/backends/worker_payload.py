@@ -308,6 +308,12 @@ def ts_result_payload(result, *, trajectory_file: str) -> Dict[str, Any]:
         final_molecule=molecule_to_dict(result.molecule),
     )
     payload["spectra"]["transition_state"] = result.to_spectra()
+    guess = getattr(result, "guess", None)
+    if guess is not None:
+        # Reactant + product search (TS.4): the interpolated-path profile.
+        payload["spectra"]["ts_guess"] = (
+            guess.to_spectra() if hasattr(guess, "to_spectra") else dict(guess)
+        )
     return payload
 
 

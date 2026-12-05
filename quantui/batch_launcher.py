@@ -58,6 +58,7 @@ def site_constants() -> Dict[str, Any]:
         option_keys_for,
     )
     from quantui.freq_ir_workers import freq_parallel_opt_in
+    from quantui.ts_guess import MAX_N_IMAGES, MIN_N_IMAGES
 
     return {
         "atomic_numbers": dict(config.ATOMIC_NUMBERS),
@@ -91,6 +92,7 @@ def site_constants() -> Dict[str, Any]:
         "known_basis_sets": known_basis_sets(),
         "calc_option_keys": {c: sorted(option_keys_for(c)) for c in CALC_TYPES},
         "boolean_option_keys": sorted(BOOLEAN_OPTION_KEYS),
+        "ts_n_images_range": [MIN_N_IMAGES, MAX_N_IMAGES],
     }
 
 
