@@ -1222,6 +1222,38 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "QuantUI will warn you if the combination is impossible.</p>"
         ),
     },
+    "scf_stability": {
+        "title": "SCF stability and broken-symmetry starts",
+        "body": (
+            "<p>A converged SCF is a solution of the SCF equations, but not "
+            "always the <b>lowest</b> one. <b>Check SCF stability</b> (Single "
+            "Point) tests whether a small change of the orbitals lowers the "
+            "energy.</p>"
+            "<ul>"
+            "<li><b>Same kind of wavefunction</b> (RHF→RHF, UKS→UKS): if a lower "
+            "solution exists, QuantUI follows it and reports that lower result "
+            "instead, with how much lower it is.</li>"
+            "<li><b>Closed-shell RHF/RKS → UHF/UKS:</b> letting the α and β "
+            "electrons use different orbitals (spin polarization) can lower the "
+            "energy, for example for a stretched bond or a diradical. QuantUI "
+            "keeps the restricted result you asked for and tells you how much "
+            "lower the unrestricted solution is and its ⟨S²⟩, so you can decide "
+            "to rerun with UHF/UKS.</li>"
+            "</ul>"
+            "<p>Try it on H₂ at 0.74 Å and at 2.5 Å: the stretched molecule's "
+            "RHF solution is far above the UHF one.</p>"
+            "<p><b>Broken-symmetry start:</b> for two metal centres (or radical "
+            "sites) whose unpaired electrons pair up antiferromagnetically, the "
+            "low-spin state is hard to reach from an ordinary starting guess. "
+            "List the atoms whose spin should point down and give the "
+            "multiplicity of the high-spin state (all unpaired spins parallel). "
+            "QuantUI converges the high-spin state first, flips the spin on those "
+            "atoms, and starts your calculation from there. The result is "
+            "unrestricted and its ⟨S²⟩ is usually between the pure low-spin and "
+            "high-spin values; that is expected for a broken-symmetry "
+            "solution.</p>"
+        ),
+    },
     "external_tools": {
         "title": "Importing results into Avogadro / IQmol / Jmol",
         "body": (

@@ -193,6 +193,27 @@ def _scf_provenance_rows(get: Any) -> str:
     return rows
 
 
+def _stability_rows(get: Any, row: Any) -> str:
+    """'SCF stability' / 'Broken-symmetry start' rows (single point, opt-in)."""
+    out = ""
+    bs = get("broken_symmetry")
+    if isinstance(bs, dict) and bs.get("flip_atoms") is not None:
+        atoms = ", ".join(str(int(i) + 1) for i in bs.get("flip_atoms") or [])
+        e_hs = bs.get("high_spin_energy_hartree")
+        e_txt = f"; high-spin E = {float(e_hs):.8f} Ha" if e_hs is not None else ""
+        out += row(
+            "Broken-symmetry start",
+            _esc(
+                f"from multiplicity {bs.get('high_spin_multiplicity')}, spin flipped "
+                f"on atom(s) {atoms}{e_txt}"
+            ),
+        )
+    st = get("scf_stability")
+    if isinstance(st, dict) and st.get("message"):
+        out += row("SCF stability", _esc(str(st["message"])))
+    return out
+
+
 def _result_extra_rows(get: Any) -> str:
     """Build the shared 'extra' result-card rows from an accessor.
 
@@ -230,6 +251,8 @@ def _result_extra_rows(get: Any) -> str:
         rows += _num("CCSD correlation", f"{_ccsd:.8f} Ha")
         if _ccsd_t is not None:
             rows += _num("(T) triples correction", f"{_ccsd_t:.8f} Ha")
+
+    rows += _stability_rows(get, _num)
 
     _solvent = get("solvent")
     if _solvent is not None:

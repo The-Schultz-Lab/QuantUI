@@ -444,6 +444,7 @@ from quantui.app_runflow import (
 from quantui.app_runflow import (
     update_ts_product_ui as _run_update_ts_product_ui,
 )
+from quantui.app_scf_options import scf_run_options as _scf_run_options
 from quantui.app_slurm import (
     on_slurm_job_root_changed as _slurm_on_job_root_changed,
 )
@@ -7647,6 +7648,7 @@ class QuantUIApp:
                             "verbose": 4,
                             "scf_rescue": True,
                             "use_gpu": bool(self._user_settings.compute.gpu_enabled),
+                            **_scf_run_options(self, len(calc_mol.atoms)),
                         },
                         progress_stream=log,  # type: ignore[arg-type]
                         solvent=_solvent,

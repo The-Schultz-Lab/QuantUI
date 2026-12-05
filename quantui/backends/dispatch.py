@@ -141,6 +141,10 @@ def build_calculation_request(
             options["frozen_atoms"] = frozen
     if calc_type == "tddft":
         options["nstates"] = int(app.nstates_si.value)
+    if calc_type == "single_point":
+        from quantui.app_scf_options import scf_run_options
+
+        options.update(scf_run_options(app, len(mol.atoms)))
     if calc_type == "reorganization_energy":
         options["mode"] = str(app._reorg_mode_dd.value)
     if calc_type == "pes_scan":

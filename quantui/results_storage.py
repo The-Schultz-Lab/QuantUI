@@ -479,6 +479,10 @@ def save_result(
         # must still say so when reloaded. None/"none" when not applicable.
         "dispersion_applied": getattr(result, "dispersion_applied", None),
         "scf_rescue_stage": getattr(result, "scf_rescue_stage", None) or None,
+        # SCF stability analysis / broken-symmetry start (single point,
+        # opt-in); None when not used.
+        "scf_stability": getattr(result, "scf_stability", None),
+        "broken_symmetry": getattr(result, "broken_symmetry", None),
         "spectra": spectra if spectra is not None else {},
     }
     _geom = geometry_payload_for_result(result, molecule=molecule)

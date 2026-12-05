@@ -43,7 +43,8 @@ GRADIENT_CALC_TYPES = frozenset({"transition_state", "irc"})
 # so it gets a warning at submit. ``preopt_before_run`` is added for
 # PREOPT_CALC_TYPES below.
 CALC_OPTION_KEYS: Dict[str, frozenset] = {
-    "single_point": frozenset(),
+    # broken_symmetry: {"flip_atoms": [0-based], "high_spin_multiplicity": n}
+    "single_point": frozenset({"stability_check", "broken_symmetry"}),
     "geometry_opt": frozenset({"fmax", "max_steps", "frozen_atoms"}),
     "transition_state": frozenset({"fmax", "max_steps"}),
     "irc": frozenset({"max_steps", "dx", "fmax"}),
@@ -65,7 +66,7 @@ CALC_OPTION_KEYS: Dict[str, frozenset] = {
     "reorganization_energy": frozenset({"mode", "fmax", "max_steps"}),
 }
 # Options the worker reads with bool(): the string "no" would be True.
-BOOLEAN_OPTION_KEYS = frozenset({"scf_rescue", "preopt_before_run"})
+BOOLEAN_OPTION_KEYS = frozenset({"scf_rescue", "preopt_before_run", "stability_check"})
 _TRUE_WORDS = frozenset({"true", "yes", "on", "1"})
 _FALSE_WORDS = frozenset({"false", "no", "off", "0"})
 # A request id names the job record file, so no path separators or "..".

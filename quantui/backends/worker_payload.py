@@ -125,6 +125,8 @@ def session_result_payload(result) -> Dict[str, Any]:
         "gpu_used": bool(getattr(result, "gpu_used", False)),
         "gpu_name": getattr(result, "gpu_name", None),
         "density_fit": bool(getattr(result, "density_fit", False)),
+        "scf_stability": getattr(result, "scf_stability", None),
+        "broken_symmetry": getattr(result, "broken_symmetry", None),
     }
 
 

@@ -239,6 +239,46 @@ def single_point(
     return out
 
 
+def spin_polarized_energy(
+    atoms: Sequence[str],
+    coords: Sequence[Sequence[float]],
+    method: str,
+    basis: str,
+) -> Dict[str, Any]:
+    """Lowest unrestricted solution of a closed-shell molecule.
+
+    Starts UHF/UKS from the restricted orbitals with HOMO and LUMO mixed by
+    +45 degrees for alpha and -45 degrees for beta (the textbook way to break
+    spin symmetry), then converges.
+    """
+    from pyscf import dft, scf
+
+    mol = build_mol(atoms, coords, basis)
+    mf_r = build_scf(mol, method)
+    mf_r.kernel()
+    c = np.asarray(mf_r.mo_coeff)
+    nocc = int((np.asarray(mf_r.mo_occ) > 0).sum())
+    h, lu = c[:, nocc - 1].copy(), c[:, nocc].copy()
+    s = 1.0 / math.sqrt(2.0)
+    ca, cb = c.copy(), c.copy()
+    ca[:, nocc - 1], ca[:, nocc] = s * (h + lu), s * (-h + lu)
+    cb[:, nocc - 1], cb[:, nocc] = s * (h - lu), s * (h + lu)
+    if method in _FUNCTIONALS:
+        mf_u = dft.UKS(mol)
+        mf_u.xc = _FUNCTIONALS[method]
+    else:
+        mf_u = scf.UHF(mol)
+    mf_u.conv_tol = CONV_TOL
+    mf_u.verbose = 0
+    occ = (np.asarray(mf_r.mo_occ) > 0).astype(float)
+    mf_u.kernel(mf_u.make_rdm1((ca, cb), (occ, occ)))
+    return {
+        "restricted_energy_hartree": float(mf_r.e_tot),
+        "unrestricted_energy_hartree": float(mf_u.e_tot),
+        "unrestricted_spin_square": float(mf_u.spin_square()[0]),
+    }
+
+
 # ---------------------------------------------------------------------------
 # Frequencies, IR intensities, thermochemistry
 # ---------------------------------------------------------------------------

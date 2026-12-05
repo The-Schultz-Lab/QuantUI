@@ -147,6 +147,17 @@ CASES: Tuple[XCase, ...] = (
         description="Open-shell doublet: UHF dispatch, <S^2>, frontier gap over both spins.",
     ),
     XCase(
+        "sp-h2-rhf-stretched-stability",
+        "single_point",
+        ("H", "H"),
+        ((0.0, 0.0, 0.0), (0.0, 0.0, 2.5)),
+        "RHF",
+        "6-31G",
+        options={"stability_check": True},
+        paths=("worker", "session"),
+        description="Stretched H2: RHF is unstable toward UHF; reported UHF energy.",
+    ),
+    XCase(
         "sp-h2o-mp2-sto3g",
         "single_point",
         ("O", "H", "H"),

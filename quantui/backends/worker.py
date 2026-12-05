@@ -512,6 +512,8 @@ def _run_single_point(
         progress_stream=log_stream,
         solvent=request.solvent,
         scf_rescue=scf_rescue,
+        stability_check=bool(options.get("stability_check", False)),
+        broken_symmetry=options.get("broken_symmetry") or None,
     )
     return _ran_at(result, molecule)
 

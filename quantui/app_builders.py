@@ -1709,6 +1709,9 @@ def build_shared_widgets(
     )
 
     app.calc_extra_opts = widgets.VBox([])
+    from .app_scf_options import build_scf_options
+
+    build_scf_options(app, layout_fn=layout_fn)
 
     app.method_help_btn = widgets.Button(
         description="?",
