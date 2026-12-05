@@ -227,7 +227,7 @@ def build_setup_dialog(app: Any, *, layout_fn: Any, enabled: bool = True) -> Non
     setup = getattr(app, "calc_setup_panel", None)
     host = _find_parent(getattr(app, "_calculate_tab_panel", None), setup)
     heading = _setup_heading(setup)
-    if enabled and host is not None and heading is not None:
+    if enabled and setup is not None and host is not None and heading is not None:
         heading.layout.flex = "1 1 auto"
         app._sd_open_row = widgets.HBox(
             [heading, app._sd_open_btn],

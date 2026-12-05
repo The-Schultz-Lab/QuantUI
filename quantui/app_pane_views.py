@@ -459,8 +459,9 @@ def _push_iso_appearance(app: Any) -> None:
 
 def _banner_label(app: Any, name: str) -> str:
     label = PANE_VIEWS[name][1]
-    if name == ISOSURFACE and getattr(app, "_pv_iso_label", ""):
-        return f"{label}: {app._pv_iso_label}"
+    iso_label = getattr(app, "_pv_iso_label", None)
+    if name == ISOSURFACE and iso_label:
+        return f"{label}: {iso_label}"
     if name == "Vibrational":
         dd = getattr(app, "vib_mode_dd", None)
         for text, value in getattr(dd, "options", ()) or ():
