@@ -607,6 +607,30 @@ def _run_geometry_opt(
 def _run_frequency(
     request: CalculationRequest, staging_dir: Path, log_stream
 ) -> tuple[Any, Any]:
+    """Frequency job; ``options["symmetry_number"]`` overrides thermo sigma.
+
+    The override (audit SCF-4) is checked before any compute, so a bad value
+    fails the job at once, and applied to whichever result is kept (the
+    first run or the saddle-point retry).
+    """
+    from quantui.freq_calc import apply_symmetry_number, normalize_symmetry_number
+
+    sigma = normalize_symmetry_number((request.options or {}).get("symmetry_number"))
+    result, molecule = _run_frequency_body(request, staging_dir, log_stream)
+    if sigma is not None and getattr(result, "thermo", None) is not None:
+        result.thermo = apply_symmetry_number(result.thermo, sigma)
+        _append_log(
+            staging_dir,
+            f"Thermochemistry uses the rotational symmetry number σ = {sigma} "
+            "given in the request (symmetry_number option), not the detected "
+            f"σ = {result.thermo.symmetry_number_detected}.",
+        )
+    return result, molecule
+
+
+def _run_frequency_body(
+    request: CalculationRequest, staging_dir: Path, log_stream
+) -> tuple[Any, Any]:
     from quantui.freq_calc import (
         announce_saddle_retry,
         displace_off_saddle,

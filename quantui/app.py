@@ -1753,6 +1753,8 @@ class QuantUIApp:
         xyz_fill_table_btn: Any
         xyz_table_box: Any
         _freq_preopt_cb: Any
+        _freq_sigma_si: Any
+        _freq_sigma_note: Any
         _freq_perturb_box: Any
         _freq_perturb_fraction: Any
         _freq_perturb_mode_dd: Any
@@ -1796,6 +1798,7 @@ class QuantUIApp:
         _vib_mode_table: Any
         _thermo_T: Any
         _thermo_P: Any
+        _thermo_sigma: Any
         _thermo_html: Any
         _thermo_box: Any
         _iso_esp_range_slider: Any
@@ -3413,7 +3416,7 @@ class QuantUIApp:
             self._safe_cb(lambda c: _viz_on_vib_arrows_changed(self, c)),
             names="value",
         )
-        for _w in (self._thermo_T, self._thermo_P):
+        for _w in (self._thermo_T, self._thermo_P, self._thermo_sigma):
             _w.observe(
                 self._safe_cb(lambda c: _viz_on_thermo_inputs_changed(self, c)),
                 names="value",
@@ -6673,6 +6676,8 @@ class QuantUIApp:
         _run_fmax = self.fmax_fi.value
         _run_max_steps = self.max_steps_si.value
         _run_preopt = bool(self._freq_preopt_cb.value)
+        # Thermochemistry sigma override (audit SCF-4); 0 = detect it.
+        _run_sigma = int(getattr(self._freq_sigma_si, "value", 0) or 0) or None
         self._activity_begin(
             "Running compute operations...",
             kind="compute",
@@ -7365,6 +7370,15 @@ class QuantUIApp:
                             # The saved pre-opt trajectory must end where
                             # the frequencies were computed.
                             _pre_opt = join_optimizations(_pre_opt, _retry_opt)
+                if _run_sigma is not None and result.thermo is not None:
+                    from quantui.freq_calc import apply_symmetry_number
+
+                    result.thermo = apply_symmetry_number(result.thermo, _run_sigma)
+                    log.write(
+                        "\nThermochemistry uses the symmetry number you set, "
+                        f"σ = {_run_sigma} (detected: "
+                        f"{result.thermo.symmetry_number_detected}).\n"
+                    )
                 result_html = self._format_freq_result(result)
                 # One payload for the app, batch jobs and calibration runs, so
                 # the three saves cannot drift apart (viewer audit VA.12).

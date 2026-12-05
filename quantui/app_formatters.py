@@ -507,6 +507,33 @@ def saddle_retry_rows(block: Optional[dict]) -> str:
     )
 
 
+def symmetry_number_note(
+    group: Optional[str],
+    overridden: bool = False,
+    detected: Optional[int] = None,
+) -> str:
+    """HTML note next to the thermochemistry sigma: where the value came from.
+
+    Detected: ``point group D6h``. Set by the user (audit SCF-4):
+    ``set by you; detected 4 (point group D2h)``.
+    """
+    group_html = ""
+    if group:
+        from quantui.symmetry import html_group
+
+        group_html = f"point group {html_group(group)}"
+    if not overridden:
+        return group_html
+    parts = ["set by you"]
+    if detected is not None:
+        parts.append(
+            f"detected {int(detected)}" + (f" ({group_html})" if group_html else "")
+        )
+    elif group_html:
+        parts.append(f"detected {group_html}")
+    return "; ".join(parts)
+
+
 def _thermo_card_rows(
     *,
     temperature_k: float,
@@ -516,12 +543,17 @@ def _thermo_card_rows(
     s_jmol: float,
     g_hartree: float,
     energy_hartree: Optional[float],
+    symmetry_number: Optional[int] = None,
+    symmetry_group: Optional[str] = None,
+    symmetry_overridden: bool = False,
+    symmetry_number_detected: Optional[int] = None,
 ) -> str:
     """Thermochemistry rows for the Frequency card, live and History.
 
     H and G are shown in hartree with their thermal correction relative to the
     electronic energy in kJ/mol. The old absolute G in kJ/mol (e.g. −200595
-    kJ/mol) is not a meaningful number on its own.
+    kJ/mol) is not a meaningful number on its own. The rotational symmetry
+    number sigma S was computed with is shown, flagged when the user set it.
     """
     _kj = 2625.4996  # kJ/mol per hartree
     label = f'style="padding:3px 18px 3px 0;color:{_theme.css.TEXT_LABEL}"'
@@ -550,6 +582,20 @@ def _thermo_card_rows(
         f"<tr><td {label}>G</td><td {value}>{float(g_hartree):.6f} Ha"
         f"{_corr(float(g_hartree))}</td></tr>"
     )
+    if symmetry_number is not None:
+        note = symmetry_number_note(
+            symmetry_group, symmetry_overridden, symmetry_number_detected
+        )
+        rows += (
+            f"<tr><td {label}>&sigma; (rotational)</td><td {value}>"
+            f"{int(symmetry_number)}"
+            + (
+                f'<span style="color:{_theme.css.TEXT_MUTED}"> &nbsp;({note})</span>'
+                if note
+                else ""
+            )
+            + "</td></tr>"
+        )
     return rows
 
 
@@ -781,6 +827,10 @@ def format_freq_result(r: Any) -> str:
             s_jmol=_thermo.S_jmol,
             g_hartree=_thermo.G_hartree,
             energy_hartree=r.energy_hartree,
+            symmetry_number=getattr(_thermo, "symmetry_number", None),
+            symmetry_group=getattr(_thermo, "symmetry_group", None),
+            symmetry_overridden=bool(getattr(_thermo, "symmetry_overridden", False)),
+            symmetry_number_detected=getattr(_thermo, "symmetry_number_detected", None),
         )
     return (
         _result_card_open()
@@ -1633,6 +1683,10 @@ def format_past_result(data: dict[str, Any], result_dir: Optional[Path] = None) 
                 s_jmol=_thermo["S_jmol"],
                 g_hartree=_thermo["G_hartree"],
                 energy_hartree=data.get("energy_hartree"),
+                symmetry_number=_thermo.get("symmetry_number"),
+                symmetry_group=_thermo.get("symmetry_group"),
+                symmetry_overridden=bool(_thermo.get("symmetry_overridden")),
+                symmetry_number_detected=_thermo.get("symmetry_number_detected"),
             )
 
     # Reorganization-energy channels. This is the reported bug: the

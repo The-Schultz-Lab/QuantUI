@@ -229,6 +229,12 @@ def freq_result_payload(result, molecule) -> Dict[str, Any]:
             "Cp_jmolk": getattr(_thermo, "Cp_jmolk", None),
             "symmetry_number": getattr(_thermo, "symmetry_number", None),
             "symmetry_group": getattr(_thermo, "symmetry_group", None),
+            # Whether sigma was set by the user (audit SCF-4) and, if so,
+            # the sigma detection gave.
+            "symmetry_overridden": bool(getattr(_thermo, "symmetry_overridden", False)),
+            "symmetry_number_detected": getattr(
+                _thermo, "symmetry_number_detected", None
+            ),
             # Pressure and the thermo model itself are recorded explicitly;
             # both are fixed by the harmonic-oscillator/
             # rigid-rotor/ideal-gas model at 1 atm used in freq_calc.py.

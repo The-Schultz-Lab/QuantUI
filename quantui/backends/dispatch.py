@@ -141,6 +141,11 @@ def build_calculation_request(
             options["frozen_atoms"] = frozen
     if calc_type == "tddft":
         options["nstates"] = int(app.nstates_si.value)
+    if calc_type == "frequency":
+        # Thermochemistry sigma override (audit SCF-4); 0 = detect it.
+        sigma = int(getattr(getattr(app, "_freq_sigma_si", None), "value", 0) or 0)
+        if sigma > 0:
+            options["symmetry_number"] = sigma
     if calc_type == "reorganization_energy":
         options["mode"] = str(app._reorg_mode_dd.value)
     if calc_type == "pes_scan":

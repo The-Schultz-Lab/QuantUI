@@ -28,6 +28,7 @@ from quantui.backends.base import CalculationRequest
 from quantui.backends.batch_input import (
     BatchInputError,
     check_method,
+    check_options,
     load_request,
     parse_option_pairs,
     request_from_xyz,
@@ -690,6 +691,22 @@ class TestLauncherMatchesQuantUI:
         theirs = CalculationRequest.from_dict(dict(req))
         with pytest.raises(BatchInputError, match=refusal):
             check_method(theirs)
+
+    @pytest.mark.parametrize("value", ["12", 2, 0, "auto", 1.5, "x", -3])
+    def test_symmetry_number_option_matches_quantui(self, launcher, water, value):
+        # Thermo sigma override (audit SCF-4): same normalisation/refusal.
+        args = _args(launcher, [str(water), "--calc", "frequency"])
+        req, _ = launcher.build_request(water, args, {"symmetry_number": value})
+        theirs = CalculationRequest.from_dict(json.loads(json.dumps(req)))
+        try:
+            ours_warn = launcher.check_options(req)
+        except launcher.InputError as exc:
+            with pytest.raises(BatchInputError) as theirs_exc:
+                check_options(theirs)
+            assert str(exc) == str(theirs_exc.value)
+            return
+        assert ours_warn == check_options(theirs) == []
+        assert req["options"] == theirs.options
 
     def test_method_spelling_is_normalised(self, launcher, water):
         args = _args(launcher, [str(water), "--calc", "geometry_opt"])

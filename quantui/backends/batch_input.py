@@ -47,7 +47,7 @@ CALC_OPTION_KEYS: Dict[str, frozenset] = {
     "geometry_opt": frozenset({"fmax", "max_steps", "frozen_atoms"}),
     "transition_state": frozenset({"fmax", "max_steps"}),
     "irc": frozenset({"max_steps", "dx", "fmax"}),
-    "frequency": frozenset(),
+    "frequency": frozenset({"symmetry_number"}),
     "tddft": frozenset({"nstates"}),
     "nmr": frozenset(),
     "pes_scan": frozenset(
@@ -306,6 +306,19 @@ def check_options(request: CalculationRequest) -> List[str]:
             raise BatchInputError(
                 f"option {key}={value!r} must be true or false (yes/no also work)."
             )
+    if "symmetry_number" in request.options:
+        # Thermochemistry sigma override (audit SCF-4): a whole number >= 1;
+        # 0 or "auto" means detect it, the same as leaving it out.
+        from quantui.symmetry import normalize_symmetry_number
+
+        try:
+            sigma = normalize_symmetry_number(request.options["symmetry_number"])
+        except ValueError as exc:
+            raise BatchInputError(f"option {exc}.") from exc
+        if sigma is None:
+            del request.options["symmetry_number"]
+        else:
+            request.options["symmetry_number"] = sigma
     allowed = option_keys_for(request.calc_type)
     unknown = sorted(k for k in request.options if k not in allowed)
     if not unknown:

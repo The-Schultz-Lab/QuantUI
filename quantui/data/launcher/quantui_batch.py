@@ -417,6 +417,26 @@ def check_json_request(request):
         )
 
 
+def normalize_symmetry_number(value):
+    """Port of symmetry.normalize_symmetry_number; raises InputError."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        value = value.strip()
+        if value.lower() in ("", "auto"):
+            return None
+    message = f"option symmetry number must be a whole number >= 1, not {value!r}."
+    if isinstance(value, bool):
+        raise InputError(message)
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise InputError(message) from None
+    if not math.isfinite(number) or number != int(number) or number < 0:
+        raise InputError(message)
+    return int(number) or None
+
+
 def check_options(request):
     """Port of batch_input.check_options: bool options, warn on ignored keys."""
     options = request["options"]
@@ -435,6 +455,13 @@ def check_options(request):
             raise InputError(
                 f"option {key}={value!r} must be true or false (yes/no also work)."
             )
+    if "symmetry_number" in options:
+        # Port of the batch_input.check_options sigma check (audit SCF-4).
+        options_sigma = normalize_symmetry_number(options["symmetry_number"])
+        if options_sigma is None:
+            del options["symmetry_number"]
+        else:
+            options["symmetry_number"] = options_sigma
     allowed = SITE["calc_option_keys"].get(request["calc_type"], ["scf_rescue"])
     unknown = sorted(k for k in options if k not in allowed)
     if not unknown:
