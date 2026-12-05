@@ -9,6 +9,20 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **Menu bar** (File · Calculate · View · Results · Help) under the title:
+  load or upload a molecule, open saved results, exports, set up / run /
+  cancel a calculation, structure style and labels, the two-pane workspace
+  and theme, jump straight to any Analysis panel, help and an About line.
+  Items that cannot be used right now are greyed out and say why. System
+  Settings → "Menu bar" turns it off.
+- **Calculation setup in a dialog** (Calculate → "Set up calculation…", or
+  "Set up in a dialog" on the Calculate tab): the same setup controls in a
+  window over the page; Run starts the calculation and shows the live log.
+- **Weekly backend cross-check** (`xcheck-weekly.yml`, Sundays and on
+  demand): the full cross-check tier against PySCF and the PyFock cases
+  (single point and optimization) against density-fitted PySCF, with
+  reports kept as workflow artifacts. Pull-request CI keeps the quick tier.
+
 - **Backend cross-check (`quantui xcheck`).** Runs reference cases through
   QuantUI the way a student's calculation runs (the batch worker, and the
   app's single-point path), reads the numbers back from the saved
