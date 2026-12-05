@@ -85,6 +85,9 @@ quantui-batch: run QuantUI calculations as Slurm batch jobs.
         --solvent NAME     e.g. Water          --preopt       optimize first
         --no-solvent       gas phase, even if the file or --from job has one
         --option KEY=VALUE extra option, repeatable (e.g. --option nstates=10)
+        --product FILE.xyz transition_state only: start from the highest image
+                           of a path from FILE (reactant) to this product
+                           (same atoms, same order; --option n_images=N)
         --job-name NAME    folder and job name (repeats get _2, _3, ...)
         --cores N  --memory-gb N  --walltime HH:MM:SS   override the estimate
         --email ADDR       get an email when the job ends
@@ -417,6 +420,26 @@ def check_json_request(request):
         )
 
 
+def normalize_symmetry_number(value):
+    """Port of symmetry.normalize_symmetry_number; raises InputError."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        value = value.strip()
+        if value.lower() in ("", "auto"):
+            return None
+    message = f"option symmetry number must be a whole number >= 1, not {value!r}."
+    if isinstance(value, bool):
+        raise InputError(message)
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise InputError(message) from None
+    if not math.isfinite(number) or number != int(number) or number < 0:
+        raise InputError(message)
+    return int(number) or None
+
+
 def check_options(request):
     """Port of batch_input.check_options: bool options, warn on ignored keys."""
     options = request["options"]
@@ -435,6 +458,13 @@ def check_options(request):
             raise InputError(
                 f"option {key}={value!r} must be true or false (yes/no also work)."
             )
+    if "symmetry_number" in options:
+        # Port of the batch_input.check_options sigma check (audit SCF-4).
+        options_sigma = normalize_symmetry_number(options["symmetry_number"])
+        if options_sigma is None:
+            del options["symmetry_number"]
+        else:
+            options["symmetry_number"] = options_sigma
     allowed = SITE["calc_option_keys"].get(request["calc_type"], ["scf_rescue"])
     unknown = sorted(k for k in options if k not in allowed)
     if not unknown:
@@ -443,6 +473,84 @@ def check_options(request):
         f"option(s) {', '.join(unknown)} are ignored by a {request['calc_type']} "
         f"job (it reads: {', '.join(allowed)})."
     ]
+
+
+def add_product(request, product_path):
+    """Port of batch_input.load_request's *product*: options["product"]."""
+    if product_path:
+        path = Path(product_path)
+        try:
+            text = path.read_text()
+        except OSError as exc:
+            raise InputError(f"could not read product file: {exc}") from None
+        try:
+            atoms, coords, _warnings = parse_xyz(text)
+        except InputError as exc:
+            raise InputError(f"product {path.name}: {exc}") from None
+        mol = request["molecule"]
+        request["options"]["product"] = {
+            "atoms": atoms,
+            "coords": coords,
+            "label": file_label(path),
+            "charge": int(mol.get("charge", request["charge"])),
+            "multiplicity": int(mol.get("multiplicity", request["multiplicity"])),
+        }
+    check_ts_product(request)
+
+
+def check_ts_product(request):
+    """Port of batch_input.check_ts_product (ts_guess.validate_endpoints)."""
+    options = request["options"]
+    if "product" not in options and "n_images" not in options:
+        return
+    if request["calc_type"] != "transition_state":
+        raise InputError(
+            "a product structure (--product / options.product) only applies "
+            f"to transition_state jobs, not {request['calc_type']}."
+        )
+    lo, hi = SITE["ts_n_images_range"]
+    if "n_images" in options:
+        n = options["n_images"]
+        if isinstance(n, bool) or not isinstance(n, int) or not lo <= n <= hi:
+            raise InputError(
+                f"option n_images={n!r} must be a whole number from {lo} to {hi}."
+            )
+        if "product" not in options:
+            raise InputError("option n_images needs a product structure (--product).")
+    product = options["product"]
+    if not isinstance(product, dict):
+        raise InputError(
+            "option product must be a molecule: {'atoms': [...], 'coords': [...]}."
+        )
+    mol = request["molecule"]
+    r_atoms = [str(a).strip().title() for a in mol.get("atoms") or []]
+    p_atoms = [str(a).strip().title() for a in product.get("atoms") or []]
+    p_coords = product.get("coords") or product.get("coordinates") or []
+    if len(p_coords) != len(p_atoms) or not all(_valid_coords(r) for r in p_coords):
+        raise InputError("product: give one [x, y, z] of three numbers per atom.")
+    if len(r_atoms) != len(p_atoms):
+        raise InputError(
+            f"product: Reactant has {len(r_atoms)} atoms but the product has "
+            f"{len(p_atoms)}. Both structures must contain the same atoms."
+        )
+    if sorted(r_atoms) != sorted(p_atoms):
+        raise InputError(
+            "product: reactant and product contain different atoms. A "
+            "transition state connects two structures of the same atoms."
+        )
+    mismatched = [i + 1 for i, (a, b) in enumerate(zip(r_atoms, p_atoms)) if a != b]
+    if mismatched:
+        raise InputError(
+            "product: Reactant and product list their atoms in a different "
+            f"order (element differs at atom {mismatched[0]}). Atom i of the "
+            "reactant must be the same atom as atom i of the product."
+        )
+    r_charge = int(mol.get("charge", request["charge"]))
+    r_mult = int(mol.get("multiplicity", request["multiplicity"]))
+    if int(product.get("charge", r_charge)) != r_charge:
+        raise InputError("product: reactant and product charge differ.")
+    if int(product.get("multiplicity", r_mult)) != r_mult:
+        raise InputError("product: reactant and product multiplicity differ.")
 
 
 def check_basis(request):
@@ -1384,6 +1492,7 @@ def submit_parser(prog):
     p.add_argument("--preopt", action="store_true")
     p.add_argument("--no-preopt", dest="no_preopt", action="store_true")
     p.add_argument("--option", action="append")
+    p.add_argument("--product")
     p.add_argument("--job-name", dest="job_name")
     p.add_argument("--cores", type=int)
     p.add_argument("--memory-gb", dest="memory_gb", type=int)
@@ -1439,6 +1548,7 @@ def requests_from_args(args, extra, q):
         source_dir, source, dep = chain_source(args.from_job, q)
         try:
             request, warnings = chained_request(source_dir, source, args, extra)
+            add_product(request, getattr(args, "product", None))
             check_solvent(request)
             check_method(request)
             warnings = warnings + check_basis(request) + check_options(request)
@@ -1450,6 +1560,7 @@ def requests_from_args(args, extra, q):
     for name in args.files:
         try:
             request, warnings = build_request(Path(name), args, extra)
+            add_product(request, getattr(args, "product", None))
             check_solvent(request)
             check_method(request)
             warnings = warnings + check_basis(request) + check_options(request)

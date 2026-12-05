@@ -327,6 +327,7 @@ def run_session_case(case: XCase, workdir: Path, engine: str) -> Dict[str, Any]:
             "multiplicity": case.multiplicity,
         },
         solvent=case.solvent,
+        options=dict(case.options),
         # PySCF's log goes to a buffer, as the app sends it to its log panel.
         progress_stream=io.StringIO(),
         warm_start=False,
@@ -424,6 +425,50 @@ def _check_single_point(case: XCase, path: str, data: Dict[str, Any]) -> List[Ch
                 "spin_square",
                 data.get("spin_square"),
                 r["spin_square"],
+            )
+        )
+    if case.options.get("stability_check"):
+        rows += _stability_rows(case, path, data)
+    return rows
+
+
+def _stability_rows(case: XCase, path: str, data: Dict[str, Any]) -> List[CheckRow]:
+    """RHF->UHF external instability: QuantUI's reported unrestricted energy."""
+    from . import reference as ref
+
+    st = data.get("scf_stability") or {}
+    r = ref.spin_polarized_energy(case.atoms, case.coords, case.method, case.basis)
+    lower = r["unrestricted_energy_hartree"] < r["restricted_energy_hartree"] - 1e-6
+    rows = [
+        CheckRow(
+            case.case_id,
+            path,
+            "scf_stability.external_stable",
+            "pass" if st.get("external_stable") is (not lower) else "fail",
+            st.get("external_stable"),
+            not lower,
+            note="backend: UHF/UKS from a HOMO/LUMO-mixed guess",
+        )
+    ]
+    if lower:
+        rows.append(
+            compare(
+                case.case_id,
+                path,
+                "energy_hartree",
+                st.get("unrestricted_energy_hartree"),
+                r["unrestricted_energy_hartree"],
+                note="scf_stability.unrestricted_energy_hartree",
+            )
+        )
+        rows.append(
+            compare(
+                case.case_id,
+                path,
+                "spin_square",
+                st.get("unrestricted_spin_square"),
+                r["unrestricted_spin_square"],
+                note="scf_stability.unrestricted_spin_square",
             )
         )
     return rows

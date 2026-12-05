@@ -211,6 +211,7 @@ def on_export_gaussian(app: Any, btn: Any) -> None:
     except GaussianExportError as exc:
         app.export_status.value = f"Not exported: {exc}"
     except Exception as exc:
+        logger.warning("Gaussian-format export failed: %s", exc)
         app.export_status.value = f"Error: {exc}"
 
 
@@ -251,13 +252,10 @@ def history_export_gaussian(
         )
         status_html.value = link + notes
     except GaussianExportError as exc:
-        status_html.value = (
-            f'<span style="color:#92400e">Not exported: {_h.escape(str(exc))}</span>'
-        )
+        status_html.value = f'<span style="color:{_theme.css.ACCENT_WARNING}">Not exported: {_h.escape(str(exc))}</span>'
     except Exception as exc:  # noqa: BLE001 — an export must not break History
-        status_html.value = (
-            f'<span style="color:#b22">Error: {_h.escape(str(exc))}</span>'
-        )
+        logger.warning("Gaussian-format export from History failed: %s", exc)
+        status_html.value = f'<span style="color:{_theme.css.ACCENT_ERROR}">Error: {_h.escape(str(exc))}</span>'
 
 
 def on_export_xyz(app: Any, btn: Any) -> None:

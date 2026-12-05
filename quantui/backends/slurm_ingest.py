@@ -125,6 +125,8 @@ def _basic_result(payload: dict[str, Any], record: JobRecord) -> SimpleNamespace
         gpu_used=bool(payload.get("gpu_used", False)),
         gpu_name=payload.get("gpu_name"),
         density_fit=bool(payload.get("density_fit", False)),
+        scf_stability=payload.get("scf_stability"),
+        broken_symmetry=payload.get("broken_symmetry"),
     )
 
 

@@ -4488,6 +4488,17 @@ def show_thermo_box(
     app._thermo_source = (molecule, float(energy_hartree), list(frequencies_cm1))
     if box is not None:
         box.layout.display = ""
+    # Start from the sigma the result was computed with: the user's own
+    # value if they set one (audit SCF-4), else 0 = detect it.
+    sigma_w = getattr(app, "_thermo_sigma", None)
+    if sigma_w is not None:
+        saved = app._thermo_saved
+        sigma = (
+            getattr(saved, "symmetry_number", None)
+            if saved is not None and getattr(saved, "symmetry_overridden", False)
+            else None
+        )
+        sigma_w.value = int(sigma or 0)
     if not _pyscf_available():
         # T and P only change anything when they can be recomputed.
         saved = app._thermo_saved
@@ -4502,6 +4513,8 @@ def show_thermo_box(
             if value is not None:
                 widget.value = float(value)
             widget.disabled = True
+        if sigma_w is not None:
+            sigma_w.disabled = True
     on_thermo_inputs_changed(app)
 
 
@@ -4547,9 +4560,11 @@ def _thermo_from_saved(saved: Any) -> Any:
         "Cp_jmolk",
         "symmetry_number",
         "symmetry_group",
+        "symmetry_number_detected",
         "temperature_k",
     )
     ns = SimpleNamespace(**{f: saved.get(f) for f in fields})
+    ns.symmetry_overridden = bool(saved.get("symmetry_overridden"))
     ns.pressure_atm = saved.get("pressure_atm") or 1.0
     if ns.temperature_k is None:
         ns.temperature_k = 298.15
@@ -4600,6 +4615,9 @@ def on_thermo_inputs_changed(app: Any, change: Any = None) -> None:
     try:
         temp = float(app._thermo_T.value)
         pres = float(app._thermo_P.value)
+        # 0 = detect sigma from the point group; else the user's (SCF-4).
+        sigma_w = getattr(app, "_thermo_sigma", None)
+        sigma = int(sigma_w.value or 0) if sigma_w is not None else 0
         from quantui.freq_calc import compute_thermochemistry
 
         td = compute_thermochemistry(
@@ -4611,6 +4629,7 @@ def on_thermo_inputs_changed(app: Any, change: Any = None) -> None:
             multiplicity=int(getattr(molecule, "multiplicity", 1)),
             temperature_k=temp,
             pressure_atm=pres,
+            symmetry_number=sigma or None,
         )
     except Exception as exc:  # noqa: BLE001 — show, never raise from an input
         out.value = warning + (
@@ -4662,12 +4681,13 @@ def thermo_table_html(td: Any, energy_hartree: float) -> str:
     if td.Cp_jmolk is not None:
         rows.append(_row("Heat capacity Cp", f"{td.Cp_jmolk:.2f} J/(mol·K)"))
     if td.symmetry_number is not None:
-        _sigma_note = ""
-        _sigma_group = getattr(td, "symmetry_group", None)
-        if _sigma_group:
-            from quantui.symmetry import html_group
+        from quantui.app_formatters import symmetry_number_note
 
-            _sigma_note = f"point group {html_group(_sigma_group)}"
+        _sigma_note = symmetry_number_note(
+            getattr(td, "symmetry_group", None),
+            bool(getattr(td, "symmetry_overridden", False)),
+            getattr(td, "symmetry_number_detected", None),
+        )
         rows.append(
             _row("Rotational symmetry number σ", str(td.symmetry_number), _sigma_note)
         )

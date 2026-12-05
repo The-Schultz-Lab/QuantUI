@@ -1,4 +1,4 @@
-"""Transition-state guess from reactant + product (M-TS TS.4, QST2-style)."""
+"""Transition-state guess from reactant + product (M-TS TS.4)."""
 
 from __future__ import annotations
 

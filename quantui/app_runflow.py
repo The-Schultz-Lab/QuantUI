@@ -639,6 +639,10 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
             ),
             app._freq_perturb_box,
             app._freq_seed_note,
+            widgets.HBox(
+                [app._freq_sigma_si, app._freq_sigma_note],
+                layout=layout_fn(align_items="center", gap="8px"),
+            ),
         ]
         _update_freq_perturb_seed_ui(app, app._seed_dd.value or "")
     elif ct == "UV-Vis (TD-DFT)":
@@ -762,6 +766,8 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
             app._scan_pick_inbox,
             app._scan_pick_bridge,
         ]
+    elif ct == "Single Point" and getattr(app, "_scf_options_box", None) is not None:
+        app.calc_extra_opts.children = [app._scf_options_box]
     else:
         app.calc_extra_opts.children = []
     _close_transient_extra_opts(app, _old_extra_children)
