@@ -25,6 +25,8 @@ UI_COMPONENT_MIN = 3.0
 
 def _hex_rgb(h: str) -> tuple[int, int, int]:
     h = h.lstrip("#")
+    if len(h) == 3:  # CSS shorthand (#444)
+        h = "".join(c * 2 for c in h)
     return tuple(int(h[i : i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
 
 
@@ -373,14 +375,126 @@ class TestRetiredValues:
 
 
 class TestFaintTextMeetsAA:
-    """text_faint / text_subtle are text, so WCAG AA 4.5:1 (audit UI-7)."""
+    """text_faint / text_subtle are text, so WCAG AA 4.5:1 (audit UI-7).
 
-    @pytest.mark.parametrize("palette_id", ["Light", "Dark"])
+    Every palette, not only Light and Dark: the UI/UX review (2026-12-05,
+    UX-24) measured Hot Pink 3.47, Dark Maroon 3.78, Midnight 4.41 and Dark
+    Blue 4.46 here.
+    """
+
+    @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
     @pytest.mark.parametrize("token", ["text_faint", "text_subtle"])
     def test_faint_tokens_clear_4_5_on_panel(self, palette_id, token):
         p = theme.get_palette(palette_id)
         ratio = _contrast(_hex_rgb(getattr(p, token)), _hex_rgb(p.bg_panel))
         assert ratio >= 4.5, f"{palette_id}.{token} {ratio:.2f}:1"
+
+
+# Tokens used as text. Every one must clear WCAG AA (4.5:1) on both
+# backgrounds text sits on, in every palette (UX-24). The *_alt / *_light
+# accents, purple and teal are fills and chart colours, not text.
+TEXT_TOKENS = (
+    "text_heading",
+    "text_label",
+    "text_secondary",
+    "text_muted",
+    "text_muted_light",
+    "text_faint",
+    "text_subtle",
+    "text_body",
+    "text_strong",
+    "text_slate",
+    "text_slate_dark",
+    "accent_error",
+    "accent_success",
+    "accent_warning",
+    "accent_info",
+)
+# Accent buttons draw page_bg-coloured text on the accent fill (theme.
+# _accent_button_css).
+BUTTON_FILLS = ("accent_info", "accent_success", "accent_warning", "accent_error")
+TEXT_AA = 4.5
+
+
+def _ratio(fg: str, bg: str) -> float:
+    return _contrast(_hex_rgb(fg), _hex_rgb(bg))
+
+
+class TestEveryPaletteMeetsAA:
+    """Contrast computed from the palette tokens, for every palette.
+
+    Adding a palette (or changing a token) that fails here is a regression
+    of the 2026-12-05 contrast fixes.
+    """
+
+    @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
+    @pytest.mark.parametrize("token", TEXT_TOKENS)
+    def test_text_token_on_panel_and_page(self, palette_id, token):
+        p = theme.get_palette(palette_id)
+        for bg_name in ("bg_panel", "page_bg"):
+            ratio = _ratio(getattr(p, token), getattr(p, bg_name))
+            assert (
+                ratio >= TEXT_AA
+            ), f"{palette_id}: {token} on {bg_name} is {ratio:.2f}:1"
+
+    @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
+    @pytest.mark.parametrize("fill", BUTTON_FILLS)
+    def test_accent_button_text(self, palette_id, fill):
+        p = theme.get_palette(palette_id)
+        ratio = _ratio(p.page_bg, getattr(p, fill))
+        assert ratio >= TEXT_AA, f"{palette_id}: button text on {fill} {ratio:.2f}:1"
+
+    @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
+    def test_focus_ring_is_visible_on_both_backgrounds(self, palette_id):
+        # The focus ring is drawn in accent_info (theme.focus_ring_css):
+        # a UI component, so 3:1 (WCAG 1.4.11 / 2.4.11).
+        p = theme.get_palette(palette_id)
+        for bg_name in ("bg_panel", "page_bg"):
+            ratio = _ratio(p.accent_info, getattr(p, bg_name))
+            assert ratio >= UI_COMPONENT_MIN, f"{palette_id} on {bg_name}"
+
+    def test_light_run_button_was_the_failing_case(self):
+        # Documents UX-24: the old Light success green failed 4.5:1.
+        assert _ratio("#ffffff", "#16a34a") < TEXT_AA
+        assert _ratio(theme.PAGE_BG, theme.ACCENT_SUCCESS) >= TEXT_AA
+
+
+class TestFocusAndDisabledChrome:
+    def test_theme_block_has_one_focus_visible_rule(self):
+        css = theme.focus_ring_css()
+        assert css in theme._widget_chrome_css()
+        assert "focus-visible" in theme.theme_css_block("Dark")
+        assert css.count("{") == 1, "one rule, not one per control"
+        assert "outline: 2px solid var(--q-accent-info)" in css
+        assert "outline-offset: 2px" in css
+        for sel in (
+            "button.jupyter-button:focus-visible",
+            ".jupyter-widgets select:focus-visible",
+            ".widget-dropdown select:focus-visible",
+            ".jupyter-widgets input:focus-visible",
+            ".lm-TabBar-tab:focus-visible",
+        ):
+            assert sel in css, sel
+
+    def test_app_css_carries_the_focus_ring_too(self):
+        from quantui.app import _APP_CSS
+
+        assert theme.focus_ring_css() in _APP_CSS
+        assert theme.disabled_button_css() in _APP_CSS
+
+    def test_disabled_accent_buttons_are_restyled_not_just_faded(self):
+        css = theme.disabled_button_css()
+        for mod in ("mod-primary", "mod-info", "mod-success", "mod-warning"):
+            assert f".jupyter-button.{mod}:disabled" in css
+        assert "background-color: var(--q-bg-panel)" in css
+        assert "color: var(--q-text-subtle)" in css
+        assert "dashed" in css
+        assert "cursor: not-allowed" in css
+        # Comes after the enabled accent rules in the theme block.
+        block = theme.theme_css_block("Dark")
+        assert block.index(".jupyter-button.mod-success:disabled") > block.index(
+            ".jupyter-button.mod-success, button.jupyter-button.mod-success"
+        )
 
 
 class TestNoRawHexReintroducedInMigratedChrome:

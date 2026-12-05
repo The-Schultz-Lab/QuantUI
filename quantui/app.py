@@ -35,6 +35,10 @@ import quantui.calc_log as _calc_log
 import quantui.issue_tracker as _issue_tracker
 from quantui import molecule_library as _ml
 from quantui import theme as _theme
+from quantui.app_a11y import A11Y_CSS as _A11Y_CSS
+from quantui.app_a11y import a11y_js as _a11y_js
+from quantui.app_a11y import build_live_region as _a11y_build_live_region
+from quantui.app_a11y import skip_link_html as _a11y_skip_link_html
 from quantui.app_analysis import (
     activate_ana_panel as _ana_activate_ana_panel,
 )
@@ -246,6 +250,7 @@ from quantui.app_formatters import (
 from quantui.app_formatters import (
     format_ts_result as _fmt_ts_result,
 )
+from quantui.app_formatters import formula_html as _formula_html
 from quantui.app_history import (
     build_history_context as _hist_build_history_context,
 )
@@ -707,6 +712,10 @@ from quantui.config import (
     SUPPORTED_BASIS_SETS,
     SUPPORTED_METHODS,
 )
+from quantui.course_preset import CoursePreset as _CoursePreset
+from quantui.course_preset import limit as _course_limit
+from quantui.course_preset import load_course_preset as _load_course_preset
+from quantui.course_preset import note_html as _course_note_html
 from quantui.downloads import download_link_html as _download_link_html
 from quantui.engines import is_pyfock_available as _is_pyfock_available
 from quantui.engines import is_pyscf_available as _is_pyscf_available
@@ -1051,6 +1060,8 @@ button.jupyter-button.quantui-history-recent:not(.mod-info):not(.mod-success):no
 }
 """
     + _theme.slider_chrome_css()
+    + _theme.focus_ring_css()
+    + _theme.disabled_button_css()
     + """
 .quantui-completion-banner {
     padding: 10px 12px;
@@ -2315,6 +2326,9 @@ class QuantUIApp:
             BackendAvailability.from_environment()
         )
         self._viz_backend_preference: str = self._user_settings.viz.default_backend
+        # Instructor course preset: may trim the Method / Basis Set lists
+        # (environment, preset file or the settings file's "course" section).
+        self._course_preset: _CoursePreset = _load_course_preset()
 
         # Synchronization state for Calculate/Analysis backend toggles.
         # When _set_viz_backend updates one toggle, it sets this flag so the
@@ -2441,10 +2455,13 @@ class QuantUIApp:
             + _WS_CSS
             + _MB_CSS
             + _SD_CSS
+            + _A11Y_CSS
         )
         display(HTML(_theme.theme_injection_html(app_css, style_id="quantui-app-css")))
         display(Javascript(_HELP_ESC_JS))
         display(Javascript(_mb_menubar_js()))
+        # After the menu bar's handler: its Esc closes a menu first.
+        display(Javascript(_a11y_js()))
         display(Javascript(_PLOT_RESIZE_JS))
         # NOTE: 3Dmol.js is loaded offline per-view via py3Dmol's own loader
         # (``viz_assets.make_view`` passes ``js=<vendored data: URI>``), NOT a
@@ -2466,6 +2483,10 @@ class QuantUIApp:
         display(
             widgets.VBox(
                 [
+                    # First Tab stop: jumps past the header and menus.
+                    widgets.HTML(value=_a11y_skip_link_html()),
+                    # Screen-reader announcements (run started / done).
+                    _a11y_build_live_region(self),
                     self._plotly_bootstrap_out,
                     # Title and toolbar share one row; the toolbar wraps
                     # under the title on narrow windows.
@@ -2686,14 +2707,17 @@ class QuantUIApp:
     # ── Shared widgets (Cell 3) ───────────────────────────────────────────
 
     def _build_shared_widgets(self) -> None:
+        preset = self._course_preset
+        methods = _course_limit(SUPPORTED_METHODS, preset.methods)
+        bases = _course_limit(SUPPORTED_BASIS_SETS, preset.basis_sets)
         _bld_build_shared_widgets(
             self,
             layout_fn=_layout,
             step_progress_cls=StepProgress,
-            supported_methods=SUPPORTED_METHODS,
-            supported_basis_sets=SUPPORTED_BASIS_SETS,
-            default_method=DEFAULT_METHOD,
-            default_basis=DEFAULT_BASIS,
+            supported_methods=methods,
+            supported_basis_sets=bases,
+            default_method=DEFAULT_METHOD if DEFAULT_METHOD in methods else methods[0],
+            default_basis=DEFAULT_BASIS if DEFAULT_BASIS in bases else bases[0],
             default_charge=DEFAULT_CHARGE,
             default_multiplicity=DEFAULT_MULTIPLICITY,
             default_fmax=DEFAULT_FMAX,
@@ -2724,6 +2748,11 @@ class QuantUIApp:
 
     def _build_calc_setup(self) -> None:
         _bld_build_calc_setup(self, layout_fn=_layout)
+        # Say when an instructor's course preset trims the lists.
+        self._course_note = widgets.HTML(value=_course_note_html(self._course_preset))
+        kids = list(self.calc_setup_panel.children)
+        kids.insert(1, self._course_note)
+        self.calc_setup_panel.children = tuple(kids)
 
     # ── Run panel (Cell 6) ────────────────────────────────────────────────
 
@@ -3759,10 +3788,12 @@ class QuantUIApp:
         except OSError:
             pass
 
+        from quantui.utils import short_path as _short_path
+
         for prefix, known_root in labels:
             if root == known_root:
-                return f"{prefix} ({root})"
-        return str(root)
+                return f"{prefix} ({_short_path(root)})"
+        return _short_path(root)
 
     def _refresh_file_browser(self) -> None:
         """Refresh root options and the current directory listing."""
@@ -3850,9 +3881,11 @@ class QuantUIApp:
             current = Path(self._files_root_dd.value)
 
         self._files_current_dir = current
+        from quantui.utils import path_html as _path_html
+
         self._files_path_html.value = (
             f'<span style="font-size:12px;color:{_theme.css.TEXT_SLATE_DARK}">Current folder: '
-            f"{_html.escape(str(current))}</span>"
+            f"{_path_html(current)}</span>"
         )
 
         try:
@@ -3886,7 +3919,8 @@ class QuantUIApp:
         options: list[tuple[str, str]] = []
         for child in children:
             if child.is_dir():
-                options.append((f"📁 {child.name}", str(child)))
+                # A trailing slash marks a folder (no emoji; UX-31).
+                options.append((f"{child.name}/", str(child)))
                 continue
             try:
                 size_label = self._format_file_size(child.stat().st_size)
@@ -4884,7 +4918,10 @@ class QuantUIApp:
         elif calc_options:
             self.calc_type_dd.value = calc_options[0]
 
-        method_options = [m for m in SUPPORTED_METHODS if m in caps.supported_methods]
+        method_options = _course_limit(
+            [m for m in SUPPORTED_METHODS if m in caps.supported_methods],
+            self._course_preset.methods,
+        )
         current_method = self.method_dd.value
         self.method_dd.options = method_options
         self.method_dd.value = (
@@ -4892,7 +4929,10 @@ class QuantUIApp:
         )
 
         supported_bases = caps.supported_basis_sets or tuple(SUPPORTED_BASIS_SETS)
-        basis_options = [b for b in SUPPORTED_BASIS_SETS if b in supported_bases]
+        basis_options = _course_limit(
+            [b for b in SUPPORTED_BASIS_SETS if b in supported_bases],
+            self._course_preset.basis_sets,
+        )
         current_basis = self.basis_dd.value
         self.basis_dd.options = basis_options
         self.basis_dd.value = (
@@ -6329,7 +6369,7 @@ class QuantUIApp:
             except Exception:  # noqa: BLE001 — informational only
                 _frag_str = ""
         _summary = (
-            f'<b style="font-size:15px">{mol.get_formula()}</b>'
+            f'<b style="font-size:15px">{_formula_html(mol.get_formula())}</b>'
             f'&ensp;<span style="color:{_theme.css.TEXT_SECONDARY};font-size:13px">'
             f"{len(mol.atoms)} atoms"
             + (f" &bull; {e_str}" if e_str else "")
@@ -6348,7 +6388,11 @@ class QuantUIApp:
         if sync_charge_mult:
             self.charge_si.value = mol.charge
             self.mult_si.value = mol.multiplicity
-            if mol.multiplicity > 1 and self.method_dd.value == "RHF":
+            if (
+                mol.multiplicity > 1
+                and self.method_dd.value == "RHF"
+                and "UHF" in self.method_dd.options  # a course preset may omit it
+            ):
                 self.method_dd.value = "UHF"
         else:
             # Geometry-only load: calc-setup fields own charge/mult.
@@ -6572,9 +6616,14 @@ class QuantUIApp:
         Safe to call from a background thread.
         """
         # Path label
+        # No absolute path in the student view (UX-28): where to find it, and
+        # the short path with the full one as its tooltip.
+        from quantui.utils import path_html as _path_html
+
         self._result_dir_label.value = (
-            f'<span style="font-size:12px;color:{_theme.css.TEXT_SECONDARY};font-family:monospace">'
-            f"Saved to: {saved_dir}</span>"
+            f'<span style="font-size:12px;color:{_theme.css.TEXT_SECONDARY}">'
+            f'<i class="fa fa-check" aria-hidden="true"></i> Saved &mdash; find it '
+            f"in History ({_path_html(saved_dir)})</span>"
         )
         self._result_dir_label.layout.display = ""
 

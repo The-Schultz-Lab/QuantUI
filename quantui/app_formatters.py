@@ -9,6 +9,12 @@ from typing import Any, Optional
 
 from quantui import theme as _theme
 
+# Font Awesome icon (as the app's buttons use), not an emoji (UX-31).
+_GPU_BADGE = (
+    f'<span style="color:{_theme.css.ACCENT_SUCCESS}">'
+    '<i class="fa fa-bolt" aria-hidden="true"></i> GPU</span>'
+)
+
 
 def _converged_color(converged: bool, *, usable: bool = True) -> str:
     """Colour of a "Converged" value.
@@ -68,9 +74,31 @@ def _esc(value: Any) -> str:
     return html.escape(str(value))
 
 
+# Digits that follow an element symbol (or a closing bracket) are counts.
+_FORMULA_COUNT = re.compile(r"(?<=[A-Za-z)\]])(\d+)")
+_SUBSCRIPT_DIGITS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
+
+def formula_html(formula: Any) -> str:
+    """:func:`display_formula` for HTML, counts as ``<sub>``: H<sub>2</sub>O.
+
+    One notation everywhere a formula is shown, matching the subscripted
+    point groups (C₂ᵥ) and irreps (a₁) beside it (UX-30).
+    """
+    return _FORMULA_COUNT.sub(r"<sub>\1</sub>", _esc(display_formula(formula)))
+
+
+def formula_unicode(formula: Any) -> str:
+    """:func:`display_formula` with Unicode subscripts (H₂O), for plain text
+    such as dropdown options, which cannot hold markup."""
+    return _FORMULA_COUNT.sub(
+        lambda m: m.group(1).translate(_SUBSCRIPT_DIGITS), display_formula(formula)
+    )
+
+
 def _formula_html(formula: Any) -> str:
-    """:func:`display_formula`, escaped for HTML."""
-    return _esc(display_formula(formula))
+    """:func:`display_formula`, escaped for HTML, counts subscripted."""
+    return formula_html(formula)
 
 
 def friendly_timestamp(ts: Any) -> str:
@@ -132,8 +160,10 @@ def _homo_lumo_gap_label(scf_variant: str | None) -> str:
 def _result_card_open(*, accent: str | None = None, extra_style: str = "") -> str:
     border = accent or _theme.css.ACCENT_SUCCESS_ALT
     style = (
-        f"background:{_theme.css.BG_PANEL};border:1px solid {_theme.css.BORDER};"
-        f"border-left:4px solid {border};padding:10px 14px;border-radius:4px;"
+        # A full 1 px border in the card's status colour, not a 4 px side
+        # stripe (UX-33).
+        f"background:{_theme.css.BG_PANEL};border:1px solid {border};"
+        f"padding:10px 14px;border-radius:4px;"
         f"margin:6px 0"
     )
     if extra_style:
@@ -288,10 +318,10 @@ def _result_extra_rows(get: Any) -> str:
     if bool(get("gpu_used", False)):
         _name = get("gpu_name")
         _device = (
-            f'<span style="color:{_theme.css.ACCENT_SUCCESS}">🚀 GPU</span>'
+            f"{_GPU_BADGE}"
             f' &mdash; <span style="font-family:monospace">{_esc(_name)}</span>'
             if _name
-            else f'<span style="color:{_theme.css.ACCENT_SUCCESS}">🚀 GPU</span>'
+            else _GPU_BADGE
         )
     else:
         _device = f'<span style="color:{_theme.css.TEXT_SECONDARY}">CPU</span>'
@@ -1657,7 +1687,7 @@ def format_reorg_result(r: Any) -> str:
 
 
 def slurm_history_marker(data: dict[str, Any]) -> str:
-    """Short History-list marker for a SLURM result, e.g. ``🖥 SLURM 812345·a2 ``.
+    """Short History-list marker for a SLURM result, e.g. ``[SLURM 812345·a2] ``.
 
     Empty for local results and for results saved before SLURM provenance
     was recorded.
@@ -1667,12 +1697,14 @@ def slurm_history_marker(data: dict[str, Any]) -> str:
     info = data.get("slurm") or {}
     job_id = info.get("job_id")
     attempt = info.get("attempt")
-    text = "🖥 SLURM"
+    # Plain text in brackets, like the calibration marker: dropdown options
+    # cannot hold icons, and the emoji read as decoration (UX-31).
+    text = "SLURM"
     if job_id:
         text += f" {job_id}"
         if attempt:
             text += f"·a{attempt}"
-    return text + " "
+    return f"[{text}] "
 
 
 def _slurm_provenance_row(data: dict[str, Any]) -> str:

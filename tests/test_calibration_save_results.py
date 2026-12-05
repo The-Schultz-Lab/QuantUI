@@ -314,7 +314,7 @@ class TestHistoryLabelMarker:
         from quantui import app_runflow
 
         src = inspect.getsource(app_runflow.refresh_results_browser)
-        # The 🔧 marker is rendered when calibration_run_id is present
-        # on the saved result.json.
+        # The "[calibration]" marker is rendered when calibration_run_id is
+        # present on the saved result.json.
         assert "calibration_run_id" in src
-        assert "🔧" in src or "calib_marker" in src
+        assert "[calibration]" in src and "calib_marker" in src

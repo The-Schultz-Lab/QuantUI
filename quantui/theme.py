@@ -30,7 +30,8 @@ TEXT_HEADING = "#000"
 TEXT_LABEL = "#444"
 TEXT_SECONDARY = "#555"
 TEXT_MUTED = "#666"
-TEXT_MUTED_LIGHT = "#777"
+# #777 was 4.28:1 on BG_PANEL (UI/UX review 2026-12-05, UX-24).
+TEXT_MUTED_LIGHT = "#6b6b6b"
 # Faint/subtle text clears WCAG AA 4.5:1 on BG_PANEL (audit UI-7; was
 # #888 at 3.4:1 and #94a3b8 at 2.5:1).
 TEXT_FAINT = "#707070"
@@ -42,7 +43,9 @@ TEXT_SLATE_DARK = "#475569"
 
 ACCENT_ERROR = "#b91c1c"
 ACCENT_ERROR_ALT = "#c00"
-ACCENT_SUCCESS = "#16a34a"
+# #16a34a gave the Run button 3.30:1 (white text) and success text 3.15:1
+# on BG_PANEL; #15803d clears 4.5:1 for both (UX-24).
+ACCENT_SUCCESS = "#15803d"
 ACCENT_SUCCESS_BG = "#f0fff0"
 ACCENT_SUCCESS_ALT = "#4caf50"
 ACCENT_WARNING = "#b45309"
@@ -217,6 +220,76 @@ def _accent_button_css() -> str:
         "{ background-color: var(--q-accent-error) !important; "
         "color: var(--q-page-bg) !important; "
         "border-color: var(--q-accent-error) !important; }\n"
+        f"{disabled_button_css()}"
+    )
+
+
+_ACCENT_MODS: Tuple[str, ...] = (
+    "mod-primary",
+    "mod-info",
+    "mod-success",
+    "mod-warning",
+    "mod-danger",
+)
+
+
+def disabled_button_css() -> str:
+    """A disabled accent button reads as disabled on every palette.
+
+    Opacity alone was not enough: a 60 % bright green on navy looked like an
+    ordinary muted green, so a disabled Run looked clickable (UI/UX review
+    2026-12-05, UX-25). Disabled accent buttons drop to the panel surface with
+    subtle text and a dashed border. ``:disabled`` adds a pseudo-class, so
+    these rules outrank the enabled accent rules above.
+    """
+    sel = ", ".join(
+        f".jupyter-button.{m}:disabled, button.jupyter-button.{m}:disabled"
+        for m in _ACCENT_MODS
+    )
+    return (
+        f"{sel} "
+        "{ background-color: var(--q-bg-panel) !important; "
+        "color: var(--q-text-subtle) !important; "
+        "border: 1px dashed var(--q-border-strong) !important; "
+        "opacity: 1 !important; box-shadow: none !important; "
+        "cursor: not-allowed !important; }\n"
+    )
+
+
+# Everything a keyboard user can land on. One rule, so every control shows
+# the same ring (UX-21: the old ring was the browser's 1 px default, the same
+# look as an open menu title, and the Theme select had none at all).
+_FOCUSABLE_SELECTORS: Tuple[str, ...] = (
+    ".jupyter-widgets button",
+    "button.jupyter-button",
+    ".jupyter-widgets select",
+    ".jupyter-widgets input",
+    ".jupyter-widgets textarea",
+    ".widget-dropdown select",
+    ".lm-TabBar-tab",
+    ".p-TabBar-tab",
+    ".lm-AccordionPanel-title",
+    ".jupyter-widget-Collapse-header",
+    ".p-Collapse-header",
+    "a",
+    "summary",
+    "[tabindex]",
+)
+
+
+def focus_ring_css() -> str:
+    """A visible keyboard focus ring (WCAG 2.4.7 / 2.4.11).
+
+    2 px in the palette's ``accent_info`` (>= 3:1 against both the panel and
+    page backgrounds on every palette; ``tests/test_theme_contrast.py``),
+    offset so it sits on the background rather than on the control's own
+    fill. ``:focus-visible`` keeps mouse clicks free of the ring.
+    """
+    sel = ", ".join(f"{s}:focus-visible" for s in _FOCUSABLE_SELECTORS)
+    return (
+        f"{sel} "
+        "{ outline: 2px solid var(--q-accent-info) !important; "
+        "outline-offset: 2px !important; }\n"
     )
 
 
@@ -378,12 +451,13 @@ def _widget_chrome_css() -> str:
         "border-color: var(--q-border) !important; }\n"
         f"{_neutral_button_css()}"
         f"{_accent_button_css()}"
+        f"{focus_ring_css()}"
         f"{slider_chrome_css()}"
         ".quantui-info-box "
         f"{{ background: {surface} !important; "
         "color: var(--q-text-body) !important; "
-        "border: 1px solid var(--q-border) !important; "
-        "border-left: 4px solid var(--q-accent-info) !important; "
+        # One thin accent border, no 4 px side stripe (UX-33).
+        "border: 1px solid var(--q-accent-info) !important; "
         "padding: 10px; border-radius: 5px; margin-bottom: 10px; }\n"
         ".quantui-info-box small "
         "{ color: var(--q-text-muted) !important; }\n"
@@ -488,8 +562,9 @@ def _midnight_palette() -> ThemePalette:
         text_secondary="#cbd5e1",
         text_muted="#94a3b8",
         text_muted_light="#94a3b8",
-        text_faint="#64748b",
-        text_subtle="#64748b",
+        # >= 4.5:1 on black (#64748b was 4.41:1; UX-24).
+        text_faint="#7c8aa0",
+        text_subtle="#7c8aa0",
         text_body="#e2e8f0",
         text_strong="#f1f5f9",
         text_slate="#94a3b8",
@@ -529,8 +604,9 @@ def _dark_blue_palette() -> ThemePalette:
         text_secondary="#a8c4e8",
         text_muted="#8fb0d9",
         text_muted_light="#7a9fcc",
-        text_faint="#6b8fbf",
-        text_subtle="#6b8fbf",
+        # >= 4.5:1 on bg_panel (#6b8fbf was 4.46:1; UX-24).
+        text_faint="#7a9fcc",
+        text_subtle="#7a9fcc",
         text_body="#d6e6ff",
         text_strong="#f0f6ff",
         text_slate="#8fb0d9",
@@ -570,8 +646,9 @@ def _hot_pink_palette() -> ThemePalette:
         text_secondary="#f9a8d4",
         text_muted="#f472b6",
         text_muted_light="#ec4899",
-        text_faint="#db2777",
-        text_subtle="#db2777",
+        # >= 4.5:1 on bg_panel (#db2777 was 3.47:1; UX-24).
+        text_faint="#e879b0",
+        text_subtle="#e879b0",
         text_body="#fce7f3",
         text_strong="#fff5f8",
         text_slate="#f472b6",
@@ -611,8 +688,9 @@ def _dark_maroon_palette() -> ThemePalette:
         text_secondary="#d4a8b8",
         text_muted="#b88898",
         text_muted_light="#a87888",
-        text_faint="#986878",
-        text_subtle="#986878",
+        # >= 4.5:1 on bg_panel (#986878 was 3.78:1; UX-24).
+        text_faint="#b0899a",
+        text_subtle="#b0899a",
         text_body="#f0d8e0",
         text_strong="#fff5f8",
         text_slate="#b88898",
@@ -658,6 +736,24 @@ def get_palette(palette_id: str) -> ThemePalette:
     return PALETTES.get(palette_id, PALETTES[DEFAULT_PALETTE_ID])
 
 
+LOGO_CLASS = "quantui-logo"
+
+
+def logo_css(palette: ThemePalette) -> str:
+    """Header logo backdrop: a soft light disc on dark palettes (UX-35).
+
+    The logo's blue core is drawn for light backgrounds; on navy it was a dim
+    dot. Light palettes need nothing.
+    """
+    if not palette.is_dark:
+        return f".{LOGO_CLASS} {{ background: none !important; }}\n"
+    return (
+        f".{LOGO_CLASS} {{ border-radius: 50% !important; background: "
+        "radial-gradient(circle at center, rgba(241,245,249,0.92) 0, "
+        "rgba(241,245,249,0.92) 30%, rgba(241,245,249,0) 62%) !important; }\n"
+    )
+
+
 def theme_css_block(palette_id: str) -> str:
     """Inject CSS custom properties for *palette_id*."""
     palette = get_palette(palette_id)
@@ -666,7 +762,7 @@ def theme_css_block(palette_id: str) -> str:
     merged.update(palette.jupyterlab_variables())
     lines = [f"  {k}: {v};" for k, v in merged.items()]
     vars_block = "\n".join(lines)
-    chrome = _widget_chrome_css()
+    chrome = _widget_chrome_css() + logo_css(palette)
     css_text = ":root {\n" f"{vars_block}\n" "}\n" f"{chrome}"
     return theme_injection_html(css_text)
 
@@ -798,7 +894,11 @@ __all__ = [
     "TEXT_SUBTLE",
     "ThemePalette",
     "css",
+    "disabled_button_css",
+    "focus_ring_css",
     "frame_viewer_html",
+    "LOGO_CLASS",
+    "logo_css",
     "get_palette",
     "plotly_colors",
     "theme_css_block",

@@ -655,7 +655,11 @@ def on_charge_mult_apply(app: Any, btn: Any = None) -> None:
         return
     app.charge_si.value = suggestion.charge
     app.mult_si.value = suggestion.multiplicity
-    if suggestion.multiplicity > 1 and app.method_dd.value == "RHF":
+    if (
+        suggestion.multiplicity > 1
+        and app.method_dd.value == "RHF"
+        and "UHF" in app.method_dd.options  # a course preset may omit it
+    ):
         app.method_dd.value = "UHF"
     if getattr(app, "_molecule", None) is not None:
         app._molecule.charge = suggestion.charge
@@ -1800,7 +1804,7 @@ def _refresh_seed_options(
                 n_imag = sum(1 for f in ir.get("frequencies_cm1") or [] if f < 0)
                 imag_note = f", {n_imag} imag" if n_imag else ""
                 label = (
-                    f"📈 Freq · {data['formula']}  "
+                    f"Freq · {data['formula']}  "
                     f"{data['method']}/{data['basis']}{imag_note}  —  {ts}"
                 )
                 options.append((label, f"{FREQ_SEED_PREFIX}{d}"))
@@ -2118,7 +2122,7 @@ def on_preopt_preview(app: Any, btn: Any = None) -> None:
     app.preopt_reset_btn.disabled = True
     app.preopt_preview_box.layout.display = ""
     app.preopt_preview_status.value = _preopt_small(
-        "⏳ Pre-optimizing — watch it relax below…"
+        "Pre-optimizing — watch it relax below…"
     )
     try:
         app._activity_begin("Previewing pre-optimization…", kind="ui")
@@ -2452,16 +2456,19 @@ def on_copy_results_path(app: Any, btn: Any) -> None:
     display(Javascript(f"navigator.clipboard.writeText('{path_str}')"))
     # The kernel cannot see whether the browser allowed the clipboard write
     # (it needs a secure context), so do not claim success outright.
+    from quantui.utils import path_html
+
     app.results_path_lbl.value = (
-        '<span style="color:#22c55e;font-size:13px">'
-        f"Copied to clipboard (if the browser allowed it): {html.escape(str(p))}"
+        f'<span style="color:{_theme.css.ACCENT_SUCCESS};font-size:13px">'
+        f"Copied to clipboard (if the browser allowed it): {path_html(p)}"
         "</span>"
     )
 
     def _reset() -> None:
         time.sleep(3)
         app.results_path_lbl.value = (
-            f'<span style="font-size:13px;color:{_theme.css.TEXT_SLATE}">{p}</span>'
+            f'<span style="font-size:13px;color:{_theme.css.TEXT_SLATE}">'
+            f"{path_html(p)}</span>"
         )
 
     try:
@@ -3593,6 +3600,7 @@ def refresh_results_browser(app: Any) -> None:
         return
     from quantui.app_formatters import (
         display_formula,
+        formula_unicode,
         friendly_timestamp,
         slurm_history_marker,
     )
@@ -3601,10 +3609,11 @@ def refresh_results_browser(app: Any) -> None:
         entry_date,
         refresh_history_facet_options,
     )
+    from quantui.utils import path_html
 
     app.results_path_lbl.value = (
         f'<span style="font-size:13px;color:{_theme.css.TEXT_SLATE}">'
-        f"{app._get_results_dir()}</span>"
+        f"{path_html(app._get_results_dir())}</span>"
     )
     dirs = list_results()
     if not dirs:
@@ -3624,7 +3633,7 @@ def refresh_results_browser(app: Any) -> None:
             # can tell them apart from user-initiated calcs. The marker
             # comes from result.json's ``calibration_run_id`` extras field
             # written by the worker.
-            calib_marker = "🔧 " if data.get("calibration_run_id") else ""
+            calib_marker = "[calibration] " if data.get("calibration_run_id") else ""
             # SLURM batch results carry job id + attempt.
             slurm_marker = slurm_history_marker(data)
             formula = display_formula(data.get("formula", "?"))
@@ -3632,7 +3641,7 @@ def refresh_results_browser(app: Any) -> None:
             basis = data.get("basis", "?")
             label = (
                 f"{friendly_timestamp(ts)}  ·  [{calc_badge}]  "
-                f"{calib_marker}{slurm_marker}{formula}  "
+                f"{calib_marker}{slurm_marker}{formula_unicode(formula)}  "
                 f"{method}/{basis}"
             )
             entries.append(

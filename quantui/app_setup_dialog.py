@@ -14,20 +14,20 @@ the dialog and shows the Calculate tab's run panel, where the live output and
 any "not started — please fix …" message appear.
 
 Opened from Calculate → "Set up calculation…" in the menu bar and from the
-"Set up in a dialog" button above Calculation Setup on the Calculate tab.
+"Open in dialog" button in the Calculation Setup heading on the Calculate tab.
 Closed by its Close / Done buttons, Esc, or a click on the backdrop
 (``app_menubar.MENUBAR_JS``).
 """
 
 from __future__ import annotations
 
-import html as _html
 import logging
 from typing import Any, Optional, Tuple
 
 import ipywidgets as widgets
 
 from quantui import theme as _theme
+from quantui.app_formatters import formula_html
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +116,7 @@ def _title_html(app: Any) -> str:
     mol = getattr(app, "_molecule", None)
     what = (
         f' — <span style="color:{_theme.css.TEXT_SECONDARY};font-weight:400">'
-        f"{_html.escape(mol.get_formula())}</span>"
+        f"{formula_html(mol.get_formula())}</span>"
         if mol is not None
         else ""
     )
@@ -136,7 +136,7 @@ def _run_tip(app: Any) -> str:
 
 
 def build_setup_dialog(app: Any, *, layout_fn: Any, enabled: bool = True) -> None:
-    """Build the overlay and the Calculate tab's "Set up in a dialog" button.
+    """Build the overlay and the Calculate tab's "Open in dialog" button.
 
     Must run after ``_assemble_tabs`` built ``_calculate_tab_panel``.
     """
@@ -175,12 +175,12 @@ def build_setup_dialog(app: Any, *, layout_fn: Any, enabled: bool = True) -> Non
         tooltip="Close the dialog; the settings are kept",
         layout=layout_fn(width="90px", height="34px"),
     )
+    # One line (UX-13): it ran to two before.
     app._sd_hint = widgets.HTML(
         f'<div style="font-size:12px;color:{_theme.css.TEXT_SUBTLE};'
-        'max-width:560px;line-height:1.35">'
-        "Settings here are the Calculate tab's own: nothing is lost on close. "
-        "Running closes the dialog and shows the live output. To pick scan "
-        "atoms by clicking the structure, close the dialog first.</div>"
+        'line-height:1.35">'
+        "Changes apply to the Calculate tab. To pick atoms in the viewer, "
+        "close the dialog first.</div>"
     )
     foot = widgets.HBox(
         [app._sd_run_btn, app._sd_done_btn, app._sd_hint],
@@ -213,26 +213,33 @@ def build_setup_dialog(app: Any, *, layout_fn: Any, enabled: bool = True) -> Non
     )
     app._sd_placeholder.add_class(PLACEHOLDER_CLASS)
 
-    # "Set up in a dialog" above Calculation Setup on the Calculate tab.
+    # "Open in dialog" in the Calculation Setup heading row. It used to float
+    # above the section with a negative margin that clipped its border
+    # (UX-12). The row is part of the panel, so it moves into the dialog
+    # with it, where it is hidden: the dialog's own title says the same
+    # (UX-13).
     app._sd_open_btn = widgets.Button(
-        description="Set up in a dialog",
+        description="Open in dialog",
         icon="window-maximize",
         tooltip="Open Calculation Setup in a larger dialog (Esc closes it)",
-        layout=layout_fn(width="170px", height="28px"),
-    )
-    app._sd_open_row = widgets.HBox(
-        [app._sd_open_btn],
-        layout=layout_fn(justify_content="flex-end", margin="8px 0 -6px"),
+        layout=layout_fn(width="150px", height="28px", margin="0"),
     )
     setup = getattr(app, "calc_setup_panel", None)
     host = _find_parent(getattr(app, "_calculate_tab_panel", None), setup)
-    if enabled and host is not None:
-        box, idx = host
-        kids = list(box.children)
-        kids.insert(idx, app._sd_open_row)
-        box.children = tuple(kids)
+    heading = _setup_heading(setup)
+    if enabled and setup is not None and host is not None and heading is not None:
+        heading.layout.flex = "1 1 auto"
+        app._sd_open_row = widgets.HBox(
+            [heading, app._sd_open_btn],
+            layout=layout_fn(align_items="center", gap="12px", width="100%"),
+        )
+        kids = list(setup.children)
+        kids[kids.index(heading)] = app._sd_open_row
+        setup.children = tuple(kids)
     else:
-        app._sd_open_row.layout.display = "none"
+        app._sd_open_row = widgets.HBox(
+            [app._sd_open_btn], layout=layout_fn(display="none")
+        )
 
     # ── Wiring ────────────────────────────────────────────────────────────
     app._sd_open_btn.on_click(lambda _b: open_setup_dialog(app))
@@ -244,6 +251,14 @@ def build_setup_dialog(app: Any, *, layout_fn: Any, enabled: bool = True) -> Non
     if isinstance(run_btn, widgets.Button):
         run_btn.observe(safe(lambda _ch: sync_run_button(app)), names="disabled")
     sync_run_button(app)
+
+
+def _setup_heading(setup: Any) -> Any:
+    """The "Calculation Setup" heading widget at the top of the panel."""
+    for child in getattr(setup, "children", ()) or ():
+        if isinstance(child, widgets.HTML) and "Calculation Setup" in child.value:
+            return child
+    return None
 
 
 def sync_run_button(app: Any) -> None:

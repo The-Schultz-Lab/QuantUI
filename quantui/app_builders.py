@@ -201,6 +201,27 @@ def build_status_panel(
         cross = f'<span style="color:{_theme.css.ACCENT_ERROR}">&#10007;</span>'
         return (tick if flag else cross) + (" " + extra if extra else "")
 
+    # Optional parts a lab machine usually lacks (GPU, PyFock) get a neutral
+    # chip, not a red cross: a missing extra is not a fault (UX-27). Install
+    # hints sit behind a disclosure for instructors.
+    def _optional(flag: bool, extra: str = "", details: str = "") -> str:
+        if flag:
+            return _ok(True, extra)
+        chip = (
+            f'<span style="display:inline-block;padding:0 8px;border-radius:10px;'
+            f"border:1px solid {_theme.css.BORDER};color:{_theme.css.TEXT_SECONDARY};"
+            'font-size:12px">Not installed (optional)</span>'
+        )
+        if details:
+            chip += (
+                '<details style="margin-top:2px;font-size:12px">'
+                f'<summary style="cursor:pointer;color:{_theme.css.TEXT_SECONDARY}">'
+                "Details for instructors</summary>"
+                f'<div style="color:{_theme.css.TEXT_SUBTLE};margin-top:2px">'
+                f"{details}</div></details>"
+            )
+        return chip
+
     env_badge = (
         f'&nbsp;&nbsp;<code style="font-size:12px;background:{_theme.css.SURFACE_MUTED_BG};'
         f'padding:1px 5px;border-radius:3px;color:{_theme.css.TEXT_BODY}">{_html.escape(env)}</code>'
@@ -247,9 +268,14 @@ def build_status_panel(
                 )
             return cell
         detail = reason if reason else "not installed or no CUDA device"
-        return _ok(
-            False,
-            f'&mdash; <span style="font-size:12px">{_html.escape(str(detail))}</span>',
+        from quantui.gpu_offload import _REASON_NOT_INSTALLED
+
+        if detail == _REASON_NOT_INSTALLED or not reason:
+            return _optional(False, details=_html.escape(str(detail)))
+        # Installed but not in use (switched off, no device): say so plainly.
+        return (
+            f'<span style="color:{_theme.css.TEXT_SECONDARY}">Not in use</span> '
+            f'&mdash; <span style="font-size:12px">{_html.escape(str(detail))}</span>'
         )
 
     def _render_status(gpu_state: Any) -> str:
@@ -263,25 +289,29 @@ def build_status_panel(
             ),
             (
                 "PyFock (Windows SP)",
-                _ok(
+                _optional(
                     pyfock_available,
-                    "&mdash; Phase-1 PBE" if pyfock_available else "&mdash; optional",
+                    "&mdash; Phase-1 PBE",
+                    "PyFock is a second quantum engine for native Windows "
+                    "(single points). Install with "
+                    "<code>pip install 'quantui[pyfock]'</code>.",
                 ),
             ),
             ("ASE (structure I/O, opt.)", _ok(ase_available)),
-            ("PubChem search", _ok(pubchem_available)),
+            ("PubChem search", _optional(pubchem_available)),
             ("3D viewer (py3Dmol)", _ok(visualization_available)),
             ("GPU offload (gpu4pyscf)", _gpu_cell(gpu_state)),
             ("CPU cores / Memory", f"<b>{cores}</b> cores / <b>{mem}</b>"),
         ]
+        # Labels on one line (they wrapped: "PyFock (Windows / SP)").
         rows = "".join(
-            f'<tr><td style="padding:3px 16px 3px 0;color:{_theme.css.TEXT_SLATE};font-size:13px">'
+            f'<tr><td style="padding:3px 16px 3px 0;color:{_theme.css.TEXT_SLATE};'
+            'font-size:13px;white-space:nowrap;vertical-align:top">'
             f'{k}</td><td style="font-size:13px">{v}</td></tr>'
             for k, v in items
         )
         return (
             f'<div style="background:{_theme.css.BG_PANEL};border:1px solid {_theme.css.BORDER};'
-            "border-left:4px solid #3b82f6;"
             'padding:12px 16px;border-radius:6px;margin:4px 0 8px">'
             f'<div style="font-weight:600;font-size:14px;color:{_theme.css.TEXT_STRONG}">'
             f"QuantUI {quantui.__version__}"
@@ -562,10 +592,8 @@ def build_status_panel(
         layout=layout_fn(
             margin="8px 0 8px 0",
             padding="12px 16px",
-            border_top=f"1px solid {_theme.css.BORDER}",
-            border_right=f"1px solid {_theme.css.BORDER}",
-            border_bottom=f"1px solid {_theme.css.BORDER}",
-            border_left=f"4px solid {_theme.css.TEXT_SUBTLE}",
+            # One thin border, no side stripe (UX-33).
+            border=f"1px solid {_theme.css.BORDER}",
         ),
     )
 
@@ -970,7 +998,7 @@ def build_history_section(
     # History population (loads every saved result) is deferred to a background
     # task after the UI paints — see app._start_deferred_startup_tasks. Show a
     # placeholder until then.
-    app.past_dd.options = [("⏳ loading saved results…", "")]
+    app.past_dd.options = [("Loading saved results…", "")]
     app._refresh_perf_stats()
 
 
@@ -1253,7 +1281,7 @@ def build_shared_widgets(
         # loaded; _sync_spin_helper shows it and preselects the metal.
         layout=layout_fn(display="none"),
     )
-    app.spin_helper_box.set_title(0, "🧲 Spin-state helper (metal complexes)")
+    app.spin_helper_box.set_title(0, "Spin-state helper (metal complexes)")
     app.spin_helper_box.selected_index = None  # collapsed by default
     # Classical (MMFF/UFF) pre-optimization is an explicit, transparent tool —
     # Preview → Keep/Revert — NOT a silent checkbox baked into the run. This
@@ -2099,6 +2127,9 @@ def build_welcome_header(app: Any, *, layout_fn: Any = None) -> None:
         width=44,
         height=44,
     )
+    # Dark palettes put a soft light disc behind it (theme.logo_css): the
+    # blue core read as a dim dot on navy (UX-35).
+    app._welcome_logo.add_class(_theme.LOGO_CLASS)
 
     # Text-only HTML. ``_welcome_html`` is kept as a pure HTML widget so
     # ``app_runflow.on_exit_clicked`` can still ``.value = ...`` it with
@@ -2739,7 +2770,8 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     # _on_vib_export_animation: plotlymol3d is preferred for export quality,
     # py3Dmol is the fallback when plotlymol3d isn't installed.
     app._vib_export_btn = widgets.Button(
-        description="⬇ Export Animation",
+        description="Export Animation",
+        icon="download",
         tooltip=(
             "Save the current vibrational mode as a self-contained HTML "
             "file (PlotlyMol preferred for export quality; py3Dmol "
@@ -4271,7 +4303,7 @@ def build_compare_section(app: Any, *, layout_fn: Any, rdkit_available: bool) ->
 
     # Deferred to a background startup task (loads every saved result) — see
     # app._start_deferred_startup_tasks. Placeholder until then.
-    app.compare_select.options = [("⏳ loading saved results…", "")]
+    app.compare_select.options = [("Loading saved results…", "")]
     from quantui.app_runflow import sync_compare_controls
 
     app.compare_select.on_change(lambda: sync_compare_controls(app))

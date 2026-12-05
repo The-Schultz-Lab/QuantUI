@@ -27,7 +27,11 @@ and the footer. The 3D highlight is the measurement overlay
 With the layout on, this viewer is the only 3D structure viewer: the
 Calculate tab's own viewer is hidden, and its two click tools (Edit Structure,
 PES scan atom picking) pick on this viewer through an explicit pick mode
-(``app_pick_mode``) with a banner at the top of the pane.
+(``app_pick_mode``) with a banner at the top of the pane. The Results tab's
+viewer is hidden too, and the Populations, Vibrational and Isosurface panels
+show their 3D view in the pane instead of a viewer of their own
+(``app_pane_views``). Before any structure exists the pane shows one line and
+a Load molecule button instead of its controls.
 
 The layout can be switched off (System Settings → Workspace layout,
 ``ui.workspace_layout``); the viewer block then sits at the top of the
@@ -44,6 +48,7 @@ from typing import Any, Dict, Optional, Sequence
 import ipywidgets as widgets
 
 from quantui import theme as _theme
+from quantui.app_formatters import formula_html
 from quantui.app_measurement import MEASURE_INBOX_CLASS
 from quantui.app_pick_mode import (
     PICK_BANNER_CSS,
@@ -90,6 +95,10 @@ _PICK_BADGE_BG = "#FFEA00"
 
 # The pane holds the viewer frame plus a little padding.
 _PANE_WIDTH_PX = WORKSPACE_VIEWER_WIDTH + 24
+# Narrow (stacked) layout: the pane body shows the viewer plus this much
+# before it scrolls inside itself.
+_NARROW_BODY_EXTRA_PX = 40
+EMPTY_CLASS = "quantui-ws-empty"
 
 WORKSPACE_CSS = f"""
 /* Two-pane workspace (app_workspace) ------------------------------------ */
@@ -112,6 +121,9 @@ WORKSPACE_CSS = f"""
     gap: 16px;
 }}
 .{PANE_CLASS} {{
+    /* The pane comes after the tabs in the DOM, so the keyboard reaches the
+       tabs first (UX-26); it is still drawn on the left. */
+    order: -1;
     flex: 0 0 {_PANE_WIDTH_PX}px;
     width: {_PANE_WIDTH_PX}px;
     max-width: 100%;
@@ -168,13 +180,30 @@ WORKSPACE_CSS = f"""
         max-height: none;
         overflow: visible;
     }}
-    .{PANE_CLASS} > .{BLOCK_CLASS},
-    .{PANE_CLASS} .{BODY_CLASS} {{
+    .{PANE_CLASS} > .{BLOCK_CLASS} {{
         overflow: visible !important;
+    }}
+    /* Compact pane: the viewer shows, measurement and the atom list scroll
+       inside the pane, so the tabs start near the top of the window instead
+       of 540-1000 px down (UX-9). */
+    .{PANE_CLASS} .{BODY_CLASS} {{
+        max-height: {WORKSPACE_VIEWER_HEIGHT + _NARROW_BODY_EXTRA_PX}px;
+        overflow-y: auto !important;
     }}
     .{MAIN_CLASS} {{
         /* flex-basis 0 in a column would collapse the tabs to zero height. */
         flex: 0 0 auto;
+    }}
+    /* Tab labels keep their full width ("System Settings" was clipped);
+       the bar scrolls sideways instead. */
+    .{MAIN_CLASS} .lm-TabBar-content, .{MAIN_CLASS} .p-TabBar-content {{
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+    }}
+    .{MAIN_CLASS} .lm-TabBar-tab, .{MAIN_CLASS} .p-TabBar-tab {{
+        flex: 0 0 auto !important;
+        min-width: max-content !important;
     }}
 }}
 .{TOOLBAR_CLASS} .widget-toggle-buttons .widget-toggle-button {{
@@ -517,7 +546,7 @@ def footer_html(app: Any) -> str:
         tag = {"result": "result", "input": "input"}.get(str(source), "")
         parts.append(
             f'<span><b style="color:{_theme.css.TEXT_STRONG}">'
-            f"{_html.escape(mol.get_formula())}</b> · {n} atom"
+            f"{formula_html(mol.get_formula())}</b> · {n} atom"
             f"{'s' if n != 1 else ''} · charge {int(getattr(mol, 'charge', 0))} · "
             f"mult {int(getattr(mol, 'multiplicity', 1))}"
             + (
@@ -555,12 +584,12 @@ def caption_html(app: Any) -> str:
         text = "No structure yet — load a molecule on the Calculate tab."
     elif pick_mode_active(app):
         text = (
-            f"Input structure <b>{_html.escape(mol.get_formula())}</b>, as set up "
+            f"Input structure <b>{formula_html(mol.get_formula())}</b>, as set up "
             "on the Calculate tab."
         )
     elif source == "input":
         text = (
-            f"Input structure <b>{_html.escape(mol.get_formula())}</b> — run a "
+            f"Input structure <b>{formula_html(mol.get_formula())}</b> — run a "
             "calculation to analyse it."
         )
     else:
@@ -669,10 +698,43 @@ def build_workspace(app: Any, *, layout_fn: Any, enabled: bool = True) -> None:
         ]
     )
 
+    # Empty state (UX-10): before any structure, one line and one action
+    # instead of a toolbar, measurement panel and atom list with nothing to
+    # act on.
+    app._ws_empty_load_btn = widgets.Button(
+        description="Load molecule…",
+        icon="flask",
+        button_style="info",
+        tooltip="Pick a molecule from the library, paste XYZ or search online",
+        layout=layout_fn(width="150px"),
+    )
+    app._ws_empty = widgets.VBox(
+        [
+            widgets.HTML(
+                f'<div style="font-size:13px;color:{_theme.css.TEXT_SECONDARY};'
+                'margin:4px 0 8px">Load a molecule to see it here.</div>'
+            ),
+            app._ws_empty_load_btn,
+        ],
+        layout=layout_fn(display="none", padding="12px 4px"),
+    )
+    app._ws_empty.add_class(EMPTY_CLASS)
+
     # The block that moves between the pane and the Analysis tab.
     # Head (toolbar + caption) stays put in the pane; the body scrolls.
     build_pick_banner(app, layout_fn=layout_fn)
-    app._ws_head = widgets.VBox([app._ws_toolbar, app._ws_caption, app._ws_pick_banner])
+    from quantui.app_pane_views import build_pane_views
+
+    build_pane_views(app, layout_fn=layout_fn)
+    app._ws_head = widgets.VBox(
+        [
+            app._ws_toolbar,
+            app._ws_caption,
+            app._ws_empty,
+            app._ws_pick_banner,
+            app._pv_banner,
+        ]
+    )
     app._ws_head.add_class(HEAD_CLASS)
     app._ws_body = widgets.VBox([app._ana_viewer_row, app._ws_atom_box])
     app._ws_body.add_class(BODY_CLASS)
@@ -698,6 +760,7 @@ def build_workspace(app: Any, *, layout_fn: Any, enabled: bool = True) -> None:
         safe(lambda ch: on_labels_toggled(app, ch)), names="value"
     )
     app._ws_reset_btn.on_click(lambda _b: on_reset_view(app))
+    app._ws_empty_load_btn.on_click(lambda _b: _open_molecule_input(app))
     app._ws_atom_clear_btn.on_click(lambda _b: on_clear_selection(app))
     layout_cb = getattr(app, "workspace_layout_cb", None)
     if layout_cb is not None:
@@ -752,7 +815,8 @@ def apply_workspace_layout(app: Any, enabled: bool, *, rerender: bool = True) ->
     if enabled:
         panel.children = tuple(kids)
         app._ws_pane.children = (block,)
-        app._ws_row.children = (app._ws_pane, app._ws_main)
+        # Tabs first in the DOM (keyboard order); CSS draws the pane left.
+        app._ws_row.children = (app._ws_main, app._ws_pane)
     else:
         app._ws_pane.children = ()
         app._ws_row.children = (app._ws_main,)
@@ -763,7 +827,13 @@ def apply_workspace_layout(app: Any, enabled: bool, *, rerender: bool = True) ->
     app._ws_enabled = bool(enabled)
     app._ws_caption.layout.display = "" if enabled else "none"
     _show_calc_viewer(app, not enabled)
+    _place_lighting(app, in_toolbar=enabled)
+    _show_results_viewer(app, not enabled, render=rerender)
+    from quantui.app_pane_views import apply_pane_views_layout
+
+    apply_pane_views_layout(app, enabled)
     refresh_banner(app)
+    _sync_empty_state(app)
     if not rerender:
         return
     if not enabled and getattr(app, "_ws_source", None) == "input":
@@ -787,12 +857,111 @@ def apply_workspace_layout(app: Any, enabled: bool, *, rerender: bool = True) ->
         app._refresh_calc_mol_viewer()
 
 
+def _open_molecule_input(app: Any) -> None:
+    from quantui.app_menubar import open_molecule_input
+
+    open_molecule_input(app, 0)
+
+
+def _place_lighting(app: Any, *, in_toolbar: bool) -> None:
+    """Lighting sits next to the viewer it changes (UX-11).
+
+    In the pane's toolbar with the workspace on; back beside the style
+    dropdown on the Calculate tab with it off. Not moved when it does not
+    apply (PlotlyMol not installed: it is hidden where it is).
+    """
+    dd = getattr(app, "viz_lighting_dd", None)
+    toolbar = getattr(app, "_ws_toolbar", None)
+    home = getattr(app, "viz_controls_box", None)
+    if not isinstance(dd, widgets.Widget) or toolbar is None or home is None:
+        return
+    if dd.layout.visibility == "hidden":
+        return
+    _drop_child(toolbar, dd)
+    _drop_child(home, dd)
+    if in_toolbar:
+        toolbar.children = tuple(toolbar.children) + (dd,)
+    else:
+        home.children = tuple(home.children) + (dd,)
+
+
+def _results_viewer_column(app: Any) -> Any:
+    """The Results tab box that holds its own 3D viewer, or None."""
+    from quantui.app_setup_dialog import _find_parent
+
+    hit = _find_parent(
+        getattr(app, "results_tab_panel", None),
+        getattr(app, "result_viz_output", None),
+    )
+    return hit[0] if hit is not None else None
+
+
+def results_viewer_shown(app: Any) -> bool:
+    """False while the pane is the one viewer (the Results tab has none)."""
+    return not workspace_enabled(app)
+
+
+def _show_results_viewer(app: Any, shown: bool, *, render: bool = True) -> None:
+    """The Results tab's own viewer duplicated the pane (UX-7).
+
+    With the workspace on, the whole column is hidden and emptied (one WebGL
+    context fewer); with it off it comes back, redrawn with the result the
+    pane was showing.
+    """
+    column = _results_viewer_column(app)
+    out = getattr(app, "result_viz_output", None)
+    if column is not None:
+        column.layout.display = "" if shown else "none"
+    if not isinstance(out, widgets.Output):
+        return
+    if not shown:
+        app._clear_output_widget(out)
+        return
+    mol = _viewed_molecule(app)
+    if not render or mol is None or getattr(app, "_ws_source", None) != "result":
+        return
+    import quantui.app as _app_mod
+    from quantui.app_visualization import show_result_3d
+
+    render_fn = getattr(_app_mod, "_render_molecule_html", None)
+    if render_fn is not None:
+        show_result_3d(app, mol, None, render_html_fn=render_fn)
+
+
+def _sync_empty_state(app: Any) -> None:
+    """Viewer controls only once there is a structure to act on (UX-10).
+
+    The viewer Output itself is never hidden (an empty one takes no room,
+    and a 3D viewer must not start inside a hidden box); the toolbar,
+    measurement panel and atom list are.
+    """
+    if not _has_workspace(app):
+        return
+    has_mol = _viewed_molecule(app) is not None
+    show = "" if has_mol else "none"
+    for w in (
+        getattr(app, "_ws_toolbar", None),
+        getattr(app, "_measure_panel", None),
+        getattr(app, "_ws_atom_box", None),
+    ):
+        if isinstance(w, widgets.Widget):
+            w.layout.display = show
+    empty = getattr(app, "_ws_empty", None)
+    if isinstance(empty, widgets.Widget):
+        empty.layout.display = (
+            "" if (workspace_enabled(app) and not has_mol) else "none"
+        )
+    caption = getattr(app, "_ws_caption", None)
+    if isinstance(caption, widgets.Widget):
+        caption.layout.display = "" if (workspace_enabled(app) and has_mol) else "none"
+
+
 def _show_calc_viewer(app: Any, shown: bool) -> None:
     """Show or hide the Calculate tab's own 3D viewer and its controls.
 
     Hidden (workspace on) it is also emptied, so no second live viewer holds
     a tool's click wiring; the style dropdown is hidden too (the pane's
-    toolbar is linked to it). Lighting stays: it is not in the toolbar.
+    toolbar is linked to it, and Lighting moves into that toolbar).
     """
     display = "" if shown else "none"
     for name in ("viz_output", "_mol_calc_png_status", "viz_backend_toggle"):
@@ -863,6 +1032,12 @@ def render_viewer(app: Any, molecule: Any = None, *, keep_picks: bool) -> bool:
     chosen = app._resolve_backend(VizTask.ANALYSIS_STRUCTURE_VIEW)
     if chosen is None:
         return False
+    if pick_mode_active(app):
+        # A Calculate tool picks on the structure: a panel's viewer (charges,
+        # vibration, surface) gives the pane back first.
+        from quantui.app_pane_views import show_structure
+
+        show_structure(app, rerender=False)
     with _viz_render_event(app, task="analysis_structure_view", backend=str(chosen)):
         html = render_fn(
             mol,
@@ -915,7 +1090,10 @@ def show_input_preview(app: Any, *, force: bool = False) -> None:
 
 def on_result_shown(app: Any) -> None:
     """``show_result_3d`` drew a result into the viewer."""
+    from quantui.app_pane_views import reset_for_new_result
+
     app._ws_source = "result"
+    reset_for_new_result(app)  # a panel's viewer gives the pane back
     refresh_workspace(app)
 
 
@@ -944,6 +1122,10 @@ def refresh_footer(app: Any) -> None:
     footer = getattr(app, "_ws_footer", None)
     if isinstance(footer, widgets.HTML):
         footer.value = footer_html(app)
+    # Screen readers hear a run start, finish or fail (app_a11y live region).
+    from quantui.app_a11y import announce_job_state
+
+    announce_job_state(app, *job_state(app))
 
 
 def _refresh_atom_list(app: Any) -> None:
@@ -974,6 +1156,7 @@ def refresh_workspace(app: Any) -> None:
     if not _has_workspace(app):
         return
     app._ws_caption.value = caption_html(app)
+    _sync_empty_state(app)
     _refresh_atom_list(app)
     refresh_footer(app)
 

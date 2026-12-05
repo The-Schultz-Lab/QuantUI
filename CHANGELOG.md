@@ -7,6 +7,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- **Course preset for instructors.** An optional preset trims the Method and
+  Basis Set lists on the Calculate tab (e.g. only RHF and B3LYP with STO-3G
+  and 6-31G\*). Set it with `QUANTUI_COURSE_METHODS` /
+  `QUANTUI_COURSE_BASIS_SETS`, a JSON file named by `QUANTUI_COURSE_PRESET`,
+  or a `course` section in the settings file. Full lists by default; unknown
+  names are ignored with a log warning; students see a one-line note. See
+  `docs/course-preset.md`.
+
 ### Changed
 
 - **Frequency calculations optimize the geometry first by default.**
@@ -63,6 +73,56 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   Running…, Done, Done — with warnings, Failed); the chip no longer drops back
   to "Idle" after a run, and it is no longer a button.
 
+- **One 3D viewer with the workspace.** The Populations, Vibrational and
+  Isosurface panels show their 3D view in the workspace pane instead of a
+  viewer of their own: opening the panel, choosing a mode or generating a
+  surface puts it in the pane, with a "Showing … — Back to structure" banner.
+  The Results tab no longer repeats the pane's viewer. For orbitals, "Keep
+  the surface here" shows the surface in its panel next to the plain
+  structure in the pane. With the workspace turned off, every panel keeps its
+  own viewer as before.
+- **Analysis opens one panel.** Only the main panel for the result is
+  expanded; the others stay collapsed with their titles visible (a Frequency
+  result was a 6,600 px page).
+- **Workspace pane before a molecule** shows "Load a molecule to see it here"
+  and a Load molecule button instead of an empty toolbar, measurement panel
+  and atom list.
+- **Narrow windows (< 1100 px):** the stacked pane shows the viewer and
+  scrolls the rest inside itself, so the tabs start much higher; tab labels
+  are no longer clipped (the tab bar scrolls sideways).
+- **Lighting** moved into the pane's view toolbar, next to the viewer it
+  changes.
+- **Setup dialog:** "Open in dialog" sits in the Calculation Setup heading
+  (it was clipped and floating), the heading is not repeated inside the
+  dialog, and the footer note is one line.
+- **Small molecules fill the viewer** when they open (water was a dot in the
+  middle of the viewer).
+- **Formulas are subscripted** (H₂O) in the molecule summary, the workspace
+  pane, the Results cards, the setup dialog title, the Analysis heading and
+  History; vibrational-mode labels use a₁ like the mode table.
+- **No absolute paths in student views:** "Saved — find it in History"
+  with a short path (`results/…`, `~/…`); the full path is in its tooltip and
+  Copy path still copies it. History and the Files tab do the same.
+- **System Settings:** optional parts that are not installed (GPU offload,
+  PyFock, online search) show a neutral "Not installed (optional)" chip
+  instead of a red cross, with install hints under "Details for
+  instructors"; labels no longer wrap.
+- **Menu wording:** Results → Analysis panels use the panel titles
+  ("Energy-level Diagram", "Orbital Isosurface"); unavailable items say
+  "Available after: Single Point, Geometry Opt" (no more "a NMR").
+- **Icons, not emoji,** for status in the UI (GPU badge, loading and
+  rendering messages, Export Animation, History markers `[SLURM …]` and
+  `[calibration]`, folders in Files shown as `name/`).
+- **Theme colours** replace hard-coded light-theme text colours in the 3D
+  viewer and orbital modules (rendering and error messages, frame-stepper
+  buttons).
+- **Cards** (descriptor cards, result cards, info boxes, System Settings)
+  have a thin full border instead of a 4 px side stripe.
+- **Logo** sits on a soft light disc in dark palettes, so it no longer
+  reads as a dim dot.
+- **Help → Using the menus** describes keyboard use (focus ring, skip link,
+  arrow keys in menus).
+
 ### Fixed
 
 - The run status line next to Cancel wraps instead of being cut off at the
@@ -77,6 +137,33 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   shown in the error colour; the atom table is greyed out with a note while
   it does not match the text, and a successful load fills it with the loaded
   molecule.
+
+### Accessibility
+
+- **Visible keyboard focus.** One `:focus-visible` rule in the theme draws a
+  2 px ring in the palette's accent colour (at least 3:1 on every palette)
+  around buttons, dropdowns (including the Theme selector), text inputs, tabs
+  and accordion headers. Mouse clicks do not show it.
+- **Keyboard menus.** The menu bar has menu roles (`menubar`, `menu`,
+  `menuitem`, `aria-expanded`, `aria-disabled`). ArrowDown/ArrowUp open a
+  menu and move through its items, ArrowLeft/ArrowRight move between menus,
+  Home/End jump to the ends, Esc closes the menu and returns focus to its
+  title.
+- **Setup dialog** is announced as a modal dialog; focus moves into it, Tab
+  stays inside it, and focus returns to the opener when it closes.
+- **Run status is announced** to screen readers (a polite live region says
+  when a calculation starts, finishes or fails).
+- **Shorter Tab path:** the header status chip is no longer a Tab stop, and a
+  "Skip to molecule input" link appears on the first Tab press.
+- **Contrast (WCAG AA):** secondary text in the Midnight, Dark Blue, Dark
+  Maroon and Hot Pink palettes now clears 4.5:1 (was 3.5–4.46:1); in Light,
+  the Run button and success-coloured text use a darker green (5.0:1, was
+  3.3:1) and the lightest grey text is darker (5.1:1, was 4.3:1). A test now
+  computes contrast from the tokens of every palette.
+- **Disabled buttons look disabled** on every palette: panel-coloured
+  surface, subtle text and a dashed border instead of a faded accent colour
+  (a disabled Run looked clickable on dark palettes).
+
 
 ## [0.13.2] - 2026-12-05
 

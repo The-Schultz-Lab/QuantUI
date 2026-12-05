@@ -155,7 +155,9 @@ def _card_html(*, fg: str, bg: str, icon: str, title: str, body: str) -> str:
     """Assemble one descriptor card (icon + title + one-line body)."""
     return (
         f'<div style="display:flex;gap:10px;align-items:flex-start;'
-        f"background:{bg};border-left:4px solid {fg};padding:8px 11px;"
+        # Full 1 px border on the tinted surface; the icon carries the colour
+        # (a 4 px side stripe read as decoration; UX-33).
+        f"background:{bg};border:1px solid {fg};padding:8px 11px;"
         f'border-radius:4px;margin:6px 0;max-width:250px">'
         f'<span style="color:{fg};flex:0 0 auto;line-height:0;margin-top:1px">'
         f"{icon}</span>"
