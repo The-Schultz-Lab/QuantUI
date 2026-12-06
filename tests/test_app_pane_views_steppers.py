@@ -500,6 +500,27 @@ class TestPesClickScripts:
         assert PES_PICK_INBOX_CLASS in html
         assert app._pv_pes_linked is True
 
+    def test_1d_star_carries_its_point_index(self, app):
+        from quantui.pes_scan import PESScanResult
+
+        res = PESScanResult(
+            scan_type="bond",
+            atom_indices=[0, 1],
+            scan_parameter_values=[0.7, 0.8, 0.9],
+            energies_hartree=[-1.0, -1.1, -1.05],
+            coordinates_list=[],
+            formula="H2",
+            method="RHF",
+            basis="STO-3G",
+            converged_all=True,
+        )
+        app._show_pes_scan_result(res)
+        star = next(t for t in app._last_pes_fig.data if t.marker.symbol == "star")
+        # The minimum is scan point 1; a click on the star opens that point.
+        assert list(star.customdata) == [1]
+        # Markers without an index (failed points) open nothing.
+        assert 'typeof pt.customdata!=="number"' in _html(app._pes_plot_html)
+
     def test_2d_map_posts_the_click(self):
         from quantui.pes_scan_2d_plot import click_link_js
 

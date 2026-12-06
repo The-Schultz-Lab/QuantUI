@@ -80,6 +80,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   Geometries and vibration steppers drew only the handle): the slider style
   mixed rules for two browser engines in one selector list, which browsers
   discard as a whole.
+- Clicking the gold "minimum" star on a 1-D PES profile opens that scan
+  point's geometry (it opened the first point); clicking a failed point no
+  longer opens an unrelated geometry.
 
 ## [0.14.0] - 2026-12-05
 

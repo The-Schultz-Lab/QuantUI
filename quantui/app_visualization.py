@@ -5139,6 +5139,9 @@ def show_pes_scan_result(app: Any, result: Any) -> bool:
                 go.Scatter(
                     x=[valid_x[star_idx]],
                     y=[valid_y[star_idx]],
+                    # Its scan-point index, so a click on the star opens that
+                    # point (without it the click fell back to frame 0).
+                    customdata=[valid_idx[star_idx]],
                     mode="markers",
                     name=star_name.replace(" energy", ""),
                     # Gold star with a text-coloured outline, so its edge
@@ -5200,7 +5203,10 @@ def show_pes_scan_result(app: Any, result: Any) -> bool:
     gd.on("plotly_click", function(ev){
       if(!ev.points||!ev.points.length) return;
       var pt=ev.points[0];
-      var i=(pt.customdata!=null)?pt.customdata:pt.pointIndex;
+      // Only markers that carry a scan-point index open a geometry; a
+      // failed point has none (its pointIndex is not a scan index).
+      if(typeof pt.customdata!=="number") return;
+      var i=pt.customdata;
       if(window.__quantuiTrajGoTo){ window.__quantuiTrajGoTo(i); }
       __PANE_PICK__
     });
