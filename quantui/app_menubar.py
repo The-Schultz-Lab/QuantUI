@@ -112,6 +112,15 @@ button.jupyter-button.{MENU_TITLE_CLASS}.{MENU_OPEN_CLASS}{_NEUTRAL} {{
 .{MENU_LIST_CLASS} > * {{
     flex-shrink: 0;
 }}
+/* Long menus scroll inside the list. The bar's "overflow: visible" rule
+   above (.{MENUBAR_CLASS} .widget-box) outranked the list's own overflow,
+   so a list taller than 70vh (Results, with a reason under each
+   unavailable panel) spilled past its frame. */
+.{MENUBAR_CLASS} .widget-box.{MENU_LIST_CLASS} {{
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    max-width: min(440px, 90vw);
+}}
 button.jupyter-button.{MENU_ITEM_CLASS}{_NEUTRAL} {{
     background: transparent !important;
     border: none !important;
@@ -152,7 +161,6 @@ button.jupyter-button.{MENU_ITEM_CLASS}{_NEUTRAL}:disabled {{
     padding: 0 16px 0 36px !important;
     height: auto !important;
     min-height: 0 !important;
-    max-width: 340px;
 }}
 .{MENU_REASON_CLASS} > .widget-html-content {{
     height: auto !important;

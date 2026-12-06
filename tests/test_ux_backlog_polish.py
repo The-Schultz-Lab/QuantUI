@@ -606,3 +606,16 @@ class TestAccessibleNames:
             if isinstance(w, (widgets.FloatText, widgets.Text)) and w.tooltip
         }
         assert {"Element symbol", "x coordinate (Å)", "z coordinate (Å)"} <= tips
+
+
+def test_long_menus_scroll_inside_their_frame():
+    # The bar's overflow:visible rule (0,2,0) used to outrank the list's own
+    # overflow, so a long Results menu spilled past its frame (headless
+    # Voilà check, 2026-12-06).
+    css = mb.MENUBAR_CSS
+    rule = f".{mb.MENUBAR_CLASS} .widget-box.{mb.MENU_LIST_CLASS} {{"
+    assert rule in css
+    body = css[css.index(rule) :]
+    body = body[: body.index("}")]
+    assert "overflow-y: auto !important" in body
+    assert css.index(rule) > css.index(f".{mb.MENUBAR_CLASS} .widget-box {{")
