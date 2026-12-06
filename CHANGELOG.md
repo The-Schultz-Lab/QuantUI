@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Fixed
+
+- Release automation: a release waiting for its PyPI approval no longer
+  causes the next merged version's run to cancel a run queued behind it
+  (runs now queue per commit instead of in one shared group). This is how the
+  0.14.0 release run was lost.
+
 ## [0.15.0] - 2026-12-06
 
 ### Changed

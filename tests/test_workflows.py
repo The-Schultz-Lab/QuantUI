@@ -37,6 +37,16 @@ def test_default_token_is_read_only(workflow):
     assert _load(workflow).get("permissions") == {"contents": "read"}
 
 
+def test_release_runs_queue_per_commit_not_in_one_shared_group():
+    """GitHub keeps one waiting run per concurrency group: with a single
+    "release" group, a second merged version cancelled the run queued
+    behind a release that was waiting for PyPI approval."""
+    conc = _load("release.yml")["concurrency"]
+    assert conc["cancel-in-progress"] is False
+    group = conc["group"]
+    assert "${{" in group and "github.sha" in group and "inputs.ref" in group
+
+
 def test_publish_jobs_keep_only_the_oidc_permission():
     jobs = _load("release.yml")["jobs"]
     for name in ("publish-testpypi", "publish-pypi"):
