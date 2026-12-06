@@ -746,7 +746,7 @@ def build_history_section(
         ],
         layout=layout_fn(
             display="none",
-            border="1px solid #fca5a5",
+            border=f"1px solid {_theme.css.ACCENT_ERROR}",
             padding="8px 10px",
             margin="6px 0 0",
         ),

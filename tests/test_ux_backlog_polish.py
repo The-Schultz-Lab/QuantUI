@@ -292,3 +292,70 @@ class TestPlotDataColours:
         fig = plot_ir_spectrum([1000.0, 1600.0], [10.0, 50.0])
         assert fig.data[0].line.color == theme.PLOT_DATA_COLORS["blue"]
         assert fig.layout.xaxis.gridcolor == theme.plot_chrome()["grid_color"]
+
+
+# ---------------------------------------------------------------------------
+# Themed scrollbars and selection; flatter nested boxes
+# ---------------------------------------------------------------------------
+
+
+class TestScrollbarsAndSelection:
+    def test_in_theme_block(self):
+        chrome = theme._widget_chrome_css()
+        for css in (theme.scrollbar_css(), theme.selection_css()):
+            assert css in chrome
+        assert "::selection" in theme.theme_css_block("Dark")
+
+    def test_scrollbar_uses_tokens(self):
+        css = theme.scrollbar_css()
+        assert "scrollbar-color: var(--q-border-strong) var(--q-bg-panel)" in css
+        for part in ("::-webkit-scrollbar", "-thumb", "-track", "-corner"):
+            assert part in css
+        assert "#" not in css
+
+    def test_selection_uses_tokens(self):
+        css = theme.selection_css()
+        assert "::selection" in css
+        assert "background: var(--q-accent-info)" in css
+        assert "color: var(--q-page-bg)" in css
+
+    @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
+    def test_thumb_visible_and_selection_readable(self, palette_id):
+        p = theme.get_palette(palette_id)
+        assert _ratio(p.border_strong, p.bg_panel) >= 3.0
+        assert _ratio(p.page_bg, p.accent_info) >= 4.5
+
+
+class TestNestedBoxes:
+    def test_inner_tab_panel_loses_its_frame(self):
+        css = theme.nested_box_css()
+        assert css in theme._widget_chrome_css()
+        for sel in theme.NESTED_TAB_SELECTORS:
+            assert sel in css
+            # Only a tab panel inside another tab's panel.
+            assert sel.startswith(".widget-tab-contents ")
+        assert "border: none" in css
+        assert "background: transparent" in css
+        # The tabs still read as a group: one line under the tab bar.
+        assert "border-top: 1px solid var(--q-border)" in css
+
+    def test_overrides_the_general_panel_rule(self):
+        chrome = theme._widget_chrome_css()
+        assert chrome.index(theme.nested_box_css()) > chrome.index(
+            ".widget-tab-contents "
+        )
+
+    def test_molecule_input_is_a_tab_inside_the_root_tab(self, app):
+        import ipywidgets as widgets
+
+        def walk(w):
+            yield w
+            for c in getattr(w, "children", ()):
+                yield from walk(c)
+
+        inner = [
+            w
+            for w in walk(app.root_tab)
+            if isinstance(w, widgets.Tab) and w is not app.root_tab
+        ]
+        assert inner, "expected a nested tab set (Molecule Input)"

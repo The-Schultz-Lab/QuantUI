@@ -33,6 +33,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   1.7:1 on Bright). Grid and axis colours of the plot modules come from the
   theme. The Bright theme's teal is a little darker so teal log lines meet
   4.5:1.
+- **Scrollbars and selected text follow the theme.** Scrollbars use the
+  palette's border and panel colours instead of the browser's light
+  default, and selected text is highlighted in the theme's accent.
+- **Fewer boxes inside boxes.** A tab set inside another tab's panel (the
+  Library / XYZ Input / Online Search / Upload File tabs under Molecule
+  Input) no longer draws its own frame and background; a single line under
+  its tab bar keeps the tabs grouped with their content.
 
 ## [0.14.0] - 2026-12-05
 

@@ -299,6 +299,64 @@ def focus_ring_css() -> str:
     )
 
 
+def scrollbar_css() -> str:
+    """Scrollbars in the palette's colours, not the browser's light default.
+
+    ``scrollbar-color`` (Firefox, Chrome 121+) plus ``::-webkit-scrollbar``
+    for older WebKit/Blink. Thumb ``border_strong`` on a ``bg_panel`` track:
+    >= 3:1 in every palette (tests/test_theme_contrast.py), so the thumb is
+    findable (UI/UX review 2026-12-05, §4: scrollbars left unthemed).
+    """
+    return (
+        "html, body, * "
+        "{ scrollbar-color: var(--q-border-strong) var(--q-bg-panel) !important; }\n"
+        "::-webkit-scrollbar { width: 12px; height: 12px; "
+        "background: var(--q-bg-panel); }\n"
+        "::-webkit-scrollbar-track, ::-webkit-scrollbar-corner "
+        "{ background: var(--q-bg-panel); }\n"
+        "::-webkit-scrollbar-thumb { background: var(--q-border-strong); "
+        "border-radius: 6px; border: 3px solid var(--q-bg-panel); }\n"
+        "::-webkit-scrollbar-thumb:hover { background: var(--q-text-subtle); }\n"
+    )
+
+
+def selection_css() -> str:
+    """Selected text in the palette's accent (was the browser default).
+
+    ``page_bg`` text on ``accent_info``: the accent-button pair, >= 4.5:1 in
+    every palette.
+    """
+    return (
+        "::selection { background: var(--q-accent-info) !important; "
+        "color: var(--q-page-bg) !important; }\n"
+    )
+
+
+# Tab sets inside another tab's panel (Calculate → Molecule Input → Library
+# was three borders deep; review §4). ipywidgets 8 class first, then the
+# deprecated one.
+NESTED_TAB_SELECTORS: Tuple[str, ...] = (
+    ".widget-tab-contents .jupyter-widget-tab > .widget-tab-contents",
+    ".widget-tab-contents .widget-tab > .widget-tab-contents",
+)
+
+
+def nested_box_css() -> str:
+    """Flatten a box that sits directly inside another box.
+
+    The inner tab panel loses its frame and its own background; one line
+    under its tab bar still groups the tabs with their content.
+    """
+    sel = ", ".join(NESTED_TAB_SELECTORS)
+    return (
+        f"{sel} "
+        "{ border: none !important; "
+        "border-top: 1px solid var(--q-border) !important; "
+        "background: transparent !important; "
+        "padding: 12px 0 4px !important; }\n"
+    )
+
+
 def _neutral_button_css() -> str:
     """Default/neutral buttons blend with unified chrome surfaces."""
     return (
@@ -459,6 +517,9 @@ def _widget_chrome_css() -> str:
         f"{_accent_button_css()}"
         f"{focus_ring_css()}"
         f"{slider_chrome_css()}"
+        f"{scrollbar_css()}"
+        f"{selection_css()}"
+        f"{nested_box_css()}"
         ".quantui-info-box "
         f"{{ background: {surface} !important; "
         "color: var(--q-text-body) !important; "
@@ -1038,6 +1099,9 @@ __all__ = [
     "css",
     "disabled_button_css",
     "focus_ring_css",
+    "nested_box_css",
+    "scrollbar_css",
+    "selection_css",
     "frame_viewer_html",
     "LOGO_CLASS",
     "logo_css",
