@@ -48,9 +48,14 @@ on:
 permissions:
   contents: read
 
-# One release at a time; never cancel one half-way through publishing.
+# One run per commit at a time, and never cancel one half-way through
+# publishing. Not one shared group: GitHub keeps only one *waiting* run per
+# group, so a release waiting for its PyPI approval made the next merged
+# version's run replace (cancel) any run already queued behind it. That is how
+# the 0.14.0 run was lost on 2026-12-05. Different versions run independently;
+# the release job marks "Latest" by version, not by finishing order.
 concurrency:
-  group: release
+  group: release-${{ inputs.ref || github.event.release.tag_name || github.sha }}
   cancel-in-progress: false
 
 jobs:
