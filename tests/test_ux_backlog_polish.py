@@ -120,3 +120,175 @@ class TestMenuReasons:
         assert f".{mb.MENU_REASON_CLASS}" in js
         assert '"aria-describedby"' in js
         assert "__REASON__" not in js
+
+
+# ---------------------------------------------------------------------------
+# UX-32: theme colours in run boxes, the live log and plot traces
+# ---------------------------------------------------------------------------
+
+# (box surface, text tokens drawn on it)
+ALERT_PAIRS = {
+    "error": ("surface_error_bg", ("accent_error", "text_body", "text_strong")),
+    "warning": ("surface_warning_bg", ("accent_warning", "text_body")),
+    "info": ("surface_info_bg", ("accent_info", "text_body", "text_strong")),
+}
+# Colours the run log (QuantUIApp._render_log) draws text in, on bg_panel.
+LOG_TEXT_TOKENS = (
+    "text_heading",
+    "text_body",
+    "text_strong",
+    "text_slate",
+    "text_slate_dark",
+    "text_subtle",
+    "accent_info",
+    "accent_purple",
+    "accent_teal",
+    "accent_success",
+    "accent_warning",
+    "accent_error",
+)
+
+
+class TestAlertBoxes:
+    @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
+    @pytest.mark.parametrize("kind", sorted(ALERT_PAIRS))
+    def test_box_text_clears_aa(self, palette_id, kind):
+        p = theme.get_palette(palette_id)
+        bg, fgs = ALERT_PAIRS[kind]
+        for fg in fgs:
+            ratio = _ratio(getattr(p, fg), getattr(p, bg))
+            assert ratio >= 4.5, f"{palette_id}: {fg} on {bg} {ratio:.2f}:1"
+
+    def test_error_surface_is_a_css_variable(self):
+        block = theme.theme_css_block("Dark")
+        assert "--q-surface-error-bg: #450a0a" in block
+        assert theme.css.SURFACE_ERROR_BG == "var(--q-surface-error-bg)"
+
+    @pytest.mark.parametrize("kind", sorted(ALERT_PAIRS))
+    def test_style_uses_tokens_only(self, kind):
+        style = theme.alert_box_style(kind)
+        assert "#" not in style
+        assert "var(--q-surface-" in style
+        assert "var(--q-text-body)" in style
+
+    LIGHT_ONLY = re.compile(
+        r"#(fef2f2|fca5a5|7f1d1d|991b1b|fffbeb|fcd34d|92400e|fffbe6|fff5f5"
+        r"|d32f2f|eff6ff|93c5fd|0366d6|1e3a5f|6d28d9|1d4ed8|0f766e|d97706"
+        r"|0891b2|166534|374151)(?![0-9a-fA-F])",
+        re.IGNORECASE,
+    )
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "app.py",
+            "app_slurm.py",
+            "app_runflow.py",
+            "help_content.py",
+            "backends/slurm_errors.py",
+        ],
+    )
+    def test_no_light_only_box_or_log_colours(self, name):
+        text = (PKG / name).read_text(encoding="utf-8")
+        assert self.LIGHT_ONLY.findall(text) == [], name
+
+    def test_failed_and_cancelled_boxes_use_tokens(self):
+        src = (PKG / "app.py").read_text(encoding="utf-8")
+        for title in (
+            "&#9888; Calculation Failed",
+            "&#9632; Calculation cancelled",
+            "&#9888; Result NOT saved",
+            "&#9888; Dependency Not Available",
+        ):
+            i = src.index(title)
+            window = src[max(0, i - 400) : i]
+            assert "alert_box_style(" in window, title
+
+    def test_slurm_error_panel_is_themed(self):
+        from quantui.backends.slurm_errors import format_error_html
+
+        html = format_error_html("SCF not converged")
+        assert "var(--q-surface-error-bg)" in html
+        assert "fa-times-circle" in html
+
+
+class TestLogColours:
+    @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
+    @pytest.mark.parametrize("token", LOG_TEXT_TOKENS)
+    def test_log_text_on_panel(self, palette_id, token):
+        p = theme.get_palette(palette_id)
+        ratio = _ratio(getattr(p, token), p.bg_panel)
+        assert ratio >= 4.5, f"{palette_id}: {token} {ratio:.2f}:1"
+
+    def test_render_log_uses_only_tokens(self, app):
+        app._render_log(
+            "=" * 50
+            + "\n  ✗ failed\n  Molecule: H2O\n    Energy: -76\n"
+            + "Warning: x\nError here\nMO energies\n  occupied: 1\n"
+            + "E(MP2) = 1\n── Final SCF\n"
+        )
+        html = app._log_output_html.value
+        colours = re.findall(r"color:([^;\"]+)", html)
+        assert colours and all(c.startswith("var(--q-") for c in colours), colours
+
+
+class TestPlotDataColours:
+    @pytest.mark.parametrize("name", sorted(theme.PLOT_DATA_COLORS))
+    @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
+    def test_trace_colour_keeps_3_to_1(self, name, palette_id):
+        colour = theme.PLOT_DATA_COLORS[name]
+        p = theme.get_palette(palette_id)
+        tc = theme.plotly_colors(palette_id)
+        for bg in (p.bg_panel, p.page_bg, tc["scene_bgcolor"]):
+            ratio = _ratio(colour, bg)
+            assert ratio >= 3.0, f"{name} on {palette_id} {bg}: {ratio:.2f}:1"
+
+    # Literal colours still allowed in the plot modules: the PES minimum star
+    # (gold, outlined) and the white grid-point markers on the 2-D heatmap.
+    ALLOWED = {"ca8a04", "1c1915", "1f2937"}
+    PLOT_MODULES = (
+        "ecd_plot.py",
+        "ir_plot.py",
+        "mulliken_plot.py",
+        "nmr_plot.py",
+        "pes_scan_2d_plot.py",
+        "raman_plot.py",
+        "comparison.py",
+    )
+
+    @pytest.mark.parametrize("name", PLOT_MODULES)
+    def test_plot_modules_take_colours_from_the_theme(self, name):
+        text = (PKG / name).read_text(encoding="utf-8")
+        found = {
+            m.group(1).lower()
+            for m in re.finditer(r"(?<![\w-])\"#([0-9a-fA-F]{6})\"", text)
+        }
+        assert found <= self.ALLOWED, f"{name}: {sorted(found - self.ALLOWED)}"
+
+    def test_energy_diagram_levels_use_data_colours(self):
+        pytest.importorskip("plotly")
+        from quantui.orbital_visualization import OrbitalInfo, plot_orbital_diagram_plotly
+
+        import numpy as np
+
+        info = OrbitalInfo(
+            mo_energies_ev=np.array([-16.0, -11.0, 2.0, 8.0]),
+            n_occupied=2,
+            homo_energy_ev=-11.0,
+            lumo_energy_ev=2.0,
+            homo_lumo_gap_ev=13.0,
+            formula="H2",
+        )
+        fig = plot_orbital_diagram_plotly(info)
+        colours = {t.line.color for t in fig.data if getattr(t, "line", None)}
+        assert theme.PLOT_DATA_COLORS["blue"] in colours
+        assert theme.PLOT_DATA_COLORS["orange"] in colours
+        assert colours <= set(theme.PLOT_DATA_COLORS.values()) | {None}
+
+    def test_ir_default_colour(self):
+        pytest.importorskip("plotly")
+        from quantui.ir_plot import plot_ir_spectrum
+
+        fig = plot_ir_spectrum([1000.0, 1600.0], [10.0, 50.0])
+        assert fig.data[0].line.color == theme.PLOT_DATA_COLORS["blue"]
+        assert fig.layout.xaxis.gridcolor == theme.plot_chrome()["grid_color"]

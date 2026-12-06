@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import List, Sequence
 
 import plotly.graph_objects as go
+from quantui.theme import PLOT_DATA_COLORS, plot_chrome
 
 
 def plot_mulliken_charges(
@@ -30,7 +31,8 @@ def plot_mulliken_charges(
     """
     labels: List[str] = [f"{sym}{i + 1}" for i, sym in enumerate(atom_symbols)]
     values = [float(c) for c in charges]
-    colors = ["#2563eb" if c >= 0 else "#dc2626" for c in values]
+    colors = [PLOT_DATA_COLORS["blue"] if c >= 0 else PLOT_DATA_COLORS["red"] for c in values]
+    chrome = plot_chrome()
 
     fig = go.Figure(
         data=[
@@ -47,15 +49,15 @@ def plot_mulliken_charges(
                 title=f"{scheme} charge (e)",
                 zeroline=True,
                 zerolinewidth=1.5,
-                zerolinecolor="#9ca3af",
+                zerolinecolor=chrome["axis_line_color"],
                 showgrid=True,
-                gridcolor="#e5e7eb",
+                gridcolor=chrome["grid_color"],
             ),
             template="plotly_white",
             showlegend=False,
             margin=dict(l=60, r=20, t=20, b=55),
             height=height,
-            plot_bgcolor="#fafafa",
+            plot_bgcolor=chrome["plot_bgcolor"],
         ),
     )
     return fig

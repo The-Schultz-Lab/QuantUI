@@ -584,7 +584,7 @@ def on_spin_apply(app: Any, index: int) -> None:
     app.spin_helper_output.value = _spin_small(
         f"Multiplicity set to {mult}. Remember to set the charge from your "
         "complex — it isn't inferred.",
-        "#166534",
+        _theme.css.ACCENT_SUCCESS,
     )
 
 
@@ -667,7 +667,7 @@ def on_charge_mult_apply(app: Any, btn: Any = None) -> None:
     app.charge_mult_suggest_output.value = _spin_small(
         f"Applied charge {suggestion.charge} and multiplicity "
         f"{suggestion.multiplicity}. Re-check before running.",
-        "#166534",
+        _theme.css.ACCENT_SUCCESS,
     )
     app.charge_mult_apply_btn.layout.display = "none"
     app._charge_mult_suggestion = None
@@ -2917,7 +2917,7 @@ def _cal_table_html(steps_so_far, total: int, *, in_flight_step=None) -> str:
     summary = f"Completed {n_done} / {total} steps."
     return (
         '<div style="margin-top:8px">'
-        f'<p style="font-size:13px;color:#374151;margin:0 0 6px">{summary}</p>'
+        f'<p style="font-size:13px;color:{_theme.css.TEXT_BODY};margin:0 0 6px">{summary}</p>'
         '<table style="border-collapse:collapse">'
         "<tr>"
         '<th style="padding:2px 12px 2px 0;font-size:12px;text-align:left">Calculation</th>'
@@ -3052,14 +3052,14 @@ def do_calibration(app: Any, *, pyscf_available: bool) -> None:
             '<br><span style="font-size:12px;color:transparent">.</span>'
             if result.n_completed > 0
             else (
-                '<span style="font-size:12px;color:#dc2626">No steps completed.</span>'
+                f'<span style="font-size:12px;color:{_theme.css.ACCENT_ERROR}">No steps completed.</span>'
                 '<br><span style="font-size:12px;color:transparent">.</span>'
             )
         )
     except Exception as exc:  # noqa: BLE001 — shown in the panel
         logger.exception("Calibration failed")
         app._cal_step_label.value = (
-            '<span style="font-size:12px;color:#dc2626"><b>Calibration failed:</b> '
+            f'<span style="font-size:12px;color:{_theme.css.ACCENT_ERROR}"><b>Calibration failed:</b> '
             f"{html.escape(f'{type(exc).__name__}: {exc}')}</span>"
             '<br><span style="font-size:12px;color:transparent">.</span>'
         )

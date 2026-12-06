@@ -20,6 +20,19 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   (XYZ and charge/multiplicity errors, structure search messages, run
   summaries such as "Warning: SCF did not converge"). Compare's Converged
   column says Yes / **No**; the basis-set help table drops its emoji.
+- **Run boxes and the run log follow the theme.** The "Calculation failed",
+  "Calculation cancelled", "Result NOT saved" and dependency boxes, the
+  Slurm error panel and the cluster banner used light-only pinks and
+  yellows (a pale box on a dark page); they now use the palette's surfaces
+  with text that meets WCAG AA. A new `surface_error_bg` theme token backs
+  the error boxes. The coloured lines of the run log use theme colours too.
+- **Plot colours read on every theme.** Spectrum, energy-level, Compare,
+  charge and PES traces use one set of mid-tone data colours that keep at
+  least 3:1 contrast on light and dark backgrounds, also in exported files
+  (the blue occupied levels were 2.8:1 on Dark, the grey virtual levels
+  1.7:1 on Bright). Grid and axis colours of the plot modules come from the
+  theme. The Bright theme's teal is a little darker so teal log lines meet
+  4.5:1.
 
 ## [0.14.0] - 2026-12-05
 

@@ -10,6 +10,7 @@ from math import comb
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import plotly.graph_objects as go
+from quantui.theme import PLOT_DATA_COLORS, plot_chrome
 
 # Typical display windows (ppm) when peaks are sparse.
 _DEFAULT_XRANGE = {
@@ -179,7 +180,7 @@ def plot_nmr_spectrum(
                 title="Chemical shift δ (ppm)",
                 range=[xmax, xmin] if descending else [xmin, xmax],
                 showgrid=True,
-                gridcolor="#e5e7eb",
+                gridcolor=plot_chrome()["grid_color"],
             ),
             yaxis=dict(
                 title="",
@@ -192,7 +193,7 @@ def plot_nmr_spectrum(
             showlegend=False,
             margin=dict(l=60, r=20, t=20, b=55),
             height=300,
-            plot_bgcolor="#fafafa",
+            plot_bgcolor=plot_chrome()["plot_bgcolor"],
         )
     )
 
@@ -231,7 +232,7 @@ def plot_nmr_spectrum(
             x=stick_x,
             y=stick_y,
             mode="lines",
-            line=dict(color="#0d9488", width=2),
+            line=dict(color=PLOT_DATA_COLORS["teal"], width=2),
             name=f"{nucleus_label} (stick)",
             hoverinfo="skip",
         )
@@ -243,7 +244,7 @@ def plot_nmr_spectrum(
             mode="markers+text",
             text=hover_labels,
             textposition="top center",
-            marker=dict(color="#0f766e", size=7),
+            marker=dict(color=PLOT_DATA_COLORS["teal"], size=7),
             showlegend=False,
             customdata=[len(g) for g in groups],
             hovertemplate=(

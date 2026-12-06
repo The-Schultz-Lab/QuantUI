@@ -35,6 +35,7 @@ import math
 from typing import List, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from quantui.theme import PLOT_DATA_COLORS, plot_chrome
 
 # h·c in eV·nm — λ(nm) = 1239.84 / E(eV)
 EV_NM: float = 1239.84193
@@ -138,7 +139,7 @@ def plot_ecd_spectrum(
                 x=lam.tolist(),
                 y=deps.tolist(),
                 mode="lines",
-                line=dict(color="#2563eb", width=2),
+                line=dict(color=PLOT_DATA_COLORS["blue"], width=2),
                 name="Δε (broadened)",
                 hovertemplate=(
                     "λ: %{x:.1f} nm<br>Δε: %{y:.3g} L mol⁻¹ cm⁻¹<extra></extra>"
@@ -158,7 +159,7 @@ def plot_ecd_spectrum(
                 x=xs,
                 y=ys,
                 mode="lines",
-                line=dict(color="#6b7280", width=2),
+                line=dict(color=PLOT_DATA_COLORS["grey"], width=2),
                 name="Rotatory strength",
                 hoverinfo="skip",
             )
@@ -169,7 +170,7 @@ def plot_ecd_spectrum(
                 y=rot,
                 mode="markers",
                 marker=dict(
-                    color=["#dc2626" if r >= 0 else "#2563eb" for r in rot],
+                    color=[PLOT_DATA_COLORS["red"] if r >= 0 else PLOT_DATA_COLORS["blue"] for r in rot],
                     size=8,
                 ),
                 name="R (velocity gauge)",
@@ -185,7 +186,7 @@ def plot_ecd_spectrum(
     # Symmetric about zero; a flat (achiral) spectrum still gets a visible
     # axis instead of Plotly's degenerate [-1e-12, 1e-12] autorange.
     y_lim = 1.15 * y_abs if y_abs > 1e-6 else 1.0
-    fig.add_hline(y=0.0, line=dict(color="#9ca3af", width=1))
+    fig.add_hline(y=0.0, line=dict(color=plot_chrome()["axis_line_color"], width=1))
     fig.update_layout(
         xaxis_title="Wavelength (nm)",
         yaxis_title=y_title,

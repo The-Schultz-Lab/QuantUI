@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
+from quantui.theme import alert_box_style, css
 from quantui.utils import status_icon
 
 
@@ -178,6 +179,12 @@ def format_error_for_student(stderr: str) -> str:
     return f"Error encountered:\n\n{truncated}"
 
 
+# Theme tokens, not a light-only pink box (UX-32).
+_BOX = alert_box_style("error", padding="10px 14px") + ";max-width:620px"
+_ERR = css.ACCENT_ERROR
+_MUTED = css.TEXT_MUTED
+
+
 def format_error_html(stderr: str) -> str:
     if not stderr or not stderr.strip():
         return ""
@@ -188,13 +195,12 @@ def format_error_html(stderr: str) -> str:
     translation = translate_slurm_error(stderr)
     if translation is not None:
         return (
-            '<div style="border:1px solid #d32f2f; border-radius:6px; '
-            'padding:10px 14px; margin:6px 0; background:#fff5f5; max-width:620px;">'
-            f'<div style="font-weight:bold; color:#d32f2f; font-size:14px;">'
+            f'<div style="{_BOX}">'
+            f'<div style="font-weight:bold; color:{_ERR}; font-size:14px;">'
             f"{status_icon('error')} {esc(translation.category)}: {esc(translation.summary)}</div>"
             f'<div style="margin-top:8px; font-size:13px;">'
             f"<b>{status_icon('tip')} What to do:</b> {esc(translation.advice)}</div>"
-            f'<details style="margin-top:8px; font-size:12px; color:#666;">'
+            f'<details style="margin-top:8px; font-size:12px; color:{_MUTED};">'
             f"<summary>Technical details</summary>"
             f"<pre style='white-space:pre-wrap; margin:4px 0;'>"
             f"{esc(translation.raw_excerpt)}</pre>"
@@ -203,9 +209,8 @@ def format_error_html(stderr: str) -> str:
 
     truncated = stderr.strip()[:500]
     return (
-        '<div style="border:1px solid #d32f2f; border-radius:6px; '
-        'padding:10px 14px; margin:6px 0; background:#fff5f5; max-width:620px;">'
-        '<div style="font-weight:bold; color:#d32f2f; font-size:14px;">'
+        f'<div style="{_BOX}">'
+        f'<div style="font-weight:bold; color:{_ERR}; font-size:14px;">'
         f"{status_icon('error')} Error encountered</div>"
         f'<pre style="white-space:pre-wrap; margin:6px 0; font-size:12px;">'
         f"{esc(truncated)}</pre></div>"

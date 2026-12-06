@@ -1058,8 +1058,8 @@ def _show_slurm_banner(app: Any, message: str, *, request_id: str) -> None:
     if banner is None:
         return
     banner.value = (
-        f'<div style="background:#eff6ff;border:1px solid #93c5fd;border-radius:8px;'
-        f'padding:10px 12px;margin:6px 0;font-size:13px;color:{_theme.css.TEXT_STRONG}">'
+        f'<div style="{_theme.alert_box_style("info", padding="10px 12px")};'
+        f'font-size:13px">'
         f'<i class="fa fa-info-circle" aria-hidden="true"></i> {message}</div>'
     )
     banner.layout.display = ""

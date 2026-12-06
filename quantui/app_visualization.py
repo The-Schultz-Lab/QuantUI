@@ -366,7 +366,7 @@ def show_opt_trajectory(
                 y=rel_e,
                 mode="lines+markers",
                 name="ΔE",
-                line=dict(color="#2563eb", width=2),
+                line=dict(color=_theme.PLOT_DATA_COLORS["blue"], width=2),
                 marker=dict(size=6),
             )
         )
@@ -1091,7 +1091,7 @@ def _render_uv_energy_axis(
                 x=e_grid.tolist(),
                 y=list(map(float, y)),
                 mode="lines",
-                line=dict(color="#2563eb", width=2),
+                line=dict(color=_theme.PLOT_DATA_COLORS["blue"], width=2),
                 name="Broadened (eV)",
             )
         )
@@ -1106,7 +1106,7 @@ def _render_uv_energy_axis(
             x=stick_x,
             y=stick_y,
             mode="lines",
-            line=dict(color="#2563eb", width=2),
+            line=dict(color=_theme.PLOT_DATA_COLORS["blue"], width=2),
             name="Stick",
         )
     )
@@ -1115,7 +1115,7 @@ def _render_uv_energy_axis(
             x=energies,
             y=osc,
             mode="markers",
-            marker=dict(color="#1d4ed8", size=6),
+            marker=dict(color=_theme.PLOT_DATA_COLORS["blue"], size=6),
             showlegend=False,
             hovertemplate=(
                 "Energy: %{x:.3f} eV<br>Oscillator strength: %{y:.3f}<extra></extra>"
@@ -1356,7 +1356,7 @@ def update_uv_vis_figure(app: Any, mode: str, fwhm: float) -> None:
                     x=x_grid.tolist(),
                     y=y_grid.tolist(),
                     mode="lines",
-                    line=dict(color="#2563eb", width=2),
+                    line=dict(color=_theme.PLOT_DATA_COLORS["blue"], width=2),
                     name="Broadened",
                 )
             )
@@ -1371,7 +1371,7 @@ def update_uv_vis_figure(app: Any, mode: str, fwhm: float) -> None:
                     x=stick_x,
                     y=stick_y,
                     mode="lines",
-                    line=dict(color="#2563eb", width=2),
+                    line=dict(color=_theme.PLOT_DATA_COLORS["blue"], width=2),
                     name="Stick",
                 )
             )
@@ -1380,7 +1380,7 @@ def update_uv_vis_figure(app: Any, mode: str, fwhm: float) -> None:
                     x=wl,
                     y=osc,
                     mode="markers",
-                    marker=dict(color="#1d4ed8", size=6),
+                    marker=dict(color=_theme.PLOT_DATA_COLORS["blue"], size=6),
                     showlegend=False,
                     hovertemplate=(
                         "Wavelength: %{x:.2f} nm"
@@ -2501,10 +2501,10 @@ def render_orbital_isosurface(
                 _orb_opts.pop("esp_range", None)
                 html_str = render_orbital_isosurface_py3dmol(cube_path, **_orb_opts)
             else:
-                is_dark = _theme.get_palette(app.theme_btn.value).is_dark
-                axis_color = "#dbeafe" if is_dark else "#1f2937"
-                bond_color = "#cbd5e1" if is_dark else "#4b5563"
-                title_color = app._plotly_theme_colors()["font_color"]
+                _tc = app._plotly_theme_colors()
+                axis_color = _tc["font_color"]
+                bond_color = _tc["axis_line_color"]
+                title_color = _tc["font_color"]
                 fig = plot_cube_isosurface(
                     cube_path,
                     # The second knob. Without this the Plotly fallback would
@@ -4268,7 +4268,7 @@ _VIB_VIEWER_JS = """
       arrowShapes.push(v.addArrow({
         start:{x:b[0], y:b[1], z:b[2]},
         end:{x:b[0]+s*d[a][0], y:b[1]+s*d[a][1], z:b[2]+s*d[a][2]},
-        radius:0.06, radiusRatio:2.0, mid:0.72, color:"#16a34a"}));
+        radius:0.06, radiusRatio:2.0, mid:0.72, color:"#059669"}));
     }
   }
   function frames(m){
@@ -4924,8 +4924,8 @@ def show_pes_scan_result(app: Any, result: Any) -> bool:
                     customdata=valid_idx,
                     mode="lines+markers",
                     name="Profile",
-                    line=dict(color="#2563eb", width=2),
-                    marker=dict(size=8, color="#2563eb"),
+                    line=dict(color=_theme.PLOT_DATA_COLORS["blue"], width=2),
+                    marker=dict(size=8, color=_theme.PLOT_DATA_COLORS["blue"]),
                     hovertext=valid_hover,
                     hoverinfo="text",
                 )
@@ -4967,7 +4967,7 @@ def show_pes_scan_result(app: Any, result: Any) -> bool:
                     y=fail_y,
                     mode="markers",
                     name="Failed",
-                    marker=dict(size=11, color="#dc2626", symbol="x"),
+                    marker=dict(size=11, color=_theme.PLOT_DATA_COLORS["red"], symbol="x"),
                     hovertext=fail_hover,
                     hoverinfo="text",
                 )

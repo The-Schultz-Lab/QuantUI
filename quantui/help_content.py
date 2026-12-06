@@ -1602,7 +1602,7 @@ def help_panel(topic: str) -> widgets.HTML:
     entry = HELP_TOPICS[topic]
     html = (
         f'<details style="{_PANEL_CSS}">'
-        f'<summary style="cursor:pointer; font-weight:bold; color:#0366d6;">'
+        f'<summary style="cursor:pointer; font-weight:bold; color:{_theme.css.ACCENT_INFO};">'
         f'<i class="fa fa-info-circle" aria-hidden="true"></i> {entry["title"]}</summary>'
         f'<div style="margin-top:6px; font-size:13px;">{entry["body"]}</div>'
         f"</details>"

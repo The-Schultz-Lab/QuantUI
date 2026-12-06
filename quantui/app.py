@@ -4151,7 +4151,7 @@ class QuantUIApp:
                         "<tr>"
                         + "".join(
                             f'<td style="padding:3px 10px;font-size:12px;'
-                            f"border-bottom:1px solid #f1f5f9;color:{_theme.css.TEXT_BODY};"
+                            f"border-bottom:1px solid {_theme.css.BORDER_LEGACY};color:{_theme.css.TEXT_BODY};"
                             f'font-variant-numeric:tabular-nums">{_html.escape(str(c))}</td>'
                             for c in r
                         )
@@ -7215,10 +7215,10 @@ class QuantUIApp:
 
             if _preopt_warning:
                 result_html = (
-                    '<div style="background:#fffbeb;border:1px solid #fcd34d;'
-                    "border-radius:8px;padding:10px 14px;margin:8px 0;"
-                    'color:#92400e;font-size:13px">'
-                    f"&#9888; {_html.escape(_preopt_warning)}</div>" + result_html
+                    f'<div style="{_theme.alert_box_style("warning", padding="10px 14px")};'
+                    'font-size:13px">'
+                    f'<span style="color:{_theme.css.ACCENT_WARNING}">&#9888;</span> '
+                    f"{_html.escape(_preopt_warning)}</div>" + result_html
                 )
             self.result_output.append_display_data(HTML(result_html))
             self.run_status.value = "Finalizing results..."
@@ -7349,11 +7349,10 @@ class QuantUIApp:
                     pass
                 self.result_output.append_display_data(
                     HTML(
-                        '<div style="background:#fef2f2;border:1px solid #fca5a5;'
-                        'border-radius:8px;padding:14px;margin:8px 0">'
+                        f'<div style="{_theme.alert_box_style("error")}">'
                         f'<b style="color:{_theme.css.ACCENT_ERROR}">'
                         "&#9888; Result NOT saved</b><br>"
-                        '<small style="color:#7f1d1d">The calculation finished, '
+                        f'<small style="color:{_theme.css.TEXT_BODY}">The calculation finished, '
                         "but writing it to the results folder failed: "
                         f"<code>{_html.escape(_save_error)}</code>. It is not in "
                         "History, and the export buttons have no results folder "
@@ -7525,11 +7524,10 @@ class QuantUIApp:
             )
             log.write(_msg)
             _err_html = (
-                '<div style="background:#fef2f2;border:1px solid #fca5a5;'
-                'border-radius:8px;padding:16px;margin:8px 0">'
+                f'<div style="{_theme.alert_box_style("error", padding="16px")}">'
                 f'<b style="color:{_theme.css.ACCENT_ERROR}">&#9888; Dependency Not Available</b><br>'
-                f'<span style="color:#7f1d1d">{_html.escape(_err_detail)}</span><br><br>'
-                '<small style="color:#991b1b">'
+                f'<span style="color:{_theme.css.TEXT_STRONG}">{_html.escape(_err_detail)}</span><br><br>'
+                f'<small style="color:{_theme.css.TEXT_BODY}">'
                 f"{_html.escape(_dependency_hint())} "
                 "Full details are in the <b>Output</b> tab.</small>"
                 "</div>"
@@ -7555,10 +7553,9 @@ class QuantUIApp:
             log.write("\n── Calculation cancelled by user ──\n")
             self.result_output.append_display_data(
                 HTML(
-                    '<div style="background:#fffbeb;border:1px solid #fcd34d;'
-                    'border-radius:8px;padding:14px;margin:8px 0">'
-                    '<b style="color:#92400e">&#9632; Calculation cancelled</b><br>'
-                    '<small style="color:#92400e">Stopped at your request — no '
+                    f'<div style="{_theme.alert_box_style("warning")}">'
+                    f'<b style="color:{_theme.css.ACCENT_WARNING}">&#9632; Calculation cancelled</b><br>'
+                    f'<small style="color:{_theme.css.TEXT_BODY}">Stopped at your request — no '
                     "results were saved. Adjust the settings and run again.</small>"
                     "</div>"
                 )
@@ -7636,11 +7633,10 @@ class QuantUIApp:
                 pass
             # Clean summary → result panel (student-facing)
             _err_html = (
-                '<div style="background:#fef2f2;border:1px solid #fca5a5;'
-                'border-radius:8px;padding:16px;margin:8px 0">'
+                f'<div style="{_theme.alert_box_style("error", padding="16px")}">'
                 f'<b style="color:{_theme.css.ACCENT_ERROR}">&#9888; Calculation Failed</b><br>'
-                f'<code style="color:#7f1d1d">{_html.escape(str(exc))}</code><br><br>'
-                '<small style="color:#991b1b">'
+                f'<code style="color:{_theme.css.TEXT_STRONG}">{_html.escape(str(exc))}</code><br><br>'
+                f'<small style="color:{_theme.css.TEXT_BODY}">'
                 "Tips: try a smaller basis set (STO-3G), use a geometry-optimized "
                 "structure first, or check for unusually long/short bonds in your "
                 "XYZ input. Full error details are in the <b>Output</b> tab.</small>"
@@ -8472,8 +8468,8 @@ class QuantUIApp:
             if _n_heavy > 20:
                 self.result_output.append_display_data(
                     HTML(
-                        f'<div style="background:#fffbe6;border-left:4px solid {_theme.css.ACCENT_WARNING_LIGHT};'
-                        'padding:8px 12px;border-radius:4px;margin:4px 0;font-size:13px">'
+                        f'<div style="{_theme.alert_box_style("warning", padding="8px 12px")};'
+                        'font-size:13px">'
                         f"<i class='fa fa-exclamation-triangle' aria-hidden='true'></i> MP2 scales as O(N⁵) — this molecule has {_n_heavy} heavy atoms "
                         "and may be slow. Consider using DFT instead.</div>"
                     )
@@ -8809,7 +8805,7 @@ class QuantUIApp:
             if not points:
                 done = "the steps completed so far"
             return (
-                '<br><br><small style="color:#991b1b">'
+                f'<br><br><small style="color:{_theme.css.TEXT_BODY}">'
                 f"&#9851; <b>This run can be resumed.</b> {done} "
                 "were saved. Leave the settings as they are and press "
                 "<b>Run</b> again — the <b>Resume from checkpoint</b> box "
@@ -8939,15 +8935,15 @@ class QuantUIApp:
             esc = _html_mod.escape(line)
             # ── Log header / footer structure ─────────────────────────────────
             if len(line) >= 40 and line == "=" * len(line):
-                style = "color:#1e3a5f;font-weight:700"
+                style = f"color:{_theme.css.TEXT_HEADING};font-weight:700"
             elif "QuantUI — Quantum Chemistry Interface" in line:
-                style = "color:#6d28d9;font-weight:700"
+                style = f"color:{_theme.css.ACCENT_PURPLE};font-weight:700"
             elif line.startswith("  ── "):
                 style = f"color:{_theme.css.TEXT_BODY};font-weight:700"
             elif line.startswith("  ✓"):
                 style = f"color:{_theme.css.ACCENT_SUCCESS};font-weight:700"
             elif line.startswith("  ✗"):
-                style = "color:#dc2626;font-weight:700"
+                style = f"color:{_theme.css.ACCENT_ERROR};font-weight:700"
             elif (
                 line.startswith("  Machine:")
                 or line.startswith("  GPU:")
@@ -8960,17 +8956,17 @@ class QuantUIApp:
                 or line.startswith("  Calc type:")
                 or line.startswith("  Started:")
             ):
-                style = "color:#1d4ed8"
+                style = f"color:{_theme.css.ACCENT_INFO}"
             elif (
                 line.startswith("    Energy:")
                 or line.startswith("    HOMO-LUMO gap:")
                 or line.startswith("    ZPVE:")
             ):
-                style = "color:#0f766e;font-weight:600"
+                style = f"color:{_theme.css.TEXT_HEADING};font-weight:600"
             elif line.startswith("    Wall time:"):
                 style = f"color:{_theme.css.TEXT_SLATE}"
             elif line.startswith("    ✔") or line.startswith("    ⚠"):
-                style = "color:#d97706"
+                style = f"color:{_theme.css.ACCENT_WARNING}"
             # ── Geometry optimisation (ASE BFGS) ──────────────────────────────
             elif line.startswith("BFGS:"):
                 m = _bfgs_re.match(line)
@@ -8988,9 +8984,9 @@ class QuantUIApp:
                 style = f"color:{_theme.css.TEXT_BODY};font-weight:700"
             # ── Post-optimisation summary ──────────────────────────────────────
             elif line.startswith("── Final SCF"):
-                style = "color:#6d28d9;font-weight:600"
+                style = f"color:{_theme.css.ACCENT_PURPLE};font-weight:600"
             elif "HOMO-LUMO gap:" in line:
-                style = "color:#6d28d9;font-weight:600"
+                style = f"color:{_theme.css.ACCENT_PURPLE};font-weight:600"
             # ── SCF convergence ────────────────────────────────────────────────
             elif "converged SCF energy" in line or "SCF converged" in line:
                 style = f"color:{_theme.css.ACCENT_SUCCESS};font-weight:600"
@@ -8998,13 +8994,13 @@ class QuantUIApp:
                 style = f"color:{_theme.css.TEXT_SLATE}"
             # ── MO / orbital info (verbose=4) ──────────────────────────────────
             elif "MO energies" in line or "** MO" in line:
-                style = "color:#1d4ed8;font-weight:600"
+                style = f"color:{_theme.css.ACCENT_INFO};font-weight:600"
             elif "HOMO" in line or "LUMO" in line or "All MO energies" in line:
                 style = f"color:{_theme.css.ACCENT_INFO}"
             elif line.lstrip().startswith("occupied:") or line.lstrip().startswith(
                 "virtual:"
             ):
-                style = "color:#3b82f6"
+                style = f"color:{_theme.css.ACCENT_INFO}"
             # ── Thermo / properties ────────────────────────────────────────────
             elif "Mulliken" in line or "mulliken" in line:
                 style = f"color:{_theme.css.ACCENT_PURPLE}"
@@ -9013,12 +9009,12 @@ class QuantUIApp:
             elif "nuclear repulsion" in line.lower() or "Nuclear repulsion" in line:
                 style = f"color:{_theme.css.TEXT_SUBTLE}"
             elif "E(MP2)" in line or "MP2 correlation" in line:
-                style = "color:#0891b2"
+                style = f"color:{_theme.css.ACCENT_TEAL}"
             # ── Warnings / errors ──────────────────────────────────────────────
             elif "Warning" in line or "warning" in line:
-                style = "color:#d97706"
+                style = f"color:{_theme.css.ACCENT_WARNING}"
             elif "Error" in line or "error" in line or "failed" in line:
-                style = "color:#dc2626"
+                style = f"color:{_theme.css.ACCENT_ERROR}"
             else:
                 style = f"color:{_theme.css.TEXT_STRONG}"
             rows.append(f'<div style="{style}">{esc}</div>')
