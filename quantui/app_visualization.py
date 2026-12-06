@@ -9,7 +9,7 @@ import time
 from contextlib import contextmanager
 from html import escape as _escape  # for scopes where `html` is a local str
 from pathlib import Path
-from typing import Any, List, Optional, cast
+from typing import Any, List, NamedTuple, Optional, cast
 
 import ipywidgets as widgets
 
@@ -309,6 +309,16 @@ def on_traj_expand(app: Any, change: dict[str, Any]) -> None:
         )
 
 
+def _new_traj_viewer_output(layout_fn: Any) -> Any:
+    """A trajectory viewer host (min_height: a fixed height clips the frame)."""
+    viewer_output = widgets.Output(
+        layout=layout_fn(
+            min_height="420px", width="100%", max_width="500px", overflow="hidden"
+        )
+    )
+    return viewer_output
+
+
 def show_opt_trajectory(
     app: Any,
     opt_result: Any,
@@ -366,7 +376,7 @@ def show_opt_trajectory(
                 y=rel_e,
                 mode="lines+markers",
                 name="ΔE",
-                line=dict(color="#2563eb", width=2),
+                line=dict(color=_theme.PLOT_DATA_COLORS["blue"], width=2),
                 marker=dict(size=6),
             )
         )
@@ -399,11 +409,17 @@ def show_opt_trajectory(
     # --- Single-viewer trajectory stepper (all frames preloaded) ---
     # min_height, not height: build_trajectory_viewer_html returns a framed
     # fragment, and a fixed height would clip its bottom border off.
-    viewer_output = widgets.Output(
-        layout=layout_fn(
-            min_height="420px", width="100%", max_width="500px", overflow="hidden"
-        )
-    )
+    # One app-lifetime Output (app_builders), so the workspace can move it
+    # into the viewer pane (app_pane_views); a bare stub gets a fresh one.
+    from quantui import app_pane_views as _pv
+
+    viewer_output = getattr(app, "_traj_viewer_output", None)
+    if not isinstance(viewer_output, widgets.Output):
+        viewer_output = _new_traj_viewer_output(layout_fn)
+    controls_output = getattr(app, "_traj_controls_output", None)
+    # A PES-plot click that came before the viewer existed: open on its point.
+    start_index = getattr(app, "_traj_start_index", None)
+    app._traj_start_index = None
     # Hidden inbox for the viewer's Save-PNG button — same
     # write-into-DOM-node-then-sync-to-kernel bridge as the isosurface/reorg
     # viewers. Rebuilt every render like the export button/status below it,
@@ -424,28 +440,34 @@ def show_opt_trajectory(
 
     try:
         with _viz_render_event(app, task="trajectory", backend="py3dmol", n_frames=n):
-            html = build_trajectory_viewer_html(
+            parts = build_trajectory_viewer_parts(
                 xyzblocks,
                 formula=formula,
                 energies=list(energies) if energies else None,
                 rel_e=rel_e or None,
                 bgcolor=bgcolor,
                 capture_class=_TRAJ_PNG_INBOX_CLASS,
+                start_index=start_index if isinstance(start_index, int) else None,
             )
-        app._set_html_output(viewer_output, html)
+        if viewer_output is getattr(app, "_traj_viewer_output", None):
+            _pv.set_viewer_html(app, "Trajectory", parts)
+        else:
+            app._set_html_output(viewer_output, parts.combined)
     except Exception as exc:  # noqa: BLE001 — surface inline, never crash the tab
-        viewer_output.outputs = (
-            {
-                "output_type": "display_data",
-                "data": {
-                    "text/html": (
-                        '<p style="color:var(--q-accent-error,#b91c1c);padding:8px">'
-                        f"Trajectory viewer failed: {_escape(str(exc))}</p>"
-                    )
-                },
-                "metadata": {},
-            },
+        err = (
+            '<p style="color:var(--q-accent-error,#b91c1c);padding:8px">'
+            f"Trajectory viewer failed: {_escape(str(exc))}</p>"
         )
+        if viewer_output is getattr(app, "_traj_viewer_output", None):
+            _pv.set_viewer_html(app, "Trajectory", err)
+        else:
+            viewer_output.outputs = (
+                {
+                    "output_type": "display_data",
+                    "data": {"text/html": err},
+                    "metadata": {},
+                },
+            )
 
     # --- Export button (standalone HTML animation; plotlymol3d) ---
     export_btn = widgets.Button(
@@ -537,7 +559,14 @@ def show_opt_trajectory(
             },
         )
         new_children.append(energy_holder)
-    new_children.append(viewer_output)
+    if viewer_output is getattr(app, "_traj_viewer_output", None):
+        # The viewer, or its note while the viewer lives in the pane; the
+        # stepper controls stay here either way (empty in one-fragment mode).
+        new_children.append(_pv.panel_slot(app, "Trajectory"))
+        if isinstance(controls_output, widgets.Output):
+            new_children.append(controls_output)
+    else:
+        new_children.append(viewer_output)
     new_children.append(
         widgets.HBox(
             [export_btn, export_status, png_status],
@@ -546,6 +575,7 @@ def show_opt_trajectory(
     )
     new_children.append(png_inbox)
     app.traj_output.children = tuple(new_children)
+    _pv.panel_rendered(app, "Trajectory")
 
     try:
         from quantui import calc_log as _clog_sp
@@ -1091,7 +1121,7 @@ def _render_uv_energy_axis(
                 x=e_grid.tolist(),
                 y=list(map(float, y)),
                 mode="lines",
-                line=dict(color="#2563eb", width=2),
+                line=dict(color=_theme.PLOT_DATA_COLORS["blue"], width=2),
                 name="Broadened (eV)",
             )
         )
@@ -1106,7 +1136,7 @@ def _render_uv_energy_axis(
             x=stick_x,
             y=stick_y,
             mode="lines",
-            line=dict(color="#2563eb", width=2),
+            line=dict(color=_theme.PLOT_DATA_COLORS["blue"], width=2),
             name="Stick",
         )
     )
@@ -1115,7 +1145,7 @@ def _render_uv_energy_axis(
             x=energies,
             y=osc,
             mode="markers",
-            marker=dict(color="#1d4ed8", size=6),
+            marker=dict(color=_theme.PLOT_DATA_COLORS["blue"], size=6),
             showlegend=False,
             hovertemplate=(
                 "Energy: %{x:.3f} eV<br>Oscillator strength: %{y:.3f}<extra></extra>"
@@ -1356,7 +1386,7 @@ def update_uv_vis_figure(app: Any, mode: str, fwhm: float) -> None:
                     x=x_grid.tolist(),
                     y=y_grid.tolist(),
                     mode="lines",
-                    line=dict(color="#2563eb", width=2),
+                    line=dict(color=_theme.PLOT_DATA_COLORS["blue"], width=2),
                     name="Broadened",
                 )
             )
@@ -1371,7 +1401,7 @@ def update_uv_vis_figure(app: Any, mode: str, fwhm: float) -> None:
                     x=stick_x,
                     y=stick_y,
                     mode="lines",
-                    line=dict(color="#2563eb", width=2),
+                    line=dict(color=_theme.PLOT_DATA_COLORS["blue"], width=2),
                     name="Stick",
                 )
             )
@@ -1380,7 +1410,7 @@ def update_uv_vis_figure(app: Any, mode: str, fwhm: float) -> None:
                     x=wl,
                     y=osc,
                     mode="markers",
-                    marker=dict(color="#1d4ed8", size=6),
+                    marker=dict(color=_theme.PLOT_DATA_COLORS["blue"], size=6),
                     showlegend=False,
                     hovertemplate=(
                         "Wavelength: %{x:.2f} nm"
@@ -2501,10 +2531,10 @@ def render_orbital_isosurface(
                 _orb_opts.pop("esp_range", None)
                 html_str = render_orbital_isosurface_py3dmol(cube_path, **_orb_opts)
             else:
-                is_dark = _theme.get_palette(app.theme_btn.value).is_dark
-                axis_color = "#dbeafe" if is_dark else "#1f2937"
-                bond_color = "#cbd5e1" if is_dark else "#4b5563"
-                title_color = app._plotly_theme_colors()["font_color"]
+                _tc = app._plotly_theme_colors()
+                axis_color = _tc["font_color"]
+                bond_color = _tc["axis_line_color"]
+                title_color = _tc["font_color"]
                 fig = plot_cube_isosurface(
                     cube_path,
                     # The second knob. Without this the Plotly fallback would
@@ -3708,6 +3738,7 @@ _STEPPER_JS = """
   var slider=g("st_slider_"), lbl=g("st_lbl_"), prevB=g("st_prev_"),
       nextB=g("st_next_"), playB=g("st_play_"), abB=g("st_ab_");
   var cur=__START__, timer=null;
+  window["__quantuiStepCur_"+UID]=cur;
   function vw(){return window["viewer_"+UID];}
   function label(i){ __LABEL_BODY__ }
   function draw(i){
@@ -3742,10 +3773,64 @@ _STEPPER_JS = """
   var t=0, poll=setInterval(function(){ t++;
     if(vw()){ clearInterval(poll); draw(cur); }
     else if(t>200){ clearInterval(poll);
-      if(lbl) lbl.innerHTML="3D viewer failed to load"; }
+      // With the workspace on, the viewer may be in the pane later (or not
+      // on the page at all while the pane shows the structure): only a
+      // viewer that is on the page and never loaded is a failure.
+      if(lbl && document.getElementById("3dmolviewer_"+UID))
+        lbl.innerHTML="3D viewer failed to load"; }
   },50);
 })();
 """
+
+# The viewer half of a stepper split between the pane and its panel
+# (``app_pane_views``): the pane's viewer is re-created whenever it moves, so on
+# (re)load it shows the frame the panel's stepper is on.
+_STEPPER_VIEWER_SYNC_JS = """
+(function(){
+  var UID="__UID__", START=__START__;
+  var t=0, poll=setInterval(function(){ t++;
+    var v=window["viewer_"+UID];
+    if(v){ clearInterval(poll);
+      var c=window["__quantuiStepCur_"+UID]; if(c==null) c=START;
+      try{ var p=v.setFrame(c);
+        if(p&&p.then){ p.then(function(){v.render();}); } else { v.render(); }
+      }catch(e){}
+    } else if(t>200){ clearInterval(poll); }
+  },50);
+})();
+"""
+
+
+class ViewerParts(NamedTuple):
+    """A stepper viewer as one fragment, or split for the workspace pane.
+
+    ``combined`` is the classic framed viewer with its controls inside (the
+    single-column layout and exports). With the workspace on, ``viewer`` goes
+    to the pane and ``controls`` (prev/play/next, slider, frame label) stay
+    in the panel; the two halves talk through page globals keyed by the
+    viewer id, so stepping in the panel drives the pane with no kernel round
+    trip.
+    """
+
+    combined: str
+    viewer: str
+    controls: str
+
+
+def _split_viewer_parts(
+    view_html: str, controls: str, *, width: int, uid: Optional[str], start: int
+) -> ViewerParts:
+    combined = _theme.frame_viewer_html(view_html, width=width, controls=controls)
+    if not controls or uid is None:
+        return ViewerParts(combined, combined, "")
+    sync = _STEPPER_VIEWER_SYNC_JS.replace("__UID__", uid).replace(
+        "__START__", str(int(start))
+    )
+    viewer = _theme.frame_viewer_html(
+        view_html + f"<script>{sync}</script>", width=width
+    )
+    panel = f'<div style="width:{width}px;max-width:100%">{controls}</div>'
+    return ViewerParts(combined, viewer, panel)
 
 
 def _frame_stepper_controls(
@@ -3860,13 +3945,56 @@ def build_reorg_geometry_viewer_html(
     ``capture_class`` wires a "Save PNG" button, mirroring
     the isosurface viewer's capture bridge but with a uid-scoped
     capture function — see ``_GENERIC_CAPTURE_JS``. Empty omits the button.
+
+    :func:`build_reorg_geometry_viewer_parts` is the same viewer split into a
+    pane half and a panel half (the workspace layout).
     """
+    if not geometries:
+        return '<p style="color:var(--q-text-secondary,#555);padding:8px">No geometries available.</p>'
+    view_html, controls, _uid = _reorg_geometry_viewer_core(
+        geometries,
+        bgcolor=bgcolor,
+        width=width,
+        height=height,
+        capture_class=capture_class,
+    )
+    return _theme.frame_viewer_html(view_html, width=width, controls=controls)
+
+
+def build_reorg_geometry_viewer_parts(
+    geometries: list[dict],
+    *,
+    bgcolor: str = "white",
+    width: int = 560,
+    height: int = 420,
+    capture_class: str = "",
+) -> ViewerParts:
+    """:func:`build_reorg_geometry_viewer_html`, also split for the pane."""
+    if not geometries:
+        empty = build_reorg_geometry_viewer_html(geometries)
+        return ViewerParts(empty, empty, "")
+    view_html, controls, uid = _reorg_geometry_viewer_core(
+        geometries,
+        bgcolor=bgcolor,
+        width=width,
+        height=height,
+        capture_class=capture_class,
+    )
+    return _split_viewer_parts(view_html, controls, width=width, uid=uid, start=0)
+
+
+def _reorg_geometry_viewer_core(
+    geometries: list[dict],
+    *,
+    bgcolor: str,
+    width: int,
+    height: int,
+    capture_class: str,
+) -> tuple[str, str, Optional[str]]:
+    """(viewer HTML, stepper controls or "", viewer id); *geometries* non-empty."""
     import re
 
     from quantui.viz_assets import make_view
-
-    if not geometries:
-        return '<p style="color:var(--q-text-secondary,#555);padding:8px">No geometries available.</p>'
 
     blocks = []
     for g in geometries:
@@ -3887,7 +4015,7 @@ def build_reorg_geometry_viewer_html(
 
     m = re.search(r"3dmolviewer_(\w+)", view_html)
     if m is None:
-        return _theme.frame_viewer_html(view_html, width=width)
+        return view_html, "", None
     uid = m.group(1)
 
     slugs = _script_json(
@@ -3922,7 +4050,7 @@ def build_reorg_geometry_viewer_html(
         )
 
     if len(geometries) < 2:
-        return _theme.frame_viewer_html(view_html, width=width)
+        return view_html, "", uid
 
     labels = _script_json(
         [g.get("label", f"Geometry {i + 1}") for i, g in enumerate(geometries)]
@@ -3945,7 +4073,7 @@ def build_reorg_geometry_viewer_html(
         start_index=0,
         extra_decls=f"var LBL={labels}; var NOTE={notes};",
     )
-    return _theme.frame_viewer_html(view_html, width=width, controls=controls)
+    return view_html, controls, uid
 
 
 def build_reorg_overlay_html(
@@ -4168,7 +4296,71 @@ def build_trajectory_viewer_html(
     ``window["viewer_"+UID]``, which 3Dmol.js sets regardless of what is
     displayed in it — nothing trajectory-specific needed). Empty omits the
     button.
+
+    :func:`build_trajectory_viewer_parts` is the same viewer split into a
+    pane half and a panel half (the workspace layout).
     """
+    view_html, controls, _uid, _start = _trajectory_viewer_core(
+        xyzblocks,
+        formula=formula,
+        energies=energies,
+        rel_e=rel_e,
+        bgcolor=bgcolor,
+        width=width,
+        height=height,
+        fps=fps,
+        capture_class=capture_class,
+    )
+    return _theme.frame_viewer_html(view_html, width=width, controls=controls)
+
+
+def build_trajectory_viewer_parts(
+    xyzblocks: list[str],
+    *,
+    formula: str = "",
+    energies: list[float] | None = None,
+    rel_e: list[float] | None = None,
+    bgcolor: str = "white",
+    width: int = 460,
+    height: int = 340,
+    fps: int = 8,
+    capture_class: str = "",
+    start_index: int | None = None,
+) -> ViewerParts:
+    """:func:`build_trajectory_viewer_html`, also split for the pane.
+
+    ``start_index`` opens the stepper on that frame (default: the last), e.g.
+    the scan point a PES-plot click asked for before the viewer existed.
+    """
+    view_html, controls, uid, start = _trajectory_viewer_core(
+        xyzblocks,
+        formula=formula,
+        energies=energies,
+        rel_e=rel_e,
+        bgcolor=bgcolor,
+        width=width,
+        height=height,
+        fps=fps,
+        capture_class=capture_class,
+        start_index=start_index,
+    )
+    return _split_viewer_parts(view_html, controls, width=width, uid=uid, start=start)
+
+
+def _trajectory_viewer_core(
+    xyzblocks: list[str],
+    *,
+    formula: str,
+    energies: list[float] | None,
+    rel_e: list[float] | None,
+    bgcolor: str,
+    width: int,
+    height: int,
+    fps: int,
+    capture_class: str,
+    start_index: int | None = None,
+) -> tuple[str, str, Optional[str], int]:
+    """(viewer HTML, stepper controls or "", viewer id, first frame)."""
     import re
 
     from quantui.viz_assets import make_view
@@ -4201,10 +4393,13 @@ def build_trajectory_viewer_html(
             + _png_capture_controls(uid, capture_class, capture_fn=capture_fn)
         )
 
+    start = n - 1
+    if start_index is not None:
+        start = max(0, min(n - 1, int(start_index)))
     if n <= 1 or uid is None:
         # n<=1: static structure, no stepper needed. uid is None: can't wire
         # controls without the viewer id either way.
-        return _theme.frame_viewer_html(view_html, width=width)
+        return view_html, "", uid, start
 
     interval_ms = max(1, int(round(1000.0 / max(1, fps))))
     eabs = _script_json([float(e) for e in energies]) if energies else "null"
@@ -4223,15 +4418,16 @@ def build_trajectory_viewer_html(
         n,
         interval_ms,
         label_js=label_js,
-        initial_label=f"Step {n - 1} / {n - 1}",
+        initial_label=f"Step {start} / {n - 1}",
         loop=True,  # optimization animation: loop continuously
         ab_at_start="⇄ Final geometry",
         ab_other="⇄ First step (input)",
         scrub_title="Scrub the optimization steps",
+        start_index=start,
         extra_decls=f"var EABS={eabs}; var EREL={erel};",
         register_goto=True,  # the PES plot's click target
     )
-    return _theme.frame_viewer_html(view_html, width=width, controls=controls)
+    return view_html, controls, uid, start
 
 
 # Single-viewer vibrational animation. ONE py3Dmol viewer holds every mode; the
@@ -4268,7 +4464,7 @@ _VIB_VIEWER_JS = """
       arrowShapes.push(v.addArrow({
         start:{x:b[0], y:b[1], z:b[2]},
         end:{x:b[0]+s*d[a][0], y:b[1]+s*d[a][1], z:b[2]+s*d[a][2]},
-        radius:0.06, radiusRatio:2.0, mid:0.72, color:"#16a34a"}));
+        radius:0.06, radiusRatio:2.0, mid:0.72, color:"#059669"}));
     }
   }
   function frames(m){
@@ -4924,8 +5120,8 @@ def show_pes_scan_result(app: Any, result: Any) -> bool:
                     customdata=valid_idx,
                     mode="lines+markers",
                     name="Profile",
-                    line=dict(color="#2563eb", width=2),
-                    marker=dict(size=8, color="#2563eb"),
+                    line=dict(color=_theme.PLOT_DATA_COLORS["blue"], width=2),
+                    marker=dict(size=8, color=_theme.PLOT_DATA_COLORS["blue"]),
                     hovertext=valid_hover,
                     hoverinfo="text",
                 )
@@ -4943,6 +5139,9 @@ def show_pes_scan_result(app: Any, result: Any) -> bool:
                 go.Scatter(
                     x=[valid_x[star_idx]],
                     y=[valid_y[star_idx]],
+                    # Its scan-point index, so a click on the star opens that
+                    # point (without it the click fell back to frame 0).
+                    customdata=[valid_idx[star_idx]],
                     mode="markers",
                     name=star_name.replace(" energy", ""),
                     # Gold star with a text-coloured outline, so its edge
@@ -4967,7 +5166,9 @@ def show_pes_scan_result(app: Any, result: Any) -> bool:
                     y=fail_y,
                     mode="markers",
                     name="Failed",
-                    marker=dict(size=11, color="#dc2626", symbol="x"),
+                    marker=dict(
+                        size=11, color=_theme.PLOT_DATA_COLORS["red"], symbol="x"
+                    ),
                     hovertext=fail_hover,
                     hoverinfo="text",
                 )
@@ -5002,14 +5203,24 @@ def show_pes_scan_result(app: Any, result: Any) -> bool:
     gd.on("plotly_click", function(ev){
       if(!ev.points||!ev.points.length) return;
       var pt=ev.points[0];
-      var i=(pt.customdata!=null)?pt.customdata:pt.pointIndex;
+      // Only markers that carry a scan-point index open a geometry; a
+      // failed point has none (its pointIndex is not a scan index).
+      if(typeof pt.customdata!=="number") return;
+      var i=pt.customdata;
       if(window.__quantuiTrajGoTo){ window.__quantuiTrajGoTo(i); }
+      __PANE_PICK__
     });
   }
   attach();
 })();
 </script>"""
+        # With the workspace on, the click also tells the kernel, which shows
+        # the point's geometry in the viewer pane (app_pane_views).
+        from quantui.app_pane_views import pes_pick_js, set_pes_linked
+
+        link_js = link_js.replace("__PANE_PICK__", pes_pick_js("i"))
         app._set_html_output(app._pes_plot_html, plot_html + (link_js if _link else ""))
+        set_pes_linked(app, _link)
     except Exception as exc:  # noqa: BLE001
         app._last_pes_fig = None
         _show_plot_error(

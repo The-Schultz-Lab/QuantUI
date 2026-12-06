@@ -759,7 +759,7 @@ def _run_freq_calc_body(
     mf, gpu_used, gpu_name = _try_to_gpu(mf, method_upper)
     if gpu_used:
         try:
-            stream.write(f"\n🚀  GPU offload active — running on {gpu_name}\n")
+            stream.write(f"\nGPU offload active — running on {gpu_name}\n")
         except Exception:  # noqa: BLE001 — cleanup (stream may be closed)
             pass
 

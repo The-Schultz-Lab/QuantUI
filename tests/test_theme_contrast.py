@@ -304,6 +304,7 @@ class TestEveryViewerIsFramed:
             ("app_builders.py", "app.viz_output"),
             ("app_builders.py", "app.preopt_preview_output"),
             ("app_builders.py", "app.vib_output"),
+            ("app_builders.py", "app._traj_viewer_output"),
             ("app_visualization.py", "viewer_output"),
         ],
     )
@@ -559,3 +560,14 @@ class TestNoRawHexReintroducedInMigratedChrome:
         assert offenders == [], (
             "raw hex reintroduced where a theme.py token exists: " f"{offenders}"
         )
+
+
+def test_slider_rules_do_not_mix_engine_pseudo_elements():
+    """A selector list with both ::-webkit-* and ::-moz-* is invalid as a
+    whole, so the browser drops the rule (the scrubber track vanished)."""
+    css = theme.slider_chrome_css()
+    for rule in css.split("}"):
+        selector = rule.split("{")[0]
+        assert not ("::-webkit-" in selector and "::-moz-" in selector), selector
+    assert "input.quantui-range[type=range]::-webkit-slider-runnable-track" in css
+    assert ".widget-slider input[type=range]::-webkit-slider-thumb" in css

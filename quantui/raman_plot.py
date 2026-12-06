@@ -23,6 +23,7 @@ import numpy as np
 import plotly.graph_objects as go
 
 from quantui.ir_plot import _default_xrange, _grid_for_range, _peak_labels
+from quantui.theme import PLOT_DATA_COLORS, plot_chrome
 
 
 def plot_raman_spectrum(
@@ -54,13 +55,13 @@ def plot_raman_spectrum(
             title="Wavenumber (cm⁻¹)",
             range=xrange[::-1] if descending else xrange,
             showgrid=True,
-            gridcolor="#e5e7eb",
+            gridcolor=plot_chrome()["grid_color"],
         ),
         yaxis=dict(
             title=yaxis_title,
             rangemode="tozero",
             showgrid=True,
-            gridcolor="#e5e7eb",
+            gridcolor=plot_chrome()["grid_color"],
         ),
         template="plotly_white",
         showlegend=False,
@@ -89,7 +90,7 @@ def plot_raman_spectrum(
                 x=_xgrid,
                 y=y_broad,
                 mode="lines",
-                line=dict(color="#059669", width=1.5),
+                line=dict(color=PLOT_DATA_COLORS["green"], width=1.5),
                 name="Raman (broadened)",
                 hovertemplate="%{x:.0f} cm⁻¹ | %{y:.2f} Å⁴/amu<extra></extra>",
             )
@@ -106,7 +107,7 @@ def plot_raman_spectrum(
                 x=x_stick,
                 y=y_stick,
                 mode="lines",
-                line=dict(color="#059669", width=2),
+                line=dict(color=PLOT_DATA_COLORS["green"], width=2),
                 name="Raman (stick)",
                 hoverinfo="skip",
             )
@@ -116,7 +117,7 @@ def plot_raman_spectrum(
                 x=list(freqs_real),
                 y=list(acts_real),
                 mode="markers",
-                marker=dict(color="#047857", size=6),
+                marker=dict(color=PLOT_DATA_COLORS["green"], size=6),
                 name="Raman (peaks)",
                 showlegend=False,
                 customdata=sym,

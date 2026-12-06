@@ -298,8 +298,101 @@ def _set_run_output(app: Any, outputs: tuple) -> None:
             pass
 
 
+# ---------------------------------------------------------------------------
+# Instant Run feedback (UI/UX review 2026-12-05, UX-34)
+# ---------------------------------------------------------------------------
+
+RUN_STARTING_LABEL = "Starting…"
+RUN_RUNNING_LABEL = "Running…"
+RUN_BUSY_ICON = "spinner spin"  # fa-spinner fa-spin
+RUN_BUSY_CLASS = "quantui-run-busy"
+
+
+def _set_run_button_busy(app: Any, label: str) -> None:
+    """Run button: disabled, spinner, *label*; remembers its idle look."""
+    btn = getattr(app, "run_btn", None)
+    if btn is None:
+        return
+    if getattr(app, "_run_btn_idle", None) is None:
+        app._run_btn_idle = (btn.description, btn.icon)
+    btn.disabled = True
+    btn.description = label
+    btn.icon = RUN_BUSY_ICON
+    btn.add_class(RUN_BUSY_CLASS)
+
+
+def clear_run_busy(app: Any) -> None:
+    """Give the Run button back its idle label and icon."""
+    btn = getattr(app, "run_btn", None)
+    idle = getattr(app, "_run_btn_idle", None)
+    was_starting = bool(getattr(app, "_run_starting", False))
+    app._run_starting = False
+    app._run_btn_idle = None
+    if btn is not None:
+        if idle is not None:
+            btn.description, btn.icon = idle
+        btn.remove_class(RUN_BUSY_CLASS)
+    if was_starting:
+        _refresh_job_status(app)
+
+
+def _refresh_job_status(app: Any) -> None:
+    from quantui.app_workspace import refresh_status
+
+    try:
+        refresh_status(app)
+    except (AttributeError, TypeError, ValueError) as exc:
+        logger.debug("job status refresh failed: %s", exc)
+
+
+def mark_run_starting(app: Any) -> None:
+    """The moment Run is clicked: busy button, "Starting…" everywhere.
+
+    Before any validation, clearing or PySCF output, so the click is
+    acknowledged at once: the button turns into a disabled spinner, the run
+    status, the header chip and the footer say "Starting…", and the live
+    region announces it. :func:`mark_run_running` (worker) or
+    :func:`cancel_run_starting` (the run did not start) take over.
+    """
+    btn = getattr(app, "run_btn", None)
+    app._run_btn_prior_disabled = bool(getattr(btn, "disabled", False))
+    app._run_starting = True
+    _set_run_button_busy(app, RUN_STARTING_LABEL)
+    try:
+        app.run_status.value = RUN_STARTING_LABEL
+    except AttributeError:
+        pass
+    _refresh_job_status(app)
+
+
+def mark_run_running(app: Any) -> None:
+    """The run is under way: the normal running states take over."""
+    was_starting = bool(getattr(app, "_run_starting", False))
+    app._run_starting = False
+    _set_run_button_busy(app, RUN_RUNNING_LABEL)
+    if was_starting:
+        _refresh_job_status(app)
+
+
+def cancel_run_starting(app: Any) -> None:
+    """The run did not start (a validation message, say): Run comes back."""
+    if not getattr(app, "_run_starting", False):
+        return
+    prior = bool(getattr(app, "_run_btn_prior_disabled", False))
+    clear_run_busy(app)
+    btn = getattr(app, "run_btn", None)
+    if btn is not None and not getattr(app, "_calc_running", False):
+        btn.disabled = prior
+
+
+def on_run_button_disabled_changed(app: Any, change: Dict[str, Any]) -> None:
+    """Run re-enabled (the run ended, however it ended): drop the busy look."""
+    if not (change or {}).get("new"):
+        clear_run_busy(app)
+
+
 def on_run_clicked(app: Any, btn: Any) -> None:
-    """Reset result panes and start the background run thread."""
+    """Acknowledge the click at once, then validate and start the run."""
     # One run at a time. The button is disabled while a run is in flight,
     # but a double-click (or a click queued before the disable reached the
     # browser) still lands here; two runs would share the cancel flag, the
@@ -318,6 +411,17 @@ def on_run_clicked(app: Any, btn: Any) -> None:
         except Exception:  # noqa: BLE001 — status label is best-effort
             pass
         return
+    mark_run_starting(app)
+    started = False
+    try:
+        started = _start_run(app)
+    finally:
+        if not started:
+            cancel_run_starting(app)
+
+
+def _start_run(app: Any) -> bool:
+    """Validate, reset the result panes and start the run; True if started."""
     # Pre-run guard: catch a basis with no parameters for an
     # element (e.g. 6-31G on Pt) or a charge/multiplicity inconsistent with the
     # electron count, and explain it here — on the main thread, before anything
@@ -359,7 +463,7 @@ def on_run_clicked(app: Any, btn: Any) -> None:
             # offer a one-click switch rather than making the student hunt the
             # dropdown. Only reveal it when def2-SVP actually resolves coverage.
             _update_basis_fix_button(app, mol)
-            return
+            return False
         _hide_basis_fix_button(app)
 
     if mol is not None and app.calc_type_dd.value == "PES Scan":
@@ -385,7 +489,7 @@ def on_run_clicked(app: Any, btn: Any) -> None:
                 )
             except Exception:  # noqa: BLE001 — status label is best-effort
                 pass
-            return
+            return False
 
     if mol is not None and app.calc_type_dd.value == "NMR Shielding":
         # Open-shell references and meta-GGA functionals cannot run the GIAO
@@ -418,7 +522,7 @@ def on_run_clicked(app: Any, btn: Any) -> None:
                 )
             except Exception:  # noqa: BLE001 — status label is best-effort
                 pass
-            return
+            return False
 
     # Write the header FIRST (atomic, main thread) — this also clears the
     # previous run's log via the single ``outputs`` assignment.
@@ -447,7 +551,10 @@ def on_run_clicked(app: Any, btn: Any) -> None:
 
     if use_slurm_execution(app):
         submit_slurm_run(app)
-        return
+        if not getattr(app, "_calc_running", False):
+            return False  # refused before submitting; the reason is shown
+        mark_run_running(app)
+        return True
 
     # Claim the run on this (main) thread, before the worker starts: the
     # worker used to set the flag itself, leaving a window for a second run.
@@ -457,6 +564,7 @@ def on_run_clicked(app: Any, btn: Any) -> None:
     # The card was just cleared: "A calculation is running…" until it lands.
     refresh_results_empty_state(app, has_card=False)
     threading.Thread(target=app._run_in_thread, daemon=True).start()
+    return True
 
 
 _FREQ_PREOPT_DESC_DEFAULT = "Geometry optimization before calculation (QM, slower)"
@@ -584,7 +692,7 @@ def on_spin_apply(app: Any, index: int) -> None:
     app.spin_helper_output.value = _spin_small(
         f"Multiplicity set to {mult}. Remember to set the charge from your "
         "complex — it isn't inferred.",
-        "#166534",
+        _theme.css.ACCENT_SUCCESS,
     )
 
 
@@ -667,7 +775,7 @@ def on_charge_mult_apply(app: Any, btn: Any = None) -> None:
     app.charge_mult_suggest_output.value = _spin_small(
         f"Applied charge {suggestion.charge} and multiplicity "
         f"{suggestion.multiplicity}. Re-check before running.",
-        "#166534",
+        _theme.css.ACCENT_SUCCESS,
     )
     app.charge_mult_apply_btn.layout.display = "none"
     app._charge_mult_suggestion = None
@@ -2844,7 +2952,7 @@ def _cal_status_text(status: str) -> str:
     return {
         "ok": "✓",
         "timed_out": "⏱ timed out",
-        "stopped": "⛔ stopped",
+        "stopped": "■ stopped",
         "skipped": "⏭ skipped",
         "error": "✗ error",
         "running": "▶ running",
@@ -2917,7 +3025,7 @@ def _cal_table_html(steps_so_far, total: int, *, in_flight_step=None) -> str:
     summary = f"Completed {n_done} / {total} steps."
     return (
         '<div style="margin-top:8px">'
-        f'<p style="font-size:13px;color:#374151;margin:0 0 6px">{summary}</p>'
+        f'<p style="font-size:13px;color:{_theme.css.TEXT_BODY};margin:0 0 6px">{summary}</p>'
         '<table style="border-collapse:collapse">'
         "<tr>"
         '<th style="padding:2px 12px 2px 0;font-size:12px;text-align:left">Calculation</th>'
@@ -2995,7 +3103,7 @@ def do_calibration(app: Any, *, pyscf_available: bool) -> None:
         icon = {
             "ok": "✓",
             "timed_out": "⏱",
-            "stopped": "⛔",
+            "stopped": "■",
             "error": "✗",
             "running": "▶",
         }.get(status, "?")
@@ -3052,14 +3160,14 @@ def do_calibration(app: Any, *, pyscf_available: bool) -> None:
             '<br><span style="font-size:12px;color:transparent">.</span>'
             if result.n_completed > 0
             else (
-                '<span style="font-size:12px;color:#dc2626">No steps completed.</span>'
+                f'<span style="font-size:12px;color:{_theme.css.ACCENT_ERROR}">No steps completed.</span>'
                 '<br><span style="font-size:12px;color:transparent">.</span>'
             )
         )
     except Exception as exc:  # noqa: BLE001 — shown in the panel
         logger.exception("Calibration failed")
         app._cal_step_label.value = (
-            '<span style="font-size:12px;color:#dc2626"><b>Calibration failed:</b> '
+            f'<span style="font-size:12px;color:{_theme.css.ACCENT_ERROR}"><b>Calibration failed:</b> '
             f"{html.escape(f'{type(exc).__name__}: {exc}')}</span>"
             '<br><span style="font-size:12px;color:transparent">.</span>'
         )

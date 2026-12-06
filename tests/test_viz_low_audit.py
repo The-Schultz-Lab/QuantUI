@@ -400,6 +400,8 @@ class TestErrorTextIsEscaped:
             raise RuntimeError(_EVIL)
 
         monkeypatch.setattr(av, "build_trajectory_viewer_html", boom)
+        # The on-screen viewer is built in parts (pane + panel halves).
+        monkeypatch.setattr(av, "build_trajectory_viewer_parts", boom)
         app = Mock()
         app._traj_render_token = 0
         app._plotly_theme_colors.return_value = {"scene_bgcolor": "white"}

@@ -362,6 +362,9 @@ def _apply_analysis_context(app: Any, ctx: Any) -> None:
     # traj_output is a VBox (see app_builders.py traj_output construction);
     # clear children instead of clear_output.
     app.traj_output.children = ()
+    from quantui.app_pane_views import clear_viewer
+
+    clear_viewer(app, "Trajectory")
     app._orb_iso_output.clear_output()
 
     first_auto_selected = False
@@ -543,12 +546,14 @@ def render_reorg_geometries(app: Any) -> None:
     geoms = getattr(app, "_reorg_geometries", None)
     if not geoms:
         return
+    from quantui.app_pane_views import set_viewer_html
     from quantui.app_visualization import (
-        build_reorg_geometry_viewer_html,
+        build_reorg_geometry_viewer_parts,
         build_reorg_overlay_html,
     )
 
     bg = app._plotly_theme_colors()["scene_bgcolor"]
+    html: Any
     try:
         if app._reorg_view_toggle.value == "overlay":
             idx = int(app._reorg_overlay_pair.value or 1)
@@ -566,13 +571,16 @@ def render_reorg_geometries(app: Any) -> None:
                 if getattr(app, "_reorg_png_inbox", None) is not None
                 else ""
             )
-            html = build_reorg_geometry_viewer_html(
+            html = build_reorg_geometry_viewer_parts(
                 geoms, bgcolor=bg, capture_class=capture_class
             )
-        app._set_html_output(app._reorg_geom_output, html)
+        # One fragment in the panel, or the viewer in the workspace pane and
+        # the stepper controls here (app_pane_views).
+        set_viewer_html(app, "Geometries", html)
     except Exception as exc:  # noqa: BLE001
-        app._set_html_output(
-            app._reorg_geom_output,
+        set_viewer_html(
+            app,
+            "Geometries",
             f'<p style="color:{_theme.css.ACCENT_ERROR};padding:8px">Geometry view failed: {exc}</p>',
         )
 

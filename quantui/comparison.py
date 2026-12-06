@@ -22,6 +22,8 @@ from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from quantui.theme import PLOT_DATA_COLORS
+
 from .config import HARTREE_TO_EV, HARTREE_TO_KJ_MOL
 
 logger = logging.getLogger(__name__)
@@ -307,7 +309,10 @@ def comparison_table_html(
             )
         e_str = f"{s.energy_hartree:.8f}" if s.energy_hartree is not None else "—"
         g_str = f"{s.homo_lumo_gap_ev:.4f}" if s.homo_lumo_gap_ev is not None else "—"
-        c_str = "✅" if s.converged else ("❌" if s.converged is not None else "—")
+        # Words, not emoji (UX-31); "No" in bold so it is not missed.
+        c_str = (
+            "Yes" if s.converged else ("<b>No</b>" if s.converged is not None else "—")
+        )
         i_str = str(s.n_iterations) if s.n_iterations is not None else "—"
         rows.append(
             # Explicit, theme-aware row colours: JupyterLab's rendered-HTML
@@ -405,7 +410,10 @@ def plot_comparison(
     if has_energies:
         ax = axes[idx]
         vals = [e if e is not None else 0.0 for e in energies]
-        colours = ["#2171b5" if e is not None else "#bdbdbd" for e in energies]
+        colours = [
+            PLOT_DATA_COLORS["blue"] if e is not None else PLOT_DATA_COLORS["grey"]
+            for e in energies
+        ]
         ax.bar(x, vals, color=colours, edgecolor="white")
         ax.set_xticks(x)
         ax.set_xticklabels(labels, rotation=30, ha="right", fontsize=9)
@@ -419,7 +427,10 @@ def plot_comparison(
     if has_gaps:
         ax = axes[idx]
         vals = [g if g is not None else 0.0 for g in gaps]
-        colours = ["#e6550d" if g is not None else "#bdbdbd" for g in gaps]
+        colours = [
+            PLOT_DATA_COLORS["orange"] if g is not None else PLOT_DATA_COLORS["grey"]
+            for g in gaps
+        ]
         ax.bar(x, vals, color=colours, edgecolor="white")
         ax.set_xticks(x)
         ax.set_xticklabels(labels, rotation=30, ha="right", fontsize=9)
@@ -443,8 +454,8 @@ def plot_comparison_plotly(
     summaries: Sequence[CalcSummary],
     *,
     reference_index: int = 0,
-    bar_color: str = "#2563eb",
-    gap_color: str = "#7c3aed",
+    bar_color: str = PLOT_DATA_COLORS["blue"],
+    gap_color: str = PLOT_DATA_COLORS["purple"],
     font_color: Optional[str] = None,
     grid_color: Optional[str] = None,
     axis_color: Optional[str] = None,

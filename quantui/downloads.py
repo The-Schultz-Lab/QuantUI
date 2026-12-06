@@ -52,11 +52,11 @@ def download_link_html(path: Union[str, Path], label: Optional[str] = None) -> s
     try:
         size = p.stat().st_size
     except OSError:
-        return f'<span style="color:#b22">{name} not found.</span>'
+        return f'<span style="color:var(--q-accent-error, #b91c1c)">{name} not found.</span>'
     if size > MAX_DOWNLOAD_BYTES:
         mb = size / (1024 * 1024)
         return (
-            f'<span style="color:#92400e">{name} is {mb:.0f} MB — too large '
+            f'<span style="color:var(--q-accent-warning, #b45309)">{name} is {mb:.0f} MB — too large '
             f"for a browser download link (limit "
             f"{MAX_DOWNLOAD_BYTES // (1024 * 1024)} MB). Copy it from the "
             "result folder instead.</span>"
@@ -84,7 +84,7 @@ def text_download_link_html(
     name = html.escape(Path(filename).name)
     if len(data) > MAX_DOWNLOAD_BYTES:
         return (
-            f'<span style="color:#92400e">{name} is too large for a browser '
+            f'<span style="color:var(--q-accent-warning, #b45309)">{name} is too large for a browser '
             "download link.</span>"
         )
     mime = _MIME.get(Path(filename).suffix.lower(), "text/plain")
@@ -137,4 +137,4 @@ def offer_download(app: object, path: Union[str, Path]) -> None:
     try:
         slot.value = download_link_html(path)
     except Exception as exc:  # noqa: BLE001 — a link must never break an export
-        slot.value = f'<span style="color:#b22">Download link failed: {html.escape(str(exc))}</span>'
+        slot.value = f'<span style="color:var(--q-accent-error, #b91c1c)">Download link failed: {html.escape(str(exc))}</span>'
