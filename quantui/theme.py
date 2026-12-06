@@ -326,39 +326,31 @@ def slider_chrome_css() -> str:
     styling ``input[type=range]`` alone is often ignored. Thumb uses the accent
     colour with a page-bg ring so it stays visible on every palette.
     """
-    selectors = (
-        ".jupyter-widgets input[type=range], "
-        ".widget-slider input[type=range], "
-        ".widget-hslider input[type=range], "
-        "input.quantui-range[type=range]"
+    bases = (
+        ".jupyter-widgets input[type=range]",
+        ".widget-slider input[type=range]",
+        ".widget-hslider input[type=range]",
+        "input.quantui-range[type=range]",
     )
-    thumb = (
-        f"{selectors}::-webkit-slider-thumb, "
-        ".jupyter-widgets input[type=range]::-moz-range-thumb, "
-        ".widget-slider input[type=range]::-moz-range-thumb, "
-        ".widget-hslider input[type=range]::-moz-range-thumb, "
-        "input.quantui-range[type=range]::-moz-range-thumb"
-    )
-    track = (
-        f"{selectors}::-webkit-slider-runnable-track, "
-        ".jupyter-widgets input[type=range]::-moz-range-track, "
-        ".widget-slider input[type=range]::-moz-range-track, "
-        ".widget-hslider input[type=range]::-moz-range-track, "
-        "input.quantui-range[type=range]::-moz-range-track"
-    )
-    return (
-        f"{selectors} "
-        "{ -webkit-appearance: none !important; appearance: none !important; "
-        "width: 100% !important; height: 20px !important; "
-        "background: transparent !important; "
-        "accent-color: var(--q-accent-info) !important; "
-        "cursor: pointer !important; }\n"
-        f"{track} "
+    selectors = ", ".join(bases)
+
+    def pseudo(name: str) -> str:
+        return ", ".join(f"{b}::{name}" for b in bases)
+
+    # One rule per engine: a selector list that mixes ::-webkit-* and
+    # ::-moz-* pseudo-elements is invalid as a whole, so the combined rule was
+    # dropped and Chromium drew no track at all.
+    webkit_track = pseudo("-webkit-slider-runnable-track")
+    webkit_thumb = pseudo("-webkit-slider-thumb")
+    moz_track = pseudo("-moz-range-track")
+    moz_thumb = pseudo("-moz-range-thumb")
+    track_body = (
         "{ height: 10px !important; border-radius: 5px !important; "
         "background: var(--q-border-strong) !important; "
         "border: 1px solid var(--q-border) !important; "
         "box-shadow: inset 0 0 0 1px var(--q-page-bg) !important; }\n"
-        f"{thumb} "
+    )
+    thumb_body = (
         "{ -webkit-appearance: none !important; appearance: none !important; "
         "width: 20px !important; height: 20px !important; "
         "border-radius: 50% !important; "
@@ -367,6 +359,18 @@ def slider_chrome_css() -> str:
         "box-shadow: 0 0 0 1px var(--q-accent-info), "
         "0 1px 4px rgba(0,0,0,0.45) !important; "
         "cursor: pointer !important; margin-top: -6px !important; }\n"
+    )
+    return (
+        f"{selectors} "
+        "{ -webkit-appearance: none !important; appearance: none !important; "
+        "width: 100% !important; height: 20px !important; "
+        "background: transparent !important; "
+        "accent-color: var(--q-accent-info) !important; "
+        "cursor: pointer !important; }\n"
+        f"{webkit_track} {track_body}"
+        f"{moz_track} {track_body}"
+        f"{webkit_thumb} {thumb_body}"
+        f"{moz_thumb} {thumb_body.replace(' margin-top: -6px !important;', '')}"
         ".widget-hslider .widget-readout, "
         ".widget-slider .widget-readout, "
         ".widget-float-slider .widget-readout "
