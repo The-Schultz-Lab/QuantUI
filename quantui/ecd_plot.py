@@ -35,6 +35,7 @@ import math
 from typing import List, Optional, Sequence, Tuple, Union
 
 import numpy as np
+
 from quantui.theme import PLOT_DATA_COLORS, plot_chrome
 
 # h·c in eV·nm — λ(nm) = 1239.84 / E(eV)
@@ -170,7 +171,10 @@ def plot_ecd_spectrum(
                 y=rot,
                 mode="markers",
                 marker=dict(
-                    color=[PLOT_DATA_COLORS["red"] if r >= 0 else PLOT_DATA_COLORS["blue"] for r in rot],
+                    color=[
+                        PLOT_DATA_COLORS["red"] if r >= 0 else PLOT_DATA_COLORS["blue"]
+                        for r in rot
+                    ],
                     size=8,
                 ),
                 name="R (velocity gauge)",

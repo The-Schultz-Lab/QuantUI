@@ -9,8 +9,8 @@ from typing import Any, List, Tuple
 import ipywidgets as widgets
 
 from quantui import theme as _theme
-from quantui.utils import status_icon
 from quantui.molecule import ISOTOPE_NOTE, has_isotope_labels, parse_xyz_input
+from quantui.utils import status_icon
 from quantui.xyz_input import (
     format_xyz_body,
     load_molecule_from_xyz_text,

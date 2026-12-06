@@ -10,6 +10,7 @@ from math import comb
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import plotly.graph_objects as go
+
 from quantui.theme import PLOT_DATA_COLORS, plot_chrome
 
 # Typical display windows (ppm) when peaks are sparse.

@@ -13,7 +13,8 @@ import math
 from typing import Any, List, Optional
 
 import plotly.graph_objects as go
-from quantui.theme import PLOT_DATA_COLORS, plot_chrome
+
+from quantui.theme import PLOT_DATA_COLORS
 
 
 def _none_if_nan(v: float) -> Optional[float]:

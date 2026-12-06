@@ -368,9 +368,10 @@ def unnamed_controls(roots: Any) -> list:
     found = []
     for w in _walk_widgets(roots):
         if isinstance(w, widgets.Button):
-            if _GLYPH_ONLY.match((w.description or "").strip()) and not (
-                w.tooltip or ""
-            ).strip():
+            if (
+                _GLYPH_ONLY.match((w.description or "").strip())
+                and not (w.tooltip or "").strip()
+            ):
                 found.append((w, f"icon-only button {w.icon!r} has no tooltip"))
         elif isinstance(w, widgets.ToggleButtons):
             labels = [str(lbl) for lbl in getattr(w, "_options_labels", ())]
@@ -390,7 +391,10 @@ def unnamed_controls(roots: Any) -> list:
             # ipywidgets' default placeholder is a zero-width space.
             if not any(str(n or "").replace("\u200b", "").strip() for n in names):
                 found.append(
-                    (w, f"{type(w).__name__} has no description, tooltip or placeholder")
+                    (
+                        w,
+                        f"{type(w).__name__} has no description, tooltip or placeholder",
+                    )
                 )
     return found
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import List, Sequence
 
 import plotly.graph_objects as go
+
 from quantui.theme import PLOT_DATA_COLORS, plot_chrome
 
 
@@ -31,7 +32,9 @@ def plot_mulliken_charges(
     """
     labels: List[str] = [f"{sym}{i + 1}" for i, sym in enumerate(atom_symbols)]
     values = [float(c) for c in charges]
-    colors = [PLOT_DATA_COLORS["blue"] if c >= 0 else PLOT_DATA_COLORS["red"] for c in values]
+    colors = [
+        PLOT_DATA_COLORS["blue"] if c >= 0 else PLOT_DATA_COLORS["red"] for c in values
+    ]
     chrome = plot_chrome()
 
     fig = go.Figure(

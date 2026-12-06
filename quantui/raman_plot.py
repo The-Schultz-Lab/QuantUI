@@ -21,9 +21,9 @@ from typing import List, Optional, Sequence
 
 import numpy as np
 import plotly.graph_objects as go
-from quantui.theme import PLOT_DATA_COLORS, plot_chrome
 
 from quantui.ir_plot import _default_xrange, _grid_for_range, _peak_labels
+from quantui.theme import PLOT_DATA_COLORS, plot_chrome
 
 
 def plot_raman_spectrum(

@@ -4967,7 +4967,9 @@ def show_pes_scan_result(app: Any, result: Any) -> bool:
                     y=fail_y,
                     mode="markers",
                     name="Failed",
-                    marker=dict(size=11, color=_theme.PLOT_DATA_COLORS["red"], symbol="x"),
+                    marker=dict(
+                        size=11, color=_theme.PLOT_DATA_COLORS["red"], symbol="x"
+                    ),
                     hovertext=fail_hover,
                     hoverinfo="text",
                 )

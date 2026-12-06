@@ -267,9 +267,12 @@ class TestPlotDataColours:
 
     def test_energy_diagram_levels_use_data_colours(self):
         pytest.importorskip("plotly")
-        from quantui.orbital_visualization import OrbitalInfo, plot_orbital_diagram_plotly
-
         import numpy as np
+
+        from quantui.orbital_visualization import (
+            OrbitalInfo,
+            plot_orbital_diagram_plotly,
+        )
 
         info = OrbitalInfo(
             mo_energies_ev=np.array([-16.0, -11.0, 2.0, 8.0]),
@@ -456,10 +459,13 @@ class TestInstantRunFeedback:
 
         app = water_app
         idle = (app.run_btn.description, app.run_btn.icon)
-        with patch(
-            "quantui.inorganic_guards.preflight_messages",
-            return_value=["No basis for Xx"],
-        ), patch.object(app, "_run_in_thread") as worker:
+        with (
+            patch(
+                "quantui.inorganic_guards.preflight_messages",
+                return_value=["No basis for Xx"],
+            ),
+            patch.object(app, "_run_in_thread") as worker,
+        ):
             app._on_run_clicked(None)
         assert worker.call_count == 0
         assert not app.run_btn.disabled
@@ -471,9 +477,10 @@ class TestInstantRunFeedback:
         from unittest.mock import patch
 
         app = water_app
-        with patch(
-            "quantui.app_runflow._start_run", side_effect=RuntimeError("boom")
-        ), pytest.raises(RuntimeError):
+        with (
+            patch("quantui.app_runflow._start_run", side_effect=RuntimeError("boom")),
+            pytest.raises(RuntimeError),
+        ):
             from quantui.app_runflow import on_run_clicked
 
             on_run_clicked(app, None)

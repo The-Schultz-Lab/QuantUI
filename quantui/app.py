@@ -282,9 +282,6 @@ from quantui.app_pes2d import scan2d_enabled as _scan2d_enabled
 from quantui.app_pick_mode import pick_mode_active as _pm_active
 from quantui.app_pick_mode import sync_pick_mode as _pm_sync
 from quantui.app_runflow import (
-    mark_run_running as _run_mark_running,
-)
-from quantui.app_runflow import (
     apply_scan_range_around_current as _run_apply_scan_range_around_current,
 )
 from quantui.app_runflow import (
@@ -304,6 +301,9 @@ from quantui.app_runflow import (
 )
 from quantui.app_runflow import (
     frozen_atom_indices as _run_frozen_atoms,
+)
+from quantui.app_runflow import (
+    mark_run_running as _run_mark_running,
 )
 from quantui.app_runflow import (
     on_accumulate as _run_on_accumulate,

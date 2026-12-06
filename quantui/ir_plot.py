@@ -56,6 +56,7 @@ from typing import List, Optional, Sequence, cast
 
 import numpy as np
 import plotly.graph_objects as go
+
 from quantui.theme import PLOT_DATA_COLORS, plot_chrome
 
 # x-axis range is low → high wavenumber; ``plot_ir_spectrum(descending=True)``
