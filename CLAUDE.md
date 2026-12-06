@@ -63,7 +63,7 @@ pytest tests/test_foo.py -n0  # one test, serial (breakpoints work; -n=auto is o
 pre-commit run --all-files    # file hygiene + nbstripout + black (26.5.1) + ruff (v0.16.0); mypy runs on pre-push and in CI
 ```
 
-Test baseline (see STATUS): **~5410 passed / 11 skipped** for
+Test baseline (see STATUS): **~6181 passed / 11 skipped** for
 `pytest -m "not network and not weekly"` (what PR CI runs; cloud, Python 3.11,
 2026-12). `weekly`-marked tests (full backend cross-check, PyFock cases) run in
 `.github/workflows/xcheck-weekly.yml`. `network`-marked tests
