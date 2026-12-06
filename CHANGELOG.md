@@ -7,6 +7,22 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Changed
+
+- **Trajectory, Geometries and PES Scan use the workspace pane's viewer.**
+  With the two-pane workspace on, the optimization trajectory (also the
+  frequency pre-optimization, IRC path and scan points), the reorganization
+  energy Geometries viewer and the PES Scan geometries play in the viewer
+  pane, with the same "Showing … — Back to structure" banner as the
+  Populations, Vibrational and Isosurface views. The play / step buttons,
+  slider, frame label and the energy plots stay in their panels and drive
+  the pane's viewer; the panel shows a one-line note where its viewer was.
+  Clicking a point on a 1-D PES profile or a 2-D PES map shows that point's
+  geometry in the pane, even before the Trajectory panel was opened.
+  Collapsing the panel, a new result or a Calculate-tab pick mode brings the
+  structure back. With the workspace turned off, each panel keeps its own
+  viewer as before.
+
 ## [0.14.0] - 2026-12-05
 
 ### Added

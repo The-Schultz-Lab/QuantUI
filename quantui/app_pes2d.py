@@ -367,6 +367,9 @@ def show_pes_scan_2d_result(app: Any, result: Any) -> bool:
         if link:
             plot_html += click_link_js(div_id, len(result.values2))
         app._set_html_output(app._pes_plot_html, plot_html)
+        from .app_pane_views import set_pes_linked
+
+        set_pes_linked(app, link)
     except Exception as exc:  # noqa: BLE001 — shown in the panel
         app._last_pes_fig = None
         _show_plot_error(app, getattr(app, "_pes_plot_html", None), "2-D PES map", exc)

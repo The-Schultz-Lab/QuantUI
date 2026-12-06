@@ -144,11 +144,17 @@ def build_pes_2d_figure(result: Any, *, link_hint: bool = True) -> go.Figure:
 def click_link_js(div_id: str, n2: int) -> str:
     """Script sending a clicked grid point to the Trajectory panel.
 
+    With the workspace on, the click also reaches the kernel (a hidden inbox,
+    ``app_pane_views.pes_pick_js``), which shows the point in the viewer pane.
+
     A marker carries its point index in ``customdata``; a click on the map
     itself reports ``pointIndex = [row (coordinate 2), column (coordinate
     1)]``, which is turned into the same index.
     """
-    return """
+    from quantui.app_pane_views import pes_pick_js
+
+    return (
+        """
 <script>
 (function(){
   var N2=__N2__;
@@ -163,8 +169,12 @@ def click_link_js(div_id: str, n2: int) -> str:
         i=pt.pointIndex[1]*N2+pt.pointIndex[0];
       }
       if(i!==null && window.__quantuiTrajGoTo){ window.__quantuiTrajGoTo(i); }
+      if(i!==null){ __PANE_PICK__ }
     });
   }
   attach();
 })();
-</script>""".replace("__N2__", str(int(n2))).replace("__DIV__", div_id)
+</script>""".replace("__N2__", str(int(n2)))
+        .replace("__DIV__", div_id)
+        .replace("__PANE_PICK__", pes_pick_js("i"))
+    )

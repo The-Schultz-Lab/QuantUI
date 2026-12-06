@@ -304,6 +304,7 @@ class TestEveryViewerIsFramed:
             ("app_builders.py", "app.viz_output"),
             ("app_builders.py", "app.preopt_preview_output"),
             ("app_builders.py", "app.vib_output"),
+            ("app_builders.py", "app._traj_viewer_output"),
             ("app_visualization.py", "viewer_output"),
         ],
     )

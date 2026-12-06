@@ -39,7 +39,7 @@ QuantUI/
 │   ├── app_launcher.py       ← `quantui run app` / `quantui view` Voilà launch
 │   ├── app_viewer.py         ← read-only viewer mode (History + Analysis only)
 │   ├── app_workspace.py      ← two-pane workspace: persistent viewer pane, view toolbar, atom list, status footer
-│   ├── app_pane_views.py     ← Populations / Vibrational / Isosurface panels show their 3D view in the pane (one viewer)
+│   ├── app_pane_views.py     ← Populations / Vibrational / Isosurface / Trajectory / Geometries panels (and PES-plot clicks) show their 3D view in the pane (one viewer; stepper controls stay in the panel)
 │   ├── app_a11y.py           ← page script for menu ARIA roles + arrow keys, dialog focus, live status region, skip link
 │   ├── app_menubar.py        ← menu bar (File / Calculate / View / Results / Help); items call existing handlers
 │   ├── app_setup_dialog.py   ← modal dialog that moves calc_setup_panel in and back out

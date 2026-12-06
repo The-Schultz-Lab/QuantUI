@@ -71,6 +71,21 @@ def _available(app, name):
     app._activate_ana_panel(name, auto_select=False)
 
 
+def _prepare(app, name):
+    """The Trajectory panel draws its viewer (or its note) per result."""
+    if name == "Trajectory":
+        from types import SimpleNamespace
+
+        frames = [
+            Molecule(["H", "H"], [[0.0, 0.0, 0.0], [0.0, 0.0, z]]) for z in (0.70, 0.74)
+        ]
+        app._show_opt_trajectory(
+            SimpleNamespace(
+                trajectory=frames, energies_hartree=[-1.0, -1.1], formula="H2"
+            )
+        )
+
+
 # ---------------------------------------------------------------------------
 # Panel viewers live in the pane, not in their panels
 # ---------------------------------------------------------------------------
@@ -79,6 +94,7 @@ def _available(app, name):
 class TestPlacement:
     @pytest.mark.parametrize("name", list(PANE_VIEWS))
     def test_panel_viewer_is_not_in_its_panel(self, app, name):
+        _prepare(app, name)
         acc = _acc(app, name)
         assert not _in(acc, _viewer(app, name))
         # DEC-009: the panel stays; a note takes the viewer's place.
@@ -87,11 +103,13 @@ class TestPlacement:
 
     @pytest.mark.parametrize("name", list(PANE_VIEWS))
     def test_fallback_keeps_each_panel_viewer(self, app_off, name):
+        _prepare(app_off, name)
         acc = _acc(app_off, name)
         assert _in(acc, _viewer(app_off, name))
         assert not _in(acc, app_off._pv_notes[name][0])
 
     def test_turning_the_workspace_off_puts_viewers_back(self, app):
+        _prepare(app, "Trajectory")
         _available(app, "Vibrational")
         assert claim(app, "Vibrational")
         app.workspace_layout_cb.value = False

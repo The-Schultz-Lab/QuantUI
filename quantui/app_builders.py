@@ -2638,6 +2638,17 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     # `with output: display(widget)` to be deferred/asynchronous, leaving the
     # accordion visibly empty even after _show_opt_trajectory logged success.
     app.traj_output = widgets.VBox(layout=layout_fn(margin="0"))
+    # The trajectory viewer and its stepper controls live for the app's
+    # lifetime (each render refills them) so the workspace can move the
+    # viewer into the pane while the controls stay in the panel
+    # (app_pane_views). min_height, not height: the framed fragment would
+    # lose its bottom border.
+    app._traj_viewer_output = widgets.Output(
+        layout=layout_fn(
+            min_height="420px", width="100%", max_width="500px", overflow="hidden"
+        )
+    )
+    app._traj_controls_output = widgets.Output(layout=layout_fn(margin="0"))
     app.traj_accordion = widgets.Accordion(
         children=[app.traj_output],
         layout=layout_fn(display="none", margin="8px 0"),
@@ -3450,6 +3461,9 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     app._reorg_geom_output = widgets.Output(
         layout=layout_fn(min_height="470px", overflow="hidden")
     )
+    # The stepper's controls when the viewer is in the workspace pane
+    # (app_pane_views); empty in the single-column layout.
+    app._reorg_controls_output = widgets.Output(layout=layout_fn(margin="0"))
     app._reorg_view_toggle = widgets.ToggleButtons(
         options=[("Step through", "step"), ("Overlay", "overlay")],
         value="step",
@@ -3503,6 +3517,7 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
             app._reorg_overlay_pair,
             app._reorg_exaggerate,
             app._reorg_geom_output,
+            app._reorg_controls_output,
             widgets.HBox(
                 [app._reorg_export_btn, app._reorg_export_status],
                 layout=layout_fn(align_items="center"),
