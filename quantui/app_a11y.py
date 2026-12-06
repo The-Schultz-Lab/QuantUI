@@ -23,6 +23,10 @@ What it adds (UI/UX review 2026-12-05, UX-22, UX-23, UX-26):
 - **Run status announcements:** a visually hidden ``role="status"`` live
   region (:func:`build_live_region`) that :func:`announce` fills when Run is
   clicked, and when a run starts, finishes or fails.
+- **Names for icon-only buttons:** a button whose text is empty or only a
+  glyph ("?", an arrow, a trash or refresh icon) gets its tooltip as its
+  ``aria-label``. :func:`unnamed_controls` lists any icon-only button or
+  description-less field that has no tooltip to take a name from.
 - **Shorter tab path:** the header status chip (a display, not a control) is
   taken out of the Tab order, and a "Skip to molecule input" link becomes
   visible on the first Tab press (:func:`skip_link_html`).
@@ -37,6 +41,7 @@ from __future__ import annotations
 
 import html as _html
 import logging
+import re
 from typing import Any
 
 import ipywidgets as widgets
@@ -134,7 +139,28 @@ _A11Y_JS = r"""
       set(r,"role","status"); set(r,"aria-live","polite"); set(r,"aria-atomic","true");
     });
     all(CHIP).forEach(function(c){ set(c,"tabindex","-1"); set(c,"aria-hidden","true"); });
+    iconNames();
+    // Hidden JS-bridge fields (PNG captures, atom picks): not for people.
+    all('[class$="__INBOX__"] textarea, [class*="__INBOX__ "] textarea').forEach(function(t){
+      set(t,"tabindex","-1"); set(t,"aria-hidden","true");
+    });
     dialogFocus();
+  }
+  // Icon-only and glyph buttons ("?", arrows, the trash and refresh icons,
+  // viewer steppers): their text says nothing, so their tooltip becomes
+  // their accessible name. Buttons with real text keep it.
+  var GLYPH=/^[^A-Za-z0-9]{0,3}$/;
+  function iconNames(){
+    all("button").forEach(function(b){
+      var tip=b.getAttribute("title"), auto=b.getAttribute("data-quantui-aria") === "1";
+      if (tip && GLYPH.test((b.textContent || "").trim())) {
+        if (b.getAttribute("aria-label") !== tip) {
+          b.setAttribute("aria-label", tip); b.setAttribute("data-quantui-aria","1");
+        }
+      } else if (auto) {
+        b.removeAttribute("aria-label"); b.removeAttribute("data-quantui-aria");
+      }
+    });
   }
   function later(){ [60, 250, 700].forEach(function(ms){ setTimeout(roles, ms); }); }
   // Voila renders widgets progressively: keep applying for a while after load.
@@ -278,12 +304,95 @@ def a11y_js() -> str:
         "__LIVE__": LIVE_REGION_CLASS,
         "__CHIP__": STATUS_CHIP_CLASS,
         "__REASON__": MENU_REASON_CLASS,
+        "__INBOX__": BRIDGE_CLASS_SUFFIX,
     }
     js = _A11Y_JS
     # Longest first, so __BAR__ cannot eat part of __BACKDROP__.
     for key in sorted(subs, key=len, reverse=True):
         js = js.replace(key, subs[key])
     return js
+
+
+# ---------------------------------------------------------------------------
+# Accessible names
+# ---------------------------------------------------------------------------
+
+# Hidden textareas the page writes into (PNG captures, atom picks) carry a
+# class ending in this; the page script takes them out of the Tab order and
+# hides them from screen readers.
+BRIDGE_CLASS_SUFFIX = "-inbox"
+
+# Same test as GLYPH in the page script: no letters or digits to read out.
+_GLYPH_ONLY = re.compile(r"^[^A-Za-z0-9]{0,3}$")
+
+# Fields that take their accessible name from a description, else from the
+# tooltip (ipywidgets 8 sets ``title`` on a description-less field).
+_NAMED_FIELDS = (
+    widgets.Dropdown,
+    widgets.Select,
+    widgets.SelectMultiple,
+    widgets.Text,
+    widgets.Textarea,
+    widgets.FloatText,
+    widgets.IntText,
+    widgets.BoundedFloatText,
+    widgets.BoundedIntText,
+    widgets.IntSlider,
+    widgets.FloatSlider,
+    widgets.Checkbox,
+    widgets.ToggleButton,
+)
+
+
+def _walk_widgets(roots: Any) -> list:
+    seen: set = set()
+    out: list = []
+    stack = list(roots)
+    while stack:
+        w = stack.pop()
+        if not isinstance(w, widgets.Widget) or id(w) in seen:
+            continue
+        seen.add(id(w))
+        out.append(w)
+        stack.extend(getattr(w, "children", ()) or ())
+    return out
+
+
+def unnamed_controls(roots: Any) -> list:
+    """Controls under *roots* that a screen reader could not name.
+
+    An icon-only or glyph button ("?", an arrow, a trash icon) or a
+    ToggleButtons option without a tooltip, and a field with neither a
+    description nor a tooltip. Returns ``(widget, why)`` pairs.
+    """
+    found = []
+    for w in _walk_widgets(roots):
+        if isinstance(w, widgets.Button):
+            if _GLYPH_ONLY.match((w.description or "").strip()) and not (
+                w.tooltip or ""
+            ).strip():
+                found.append((w, f"icon-only button {w.icon!r} has no tooltip"))
+        elif isinstance(w, widgets.ToggleButtons):
+            labels = [str(lbl) for lbl in getattr(w, "_options_labels", ())]
+            tips = list(w.tooltips or ())
+            for i, lbl in enumerate(labels):
+                tip = tips[i] if i < len(tips) else ""
+                if _GLYPH_ONLY.match(lbl.strip()) and not str(tip).strip():
+                    found.append((w, f"option {i} ({lbl!r}) has no tooltip"))
+        elif isinstance(w, _NAMED_FIELDS):
+            if any(c.endswith(BRIDGE_CLASS_SUFFIX) for c in w._dom_classes):
+                continue  # hidden JS bridge, hidden from screen readers
+            names = (
+                w.description,
+                getattr(w, "tooltip", None),
+                getattr(w, "placeholder", None),
+            )
+            # ipywidgets' default placeholder is a zero-width space.
+            if not any(str(n or "").replace("\u200b", "").strip() for n in names):
+                found.append(
+                    (w, f"{type(w).__name__} has no description, tooltip or placeholder")
+                )
+    return found
 
 
 # ---------------------------------------------------------------------------
@@ -376,4 +485,5 @@ __all__ = [
     "announce_job_state",
     "build_live_region",
     "skip_link_html",
+    "unnamed_controls",
 ]

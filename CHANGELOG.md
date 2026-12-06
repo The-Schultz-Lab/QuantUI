@@ -48,6 +48,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   over, and the button reads "Running…" until the run ends. If the run
   does not start (a setting to fix, say), Run comes straight back with the
   reason.
+- **Screen readers can name icon buttons and unlabelled fields.** Buttons
+  that show only an icon or a glyph (the "?" help buttons, refresh, trash,
+  previous / next, the viewer frame steppers) take their tooltip as their
+  accessible name, so a screen reader says "RHF vs UHF — opens Help tab"
+  instead of "question mark". Fields without a visible label (the engine
+  and execution menus, the atom table's symbol and x / y / z boxes, the
+  orbital gallery span, the Compare export format, the Files list) have a
+  name too, and the hidden helper fields used for PNG capture and atom
+  picking are no longer in the Tab order.
 
 ## [0.14.0] - 2026-12-05
 

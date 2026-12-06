@@ -500,3 +500,102 @@ class TestInstantRunFeedback:
 
         assert "button.jupyter-button.mod-success.quantui-run-busy:disabled" in _APP_CSS
         assert "cursor: progress" in _APP_CSS
+
+
+# ---------------------------------------------------------------------------
+# Accessible names for icon-only buttons and unlabelled fields
+# ---------------------------------------------------------------------------
+
+
+def _app_roots(app):
+    import ipywidgets as widgets
+
+    roots = []
+    for v in vars(app).values():
+        if isinstance(v, widgets.Widget):
+            roots.append(v)
+        elif isinstance(v, (list, tuple)):
+            roots += [x for x in v if isinstance(x, widgets.Widget)]
+        elif isinstance(v, dict):
+            roots += [x for x in v.values() if isinstance(x, widgets.Widget)]
+    return roots
+
+
+class TestAccessibleNames:
+    def test_every_built_control_can_be_named(self, app):
+        from quantui.app_a11y import unnamed_controls
+
+        names = {id(v): k for k, v in vars(app).items()}
+        bad = [
+            f"{names.get(id(w), type(w).__name__)}: {why}"
+            for w, why in unnamed_controls(_app_roots(app))
+        ]
+        assert bad == []
+
+    def test_after_a_molecule_loads_too(self, app):
+        from quantui.app_a11y import unnamed_controls
+
+        app._set_molecule(_water())
+        assert unnamed_controls(_app_roots(app)) == []
+
+    def test_the_scan_catches_unnamed_controls(self):
+        import ipywidgets as widgets
+
+        from quantui.app_a11y import unnamed_controls
+
+        box = widgets.VBox(
+            [
+                widgets.Button(icon="refresh"),
+                widgets.Button(description="?"),
+                widgets.Button(description="?", tooltip="Help on methods"),
+                widgets.Button(description="Run"),
+                widgets.Dropdown(options=["a"]),
+                widgets.Dropdown(options=["a"], tooltip="Format"),
+                widgets.ToggleButtons(options=["▶", "Stop"]),
+                widgets.Text(placeholder="search name or formula"),
+                widgets.Textarea(),
+            ]
+        )
+        bridge = widgets.Textarea()
+        bridge.add_class("quantui-orb-png-inbox")
+        box.children = (*box.children, bridge)
+        found = unnamed_controls([box])
+        # refresh icon, "?", bare Dropdown, "▶" option, bare Textarea.
+        assert len(found) == 5, found
+
+    def test_bridge_fields_leave_the_tab_order(self):
+        from quantui import app_a11y
+
+        js = app_a11y.a11y_js()
+        assert '[class$="-inbox"] textarea' in js
+        assert '"tabindex","-1"' in js
+
+    def test_help_buttons_have_a_tooltip_for_their_name(self, app):
+        helps = [
+            w
+            for k, w in vars(app).items()
+            if k.endswith("_help_btn") and hasattr(w, "description")
+        ]
+        assert helps
+        for w in helps:
+            assert w.tooltip.strip(), w
+
+    def test_page_script_names_icon_buttons_from_tooltips(self):
+        from quantui import app_a11y
+
+        js = app_a11y.a11y_js()
+        assert "iconNames()" in js
+        assert 'setAttribute("aria-label", tip)' in js
+        assert "GLYPH" in js
+
+    def test_atom_table_fields_are_named(self, app):
+        import ipywidgets as widgets
+
+        from quantui.app_a11y import _walk_widgets
+
+        tips = {
+            w.tooltip
+            for w in _walk_widgets(_app_roots(app))
+            if isinstance(w, (widgets.FloatText, widgets.Text)) and w.tooltip
+        }
+        assert {"Element symbol", "x coordinate (Å)", "z coordinate (Å)"} <= tips

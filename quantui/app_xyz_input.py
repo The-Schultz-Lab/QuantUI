@@ -80,6 +80,7 @@ def build_xyz_interactive_widgets(app: Any, *, layout_fn: Any) -> None:
     app.xyz_cleanup_notes = widgets.HTML(value="")
     app.xyz_cleanup_preview = widgets.Textarea(
         disabled=True,
+        tooltip="Cleaned-up coordinates (preview)",
         layout=layout_fn(width="440px", height="110px"),
     )
     app.xyz_cleanup_accept_btn = widgets.Button(
@@ -129,10 +130,18 @@ def _add_xyz_table_row(
         value=symbol,
         layout=layout_fn(width=_SYM_W),
         placeholder="H",
+        # The column headings are separate text; tooltips name each field.
+        tooltip="Element symbol",
     )
-    x_w = widgets.FloatText(value=x, layout=layout_fn(width=_COORD_W), step=0.01)
-    y_w = widgets.FloatText(value=y, layout=layout_fn(width=_COORD_W), step=0.01)
-    z_w = widgets.FloatText(value=z, layout=layout_fn(width=_COORD_W), step=0.01)
+    x_w, y_w, z_w = (
+        widgets.FloatText(
+            value=v,
+            layout=layout_fn(width=_COORD_W),
+            step=0.01,
+            tooltip=f"{axis} coordinate (Å)",
+        )
+        for axis, v in (("x", x), ("y", y), ("z", z))
+    )
     remove_btn = widgets.Button(
         icon="trash",
         layout=layout_fn(width="36px", height="28px"),
