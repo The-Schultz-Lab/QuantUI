@@ -57,6 +57,8 @@ from typing import List, Optional, Sequence, cast
 import numpy as np
 import plotly.graph_objects as go
 
+from quantui.theme import PLOT_DATA_COLORS, plot_chrome
+
 # x-axis range is low → high wavenumber; ``plot_ir_spectrum(descending=True)``
 # flips it to the FTIR convention (high → low), which the app uses by default.
 # This used to be the FIXED plot range/grid
@@ -195,7 +197,7 @@ def plot_ir_spectrum(
     scale_factor: float = 1.0,
     lineshape: str = "lorentzian",
     yaxis_mode: str = "intensity",
-    color: str = "#2563eb",
+    color: str = PLOT_DATA_COLORS["blue"],
 ) -> go.Figure:
     """Return a Plotly figure for the IR absorption spectrum.
 
@@ -222,7 +224,8 @@ def plot_ir_spectrum(
             ``"transmittance"`` (%T, bands pointing down).
         color: Line, stick and marker colour. The app passes the theme's
             info accent so the spectrum reads on every palette (UX-20); the
-            default suits a white page.
+            default is a mid-tone blue that keeps 3:1 on light and dark
+            backgrounds (UX-32).
 
     Returns:
         :class:`plotly.graph_objects.Figure` ready for display or wrapping
@@ -245,21 +248,21 @@ def plot_ir_spectrum(
             title="Transmittance (%)",
             range=[0, 105],
             showgrid=True,
-            gridcolor="#e5e7eb",
+            gridcolor=plot_chrome()["grid_color"],
         )
     else:
         yaxis = dict(
             title=yaxis_title,
             rangemode="tozero",
             showgrid=True,
-            gridcolor="#e5e7eb",
+            gridcolor=plot_chrome()["grid_color"],
         )
     _base_layout = dict(
         xaxis=dict(
             title=x_title,
             range=xrange[::-1] if descending else xrange,
             showgrid=True,
-            gridcolor="#e5e7eb",
+            gridcolor=plot_chrome()["grid_color"],
         ),
         yaxis=yaxis,
         template="plotly_white",

@@ -18,7 +18,7 @@ class TestStepProgressInit:
         sp = StepProgress(["A", "B"])
         html = sp.widget.value
         # Both should show the pending icon (⬜)
-        assert html.count("⬜") == 2
+        assert html.count("fa-square-o") == 2
 
     def test_widget_is_html(self):
         import ipywidgets as widgets
@@ -47,23 +47,23 @@ class TestStepProgressTransitions:
         sp = StepProgress(["A", "B"])
         sp.start(0)
         html = sp.widget.value
-        assert "⏳" in html
+        assert "fa-hourglass-half" in html
         # Step B still pending
-        assert "⬜" in html
+        assert "fa-square-o" in html
 
     def test_complete_shows_done_icon(self):
         sp = StepProgress(["A", "B"])
         sp.start(0)
         sp.complete(0)
         html = sp.widget.value
-        assert "✅" in html
+        assert "fa-check-circle" in html
 
     def test_fail_shows_fail_icon(self):
         sp = StepProgress(["A", "B"])
         sp.start(0)
         sp.fail(0)
         html = sp.widget.value
-        assert "❌" in html
+        assert "fa-times-circle" in html
 
     def test_complete_with_message(self):
         sp = StepProgress(["A"])
@@ -92,8 +92,8 @@ class TestStepProgressTransitions:
         sp.complete(1, "OK")
         sp.start(2)
         html = sp.widget.value
-        assert html.count("✅") == 2
-        assert html.count("⏳") == 1
+        assert html.count("fa-check-circle") == 2
+        assert html.count("fa-hourglass-half") == 1
 
     def test_reset_returns_all_to_pending(self):
         sp = StepProgress(["A", "B"])
@@ -102,9 +102,9 @@ class TestStepProgressTransitions:
         sp.start(1)
         sp.reset()
         html = sp.widget.value
-        assert html.count("⬜") == 2
-        assert "✅" not in html
-        assert "⏳" not in html
+        assert html.count("fa-square-o") == 2
+        assert "fa-check-circle" not in html
+        assert "fa-hourglass-half" not in html
 
 
 class TestStepProgressEdgeCases:
@@ -114,13 +114,13 @@ class TestStepProgressEdgeCases:
         sp = StepProgress(["Only step"])
         sp.start(0)
         sp.complete(0)
-        assert "✅" in sp.widget.value
+        assert "fa-check-circle" in sp.widget.value
 
     def test_empty_message_ok(self):
         sp = StepProgress(["A"])
         sp.complete(0, "")
         # Empty message should not crash
-        assert "✅" in sp.widget.value
+        assert "fa-check-circle" in sp.widget.value
 
     def test_html_special_chars_in_message(self):
         sp = StepProgress(["A"])

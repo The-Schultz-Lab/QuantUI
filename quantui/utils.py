@@ -260,6 +260,29 @@ def path_html(path: "os.PathLike[str] | str") -> str:
     )
 
 
+# Font Awesome 4 icons for status in HTML messages, instead of emoji (UI/UX
+# review 2026-12-05, UX-31). Plain-text messages use words instead.
+STATUS_ICONS = {
+    "error": "times-circle",
+    "warning": "exclamation-triangle",
+    "info": "info-circle",
+    "ok": "check",
+    "tip": "lightbulb-o",
+    "resume": "refresh",
+    "stop": "stop",
+}
+
+
+def fa_icon(name: str) -> str:
+    """Inline Font Awesome 4 icon (decorative: hidden from screen readers)."""
+    return f'<i class="fa fa-{name}" aria-hidden="true"></i>'
+
+
+def status_icon(kind: str) -> str:
+    """:func:`fa_icon` for a status kind in :data:`STATUS_ICONS`."""
+    return fa_icon(STATUS_ICONS[kind])
+
+
 def get_timestamp() -> str:
     """
     Get current timestamp in ISO format.

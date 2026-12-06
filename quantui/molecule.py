@@ -141,7 +141,7 @@ class Molecule:
         num_electrons = self.get_electron_count()
         if num_electrons < 1:
             raise ValueError(
-                f"❌ Charge Error: charge {self.charge:+d} leaves "
+                f"Charge Error: charge {self.charge:+d} leaves "
                 f"{num_electrons} electrons — the atoms only have "
                 f"{num_electrons + self.charge}. Lower the charge."
             )
@@ -150,7 +150,7 @@ class Molecule:
         # (H2 has 2 electrons, so multiplicity 5 is impossible).
         if self.multiplicity - 1 > num_electrons:
             raise ValueError(
-                f"❌ Multiplicity Error: Multiplicity {self.multiplicity} needs "
+                f"Multiplicity Error: Multiplicity {self.multiplicity} needs "
                 f"{self.multiplicity - 1} unpaired electrons, but this molecule "
                 f"has only {num_electrons}. Lower the multiplicity."
             )
@@ -170,11 +170,11 @@ class Molecule:
             valid_str = ", ".join(str(m) for m in valid_mults)
 
             raise ValueError(
-                f"❌ Multiplicity Error: Multiplicity {self.multiplicity} is incompatible with "
+                f"Multiplicity Error: Multiplicity {self.multiplicity} is incompatible with "
                 f"{num_electrons} electrons.\n\n"
-                f"💡 Explanation: This molecule has {num_electrons} electrons (an "
+                f"Explanation: This molecule has {num_electrons} electrons (an "
                 f"{'even' if num_electrons % 2 == 0 else 'odd'} number), so the {explanation}.\n\n"
-                f"✅ Valid multiplicities for this molecule: {valid_str}\n\n"
+                f"Valid multiplicities for this molecule: {valid_str}\n\n"
                 f"Common values:\n"
                 f"  • Multiplicity 1 (singlet) = all electrons paired\n"
                 f"  • Multiplicity 2 (doublet) = 1 unpaired electron (radical)\n"
@@ -448,7 +448,7 @@ def parse_xyz_input(xyz_text: str) -> Tuple[List[str], List[List[float]]]:
         xyz_text = normalize_xyz_text(xyz_text)
     if not xyz_text or not xyz_text.strip():
         raise ValueError(
-            "❌ Empty Input: Please provide XYZ coordinates.\n\n"
+            "Empty Input: Please provide XYZ coordinates.\n\n"
             "Expected format:\n"
             "  ATOM  X  Y  Z\n\n"
             "Example:\n"
@@ -498,10 +498,10 @@ def parse_xyz_input(xyz_text: str) -> Tuple[List[str], List[List[float]]]:
             # The second frame's count line used to fail as
             # "Line N: not enough values", which says nothing useful.
             raise ValueError(
-                f"❌ This looks like a multi-frame XYZ file ({n_frames} "
+                f"This looks like a multi-frame XYZ file ({n_frames} "
                 f"structures of {expected_atoms} atoms each, e.g. an "
                 "optimization trajectory).\n\n"
-                "💡 Paste only one structure (one count line, one title line, "
+                "Tip: paste only one structure (one count line, one title line, "
                 "then the atom lines), or load the whole file with the "
                 "Upload File tab, which takes the last structure."
             )
@@ -536,7 +536,7 @@ def parse_xyz_input(xyz_text: str) -> Tuple[List[str], List[List[float]]]:
 
     if not processed_lines:
         raise ValueError(
-            "❌ No Data: All lines are empty or comments.\n\n"
+            "No Data: All lines are empty or comments.\n\n"
             "Please provide at least 1 atom with coordinates."
         )
 
@@ -552,11 +552,11 @@ def parse_xyz_input(xyz_text: str) -> Tuple[List[str], List[List[float]]]:
         # Check minimum parts (atom symbol + 3 coordinates)
         if len(parts) < 4:
             raise ValueError(
-                f"❌ Line {orig_line_num}: Invalid format - not enough values.\n\n"
+                f"Line {orig_line_num}: Invalid format - not enough values.\n\n"
                 f"Got: {line}\n"
                 f"Expected format: ATOM  X  Y  Z\n\n"
                 f"Example: H  0.0  0.0  0.74\n\n"
-                f"💡 Make sure each line has:\n"
+                f"Make sure each line has:\n"
                 f"  1. Atom symbol (H, C, N, O, etc.)\n"
                 f"  2. Three coordinate values (X, Y, Z)"
             )
@@ -607,17 +607,17 @@ def parse_xyz_input(xyz_text: str) -> Tuple[List[str], List[List[float]]]:
 
             # Build error message
             error_msg = (
-                f"❌ Line {orig_line_num}: Invalid atom symbol '{atom_symbol}'.\n\n"
+                f"Line {orig_line_num}: Invalid atom symbol '{atom_symbol}'.\n\n"
                 f"Got: {line}\n"
             )
 
             if suggestions:
-                error_msg += "\n💡 Suggestions:\n"
+                error_msg += "\nSuggestions:\n"
                 for suggestion in suggestions:
                     error_msg += f"  • {suggestion}\n"
             else:
                 error_msg += (
-                    "\n💡 Valid atom symbols include:\n"
+                    "\nValid atom symbols include:\n"
                     "  • H, C, N, O, F, P, S, Cl, Br, I\n"
                     "  • Li, Be, B, Na, Mg, Al, Si\n"
                     "  • K, Ca, Fe, Cu, Zn, etc.\n"
@@ -631,19 +631,19 @@ def parse_xyz_input(xyz_text: str) -> Tuple[List[str], List[List[float]]]:
             x, y, z = _xyz_float(parts[1]), _xyz_float(parts[2]), _xyz_float(parts[3])
         except ValueError as e:
             raise ValueError(
-                f"❌ Line {orig_line_num}: Could not parse coordinates as numbers.\n\n"
+                f"Line {orig_line_num}: Could not parse coordinates as numbers.\n\n"
                 f"Got: {line}\n"
                 f"Values: X={parts[1]}, Y={parts[2]}, Z={parts[3]}\n\n"
-                f"💡 Coordinates must be numbers (integers or decimals).\n"
+                f"Coordinates must be numbers (integers or decimals).\n"
                 f"Examples: 0.0, 1.5, -2.3, 0.757\n\n"
                 f"Error details: {e}"
             ) from e
 
         if not all(math.isfinite(v) for v in (x, y, z)):
             raise ValueError(
-                f"❌ Line {orig_line_num}: Coordinates must be finite numbers.\n\n"
+                f"Line {orig_line_num}: Coordinates must be finite numbers.\n\n"
                 f"Got: {line}\n\n"
-                f"💡 'nan' and 'inf' are not positions — re-export the "
+                f"Tip: 'nan' and 'inf' are not positions — re-export the "
                 f"structure or fix this line."
             )
 
@@ -653,7 +653,7 @@ def parse_xyz_input(xyz_text: str) -> Tuple[List[str], List[List[float]]]:
     # Validate we got atoms
     if not atoms:
         raise ValueError(
-            "❌ No atoms found in input after parsing.\n\n"
+            "No atoms found in input after parsing.\n\n"
             "Please check your coordinate format."
         )
 
@@ -662,9 +662,9 @@ def parse_xyz_input(xyz_text: str) -> Tuple[List[str], List[List[float]]]:
     # calculation on the wrong molecule.
     if expected_atoms is not None and len(atoms) != expected_atoms:
         raise ValueError(
-            f"❌ Atom count mismatch: the XYZ header says {expected_atoms} "
+            f"Atom count mismatch: the XYZ header says {expected_atoms} "
             f"atoms, but {len(atoms)} atom line(s) were found.\n\n"
-            "💡 The paste may be truncated. Paste the complete structure, or "
+            "Tip: the paste may be truncated. Paste the complete structure, or "
             "fix (or delete) the count line at the top."
         )
 

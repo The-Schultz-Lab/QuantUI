@@ -131,6 +131,7 @@ def build_compare_tools(app: Any, *, layout_fn: Any) -> widgets.Widget:
     app._cmpx_spec_fmt_dd = widgets.Dropdown(
         options=[("HTML", "html"), ("PNG", "png")],
         value="html",
+        tooltip="Export format",
         layout=layout_fn(width="90px"),
     )
     app._cmpx_spec_export_btn = widgets.Button(

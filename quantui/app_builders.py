@@ -409,6 +409,8 @@ def build_status_panel(
         options=engine_options,
         value=quantum_engine,
         description="",
+        # No visible description: the tooltip is its accessible name.
+        tooltip="Quantum engine",
         layout=layout_fn(width="360px"),
     )
     app.quantum_engine_note = widgets.HTML(value="")
@@ -508,6 +510,7 @@ def build_status_panel(
         options=exec_options,
         value=execution_backend if execution_backend in ("local", "slurm") else "local",
         description="",
+        tooltip="Where calculations run",
         layout=layout_fn(width="320px"),
     )
     if not slurm_available:
@@ -746,7 +749,7 @@ def build_history_section(
         ],
         layout=layout_fn(
             display="none",
-            border="1px solid #fca5a5",
+            border=f"1px solid {_theme.css.ACCENT_ERROR}",
             padding="8px 10px",
             margin="6px 0 0",
         ),
@@ -3024,7 +3027,9 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
         max=200,
         step=2,
         # Labelled by the "Levels shown:" text before it; its own "Show N:"
-        # description was truncated to "Show …".
+        # description was truncated to "Show …". The tooltip names it for
+        # screen readers.
+        tooltip="Levels shown",
         layout=layout_fn(width="70px"),
     )
     # D2: core levels (hundreds of eV down) squeezed the valence orbitals into
@@ -3165,6 +3170,7 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
             ("HOMO−3 … LUMO+3 (8)", 4),
         ],
         value=3,
+        tooltip="Orbitals in the gallery",
         layout=layout_fn(width="220px"),
     )
     app._orb_gallery_box = widgets.HBox(
@@ -4554,6 +4560,7 @@ def build_files_tab(app: Any, *, layout_fn: Any) -> None:
         options=[("(no files)", "")],
         rows=12,
         description="",
+        tooltip="Files in this folder",
         layout=layout_fn(width="100%"),
     )
     app._files_up_btn = widgets.Button(

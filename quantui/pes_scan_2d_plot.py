@@ -14,6 +14,8 @@ from typing import Any, List, Optional
 
 import plotly.graph_objects as go
 
+from quantui.theme import PLOT_DATA_COLORS
+
 
 def _none_if_nan(v: float) -> Optional[float]:
     return float(v) if math.isfinite(v) else None
@@ -123,7 +125,7 @@ def build_pes_2d_figure(result: Any, *, link_hint: bool = True) -> go.Figure:
                 y=bad_y,
                 mode="markers",
                 name="Failed",
-                marker=dict(size=11, color="#dc2626", symbol="x"),
+                marker=dict(size=11, color=PLOT_DATA_COLORS["red"], symbol="x"),
                 hovertext=bad_hover,
                 hoverinfo="text",
             )

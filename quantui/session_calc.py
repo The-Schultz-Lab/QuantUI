@@ -220,7 +220,7 @@ class SessionResult:
             f"  Molecule      : {self.formula}",
             f"  Engine        : {self.engine_id}",
             f"  Method/Basis  : {self.method}/{self.basis}",
-            f"  SCF converged : {'Yes' if self.converged else '❌ NO — treat results with caution'}",
+            f"  SCF converged : {'Yes' if self.converged else 'NO — treat results with caution'}",
             f"  Iterations    : {self.n_iterations}",
             f"  Total energy  : {self.energy_hartree:.8f} Ha",
         ]
@@ -228,21 +228,21 @@ class SessionResult:
             lines.append(f"  HOMO-LUMO gap : {self.homo_lumo_gap_ev:.4f} eV")
         if self.dispersion_applied is False:
             lines.append(
-                f"  ⚠️  {self.method} requires D3 dispersion, but no D3 backend "
+                f"  Warning: {self.method} requires D3 dispersion, but no D3 backend "
                 "(pyscf-dispersion) was installed — this result has NO "
                 "dispersion correction."
             )
         if self.cc_converged is False:
             lines.append(
-                "  ⚠️  CCSD amplitude iterations did NOT converge — the "
+                "  Warning: CCSD amplitude iterations did NOT converge — the "
                 "correlation energy above is unreliable."
             )
         lines += [
             "=" * 60,
             (
-                "✅ Calculation completed successfully!"
+                "Calculation completed successfully."
                 if self.converged
-                else "⚠️  SCF did not converge — try a different starting geometry, basis, or method."
+                else "Warning: SCF did not converge — try a different starting geometry, basis, or method."
             ),
             "=" * 60,
         ]
@@ -922,7 +922,7 @@ def _run_session_calc_body(
         if density_fit_used and progress_stream is not None:
             try:
                 progress_stream.write(
-                    "\n⚡  Density fitting (RI) active — approximate integrals\n"
+                    "\nDensity fitting (RI) active — approximate integrals\n"
                 )
             except Exception:  # noqa: BLE001 — cleanup (stream may be closed)
                 pass
@@ -941,7 +941,7 @@ def _run_session_calc_body(
     mf, gpu_used, gpu_name = _try_to_gpu(mf, method_upper)
     if gpu_used and progress_stream is not None:
         try:
-            progress_stream.write(f"\n🚀  GPU offload active — running on {gpu_name}\n")
+            progress_stream.write(f"\nGPU offload active — running on {gpu_name}\n")
         except Exception:  # noqa: BLE001 — cleanup (progress stream may be closed)
             pass
 

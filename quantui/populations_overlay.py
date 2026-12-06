@@ -344,7 +344,7 @@ def _mulliken_vividness(app: Any) -> float:
 
 
 def _mulliken_viewer_unavailable_html() -> str:
-    style = "padding:12px 16px;color:#6b7280;font-size:13px;font-style:italic"
+    style = "padding:12px 16px;color:var(--q-text-muted, #666);font-size:13px;font-style:italic"
     return (
         f'<div style="{style}">'
         "3D structure unavailable: this result has no saved coordinates. "

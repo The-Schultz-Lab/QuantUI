@@ -215,11 +215,11 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "  <th style='padding:3px 12px; text-align:left;'>Accuracy</th>"
             "  <th style='padding:3px 12px; text-align:left;'>Best for</th></tr>"
             "<tr><td style='padding:3px 12px;'>STO-3G</td>"
-            "  <td style='padding:3px 12px;'>⚡ Very fast</td>"
+            "  <td style='padding:3px 12px;'>Very fast</td>"
             "  <td style='padding:3px 12px;'>Low</td>"
             "  <td style='padding:3px 12px;'>Learning, quick tests</td></tr>"
             "<tr><td style='padding:3px 12px;'>3-21G</td>"
-            "  <td style='padding:3px 12px;'>⚡ Fast</td>"
+            "  <td style='padding:3px 12px;'>Fast</td>"
             "  <td style='padding:3px 12px;'>Low–Medium</td>"
             "  <td style='padding:3px 12px;'>Quick estimates</td></tr>"
             "<tr><td style='padding:3px 12px;'>6-31G</td>"
@@ -240,7 +240,7 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "  <td style='padding:3px 12px;'>High</td>"
             "  <td style='padding:3px 12px;'>Correlation-consistent studies</td></tr>"
             "<tr><td style='padding:3px 12px;'>cc-pVTZ</td>"
-            "  <td style='padding:3px 12px;'>🐢 Slow</td>"
+            "  <td style='padding:3px 12px;'>Slow</td>"
             "  <td style='padding:3px 12px;'>Very high</td>"
             "  <td style='padding:3px 12px;'>Benchmark / publication</td></tr>"
             "</table>"
@@ -335,7 +335,7 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "  <th style='padding:3px 12px; text-align:left;'>Effect of DF</th></tr>"
             "<tr><td style='padding:3px 12px;'>TD-DFT (UV-Vis) and larger "
             "molecules</td>"
-            "  <td style='padding:3px 12px;'>⚡ Noticeably faster — this is the "
+            "  <td style='padding:3px 12px;'>Noticeably faster — this is the "
             "case it is built for</td></tr>"
             "<tr><td style='padding:3px 12px;'>Small single points</td>"
             "  <td style='padding:3px 12px;'>Roughly neutral, sometimes slightly "
@@ -1602,8 +1602,8 @@ def help_panel(topic: str) -> widgets.HTML:
     entry = HELP_TOPICS[topic]
     html = (
         f'<details style="{_PANEL_CSS}">'
-        f'<summary style="cursor:pointer; font-weight:bold; color:#0366d6;">'
-        f'ℹ️ {entry["title"]}</summary>'
+        f'<summary style="cursor:pointer; font-weight:bold; color:{_theme.css.ACCENT_INFO};">'
+        f'<i class="fa fa-info-circle" aria-hidden="true"></i> {entry["title"]}</summary>'
         f'<div style="margin-top:6px; font-size:13px;">{entry["body"]}</div>'
         f"</details>"
     )

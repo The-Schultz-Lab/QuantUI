@@ -52,7 +52,8 @@ ACCENT_WARNING = "#b45309"
 ACCENT_WARNING_LIGHT = "#f59e0b"
 ACCENT_INFO = "#2563eb"
 ACCENT_PURPLE = "#7c3aed"
-ACCENT_TEAL = "#0d9488"
+# #0d9488 was 3.58:1 on BG_PANEL; the run log uses teal as text (UX-32).
+ACCENT_TEAL = "#0f766e"
 
 SURFACE_INFO_BG = "#eff6ff"
 SURFACE_PURPLE_BG = "#f5f3ff"
@@ -61,6 +62,9 @@ SURFACE_TEAL_BG = "#f0fdfa"
 SURFACE_GREEN_BG = "#f0fdf4"
 SURFACE_ORANGE_BG = "#fff7ed"
 SURFACE_MUTED_BG = "#e0e7ef"
+# Error boxes (run failed, result not saved); was a light-only #fef2f2 in
+# app.py (UX-32).
+SURFACE_ERROR_BG = "#fef2f2"
 
 _TOKEN_FIELDS: Tuple[str, ...] = (
     "page_bg",
@@ -96,6 +100,7 @@ _TOKEN_FIELDS: Tuple[str, ...] = (
     "surface_green_bg",
     "surface_orange_bg",
     "surface_muted_bg",
+    "surface_error_bg",
 )
 
 
@@ -139,6 +144,7 @@ class ThemePalette:
     surface_green_bg: str
     surface_orange_bg: str
     surface_muted_bg: str
+    surface_error_bg: str
 
     def css_variables(self) -> Dict[str, str]:
         """Map ``--q-*`` custom-property names to hex values."""
@@ -290,6 +296,64 @@ def focus_ring_css() -> str:
         f"{sel} "
         "{ outline: 2px solid var(--q-accent-info) !important; "
         "outline-offset: 2px !important; }\n"
+    )
+
+
+def scrollbar_css() -> str:
+    """Scrollbars in the palette's colours, not the browser's light default.
+
+    ``scrollbar-color`` (Firefox, Chrome 121+) plus ``::-webkit-scrollbar``
+    for older WebKit/Blink. Thumb ``border_strong`` on a ``bg_panel`` track:
+    >= 3:1 in every palette (tests/test_theme_contrast.py), so the thumb is
+    findable (UI/UX review 2026-12-05, §4: scrollbars left unthemed).
+    """
+    return (
+        "html, body, * "
+        "{ scrollbar-color: var(--q-border-strong) var(--q-bg-panel) !important; }\n"
+        "::-webkit-scrollbar { width: 12px; height: 12px; "
+        "background: var(--q-bg-panel); }\n"
+        "::-webkit-scrollbar-track, ::-webkit-scrollbar-corner "
+        "{ background: var(--q-bg-panel); }\n"
+        "::-webkit-scrollbar-thumb { background: var(--q-border-strong); "
+        "border-radius: 6px; border: 3px solid var(--q-bg-panel); }\n"
+        "::-webkit-scrollbar-thumb:hover { background: var(--q-text-subtle); }\n"
+    )
+
+
+def selection_css() -> str:
+    """Selected text in the palette's accent (was the browser default).
+
+    ``page_bg`` text on ``accent_info``: the accent-button pair, >= 4.5:1 in
+    every palette.
+    """
+    return (
+        "::selection { background: var(--q-accent-info) !important; "
+        "color: var(--q-page-bg) !important; }\n"
+    )
+
+
+# Tab sets inside another tab's panel (Calculate → Molecule Input → Library
+# was three borders deep; review §4). ipywidgets 8 class first, then the
+# deprecated one.
+NESTED_TAB_SELECTORS: Tuple[str, ...] = (
+    ".widget-tab-contents .jupyter-widget-tab > .widget-tab-contents",
+    ".widget-tab-contents .widget-tab > .widget-tab-contents",
+)
+
+
+def nested_box_css() -> str:
+    """Flatten a box that sits directly inside another box.
+
+    The inner tab panel loses its frame and its own background; one line
+    under its tab bar still groups the tabs with their content.
+    """
+    sel = ", ".join(NESTED_TAB_SELECTORS)
+    return (
+        f"{sel} "
+        "{ border: none !important; "
+        "border-top: 1px solid var(--q-border) !important; "
+        "background: transparent !important; "
+        "padding: 12px 0 4px !important; }\n"
     )
 
 
@@ -457,6 +521,9 @@ def _widget_chrome_css() -> str:
         f"{_accent_button_css()}"
         f"{focus_ring_css()}"
         f"{slider_chrome_css()}"
+        f"{scrollbar_css()}"
+        f"{selection_css()}"
+        f"{nested_box_css()}"
         ".quantui-info-box "
         f"{{ background: {surface} !important; "
         "color: var(--q-text-body) !important; "
@@ -507,6 +574,7 @@ def _light_palette() -> ThemePalette:
         surface_green_bg=SURFACE_GREEN_BG,
         surface_orange_bg=SURFACE_ORANGE_BG,
         surface_muted_bg=SURFACE_MUTED_BG,
+        surface_error_bg=SURFACE_ERROR_BG,
     )
 
 
@@ -549,6 +617,7 @@ def _dark_palette() -> ThemePalette:
         surface_green_bg="#14532d",
         surface_orange_bg="#431407",
         surface_muted_bg="#334155",
+        surface_error_bg="#450a0a",
     )
 
 
@@ -591,6 +660,7 @@ def _midnight_palette() -> ThemePalette:
         surface_green_bg="#000000",
         surface_orange_bg="#000000",
         surface_muted_bg="#111111",
+        surface_error_bg="#1a0000",
     )
 
 
@@ -633,6 +703,7 @@ def _dark_blue_palette() -> ThemePalette:
         surface_green_bg="#0d3320",
         surface_orange_bg="#3d1a0a",
         surface_muted_bg="#1a3352",
+        surface_error_bg="#2a1530",
     )
 
 
@@ -675,6 +746,7 @@ def _hot_pink_palette() -> ThemePalette:
         surface_green_bg="#1a3320",
         surface_orange_bg="#3d2010",
         surface_muted_bg="#4a1548",
+        surface_error_bg="#4a0d2a",
     )
 
 
@@ -717,6 +789,7 @@ def _dark_maroon_palette() -> ThemePalette:
         surface_green_bg="#1a3320",
         surface_orange_bg="#3d2010",
         surface_muted_bg="#3d2430",
+        surface_error_bg="#3d1015",
     )
 
 
@@ -764,6 +837,7 @@ def _warm_palette() -> ThemePalette:
         surface_green_bg="#e9f3e2",
         surface_orange_bg="#fcecdc",
         surface_muted_bg="#efe6d6",
+        surface_error_bg="#f9e3dc",
     )
 
 
@@ -889,6 +963,55 @@ def plotly_colors(palette_id: str) -> dict:
     }
 
 
+# Data colours for plot traces (UI/UX review 2026-12-05, UX-32). Plots sit
+# on the palette's surfaces (a cream page to pure black), and the same
+# figure goes into standalone exports, so these are mid-tones: each keeps
+# >= 3:1 against bg_panel, page_bg and the 3D scene colour of every palette
+# (tests/test_theme_contrast.py). The old #2563eb / #2171b5 blues were 2.8:1
+# on Dark, the grey "virtual" levels 1.7:1 on Bright.
+PLOT_DATA_COLORS: Dict[str, str] = {
+    "blue": "#3b82f6",
+    "red": "#ef4444",
+    "orange": "#e6550d",
+    "green": "#059669",
+    "teal": "#0d9488",
+    "purple": "#8b5cf6",
+    "grey": "#808080",
+}
+
+
+def plot_chrome(palette_id: str = DEFAULT_PALETTE_ID) -> dict:
+    """Grid, axis-line and font colours for a plot module's own defaults.
+
+    The app re-themes every in-app figure (``QuantUIApp._apply_plotly_theme``);
+    this gives the plot modules the same palette-derived chrome when they are
+    used on their own, instead of fixed light-theme greys.
+    """
+    return plotly_colors(palette_id)
+
+
+_ALERT_TOKENS: Dict[str, Tuple[str, str]] = {
+    "error": ("surface-error-bg", "accent-error"),
+    "warning": ("surface-warning-bg", "accent-warning"),
+    "info": ("surface-info-bg", "accent-info"),
+}
+
+
+def alert_box_style(kind: str = "error", *, padding: str = "14px") -> str:
+    """Inline style for a run error / warning / info box, from theme tokens.
+
+    Replaces light-only boxes (#fef2f2 on a dark page, UX-32). Text inside
+    uses ``text_body`` and the accent; both clear 4.5:1 on the box surface in
+    every palette (tests/test_theme_contrast.py).
+    """
+    bg, edge = _ALERT_TOKENS[kind]
+    return (
+        f"background:var(--q-{bg});border:1px solid var(--q-{edge});"
+        f"border-radius:8px;padding:{padding};margin:8px 0;"
+        "color:var(--q-text-body)"
+    )
+
+
 class _CssVarRefs:
     """CSS ``var(--q-*)`` references for inline HTML — theme-switchable."""
 
@@ -925,6 +1048,7 @@ class _CssVarRefs:
     SURFACE_GREEN_BG = "var(--q-surface-green-bg)"
     SURFACE_ORANGE_BG = "var(--q-surface-orange-bg)"
     SURFACE_MUTED_BG = "var(--q-surface-muted-bg)"
+    SURFACE_ERROR_BG = "var(--q-surface-error-bg)"
 
 
 css = _CssVarRefs()
@@ -942,6 +1066,9 @@ def frame_viewer_html(view_html: str, *, width: int, controls: str = "") -> str:
 
 
 __all__ = [
+    "PLOT_DATA_COLORS",
+    "alert_box_style",
+    "plot_chrome",
     "ACCENT_ERROR",
     "ACCENT_ERROR_ALT",
     "ACCENT_INFO",
@@ -976,6 +1103,9 @@ __all__ = [
     "css",
     "disabled_button_css",
     "focus_ring_css",
+    "nested_box_css",
+    "scrollbar_css",
+    "selection_css",
     "frame_viewer_html",
     "LOGO_CLASS",
     "logo_css",

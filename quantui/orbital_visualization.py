@@ -30,6 +30,15 @@ from quantui.viz_assets import script_json as _script_json
 
 logger = logging.getLogger(__name__)
 
+# Energy-level diagram colours: mid-tones that keep 3:1 on light and dark
+# plot backgrounds (UX-32; the old #2171b5 was 2.85:1 on Dark and the grey
+# virtual levels 1.7:1 on Bright).
+_C_OCC = _theme.PLOT_DATA_COLORS["blue"]
+_C_LUMO = _theme.PLOT_DATA_COLORS["orange"]
+_C_VIRT = _theme.PLOT_DATA_COLORS["grey"]
+# Chrome defaults for figures built outside the app (the app re-themes).
+_CHROME = _theme.plot_chrome()
+
 # Conversion factor — PySCF stores MO energies in Hartree
 HARTREE_TO_EV: float = 27.211386245988
 BOHR_PER_ANGSTROM: float = 1.8897261254578281
@@ -280,7 +289,7 @@ def plot_orbital_diagram(
     # Draw energy levels
     line_half_width = 0.3
     for i, (e, occ) in enumerate(zip(subset, subset_occ)):
-        color = "#2171b5" if occ else "#bdbdbd"
+        color = _C_OCC if occ else _C_VIRT
         lw = 2.5 if (start + i == n_occ - 1 or start + i == n_occ) else 1.5
         ax.plot(
             [-line_half_width, line_half_width],
@@ -304,7 +313,7 @@ def plot_orbital_diagram(
             ax.plot(
                 [beta_dx - line_half_width, beta_dx + line_half_width],
                 [e_b[j], e_b[j]],
-                color="#2171b5" if j < n_occ_b else "#bdbdbd",
+                color=_C_OCC if j < n_occ_b else _C_VIRT,
                 linewidth=2.5 if j in (n_occ_b - 1, n_occ_b) else 1.5,
                 solid_capstyle="round",
             )
@@ -321,7 +330,7 @@ def plot_orbital_diagram(
             xy=(beta_dx + line_half_width + 0.05, info.homo_energy_ev),
             fontsize=10,
             fontweight="bold",
-            color="#2171b5",
+            color=_C_OCC,
             va="center",
         )
 
@@ -331,7 +340,7 @@ def plot_orbital_diagram(
             xy=(beta_dx + line_half_width + 0.05, info.lumo_energy_ev),
             fontsize=10,
             fontweight="bold",
-            color="#e6550d",
+            color=_C_LUMO,
             va="center",
         )
 
@@ -342,7 +351,7 @@ def plot_orbital_diagram(
             "",
             xy=(mid_x, info.lumo_energy_ev),
             xytext=(mid_x, info.homo_energy_ev),
-            arrowprops=dict(arrowstyle="<->", color="#e6550d", lw=1.5),
+            arrowprops=dict(arrowstyle="<->", color=_C_LUMO, lw=1.5),
         )
         gap_mid = (info.homo_energy_ev + info.lumo_energy_ev) / 2.0
         ax.text(
@@ -350,7 +359,7 @@ def plot_orbital_diagram(
             gap_mid,
             f"{info.homo_lumo_gap_ev:.2f} eV",
             fontsize=9,
-            color="#e6550d",
+            color=_C_LUMO,
             ha="right",
             va="center",
             fontweight="bold",
@@ -372,8 +381,8 @@ def plot_orbital_diagram(
     )
 
     # Legend
-    occ_patch = mpatches.Patch(color="#2171b5", label="Occupied")
-    virt_patch = mpatches.Patch(color="#bdbdbd", label="Virtual")
+    occ_patch = mpatches.Patch(color=_C_OCC, label="Occupied")
+    virt_patch = mpatches.Patch(color=_C_VIRT, label="Virtual")
     ax.legend(handles=[occ_patch, virt_patch], loc="lower right", fontsize=9)
 
     fig.tight_layout()
@@ -524,16 +533,16 @@ def plot_orbital_diagram_plotly(
             name = f"MO #{idx + 1}{tag}{ch_sym(idx)}"
 
             if is_homo:
-                color, lw = "#2171b5", 3.0
+                color, lw = _C_OCC, 3.0
                 hover = f"{name} — HOMO<br>{e:+.4f} eV"
             elif is_lumo:
-                color, lw = "#e6550d", 3.0
+                color, lw = _C_LUMO, 3.0
                 hover = f"{name} — LUMO<br>{e:+.4f} eV"
             elif is_occ:
-                color, lw = "#2171b5", 1.5
+                color, lw = _C_OCC, 1.5
                 hover = f"{name} (occupied)<br>{e:+.4f} eV"
             else:
-                color, lw = "#9e9e9e", 1.5
+                color, lw = _C_VIRT, 1.5
                 hover = f"{name} (virtual)<br>{e:+.4f} eV"
 
             traces.append(
@@ -579,7 +588,7 @@ def plot_orbital_diagram_plotly(
             yref="y",
             text=f"<b>HOMO</b>{homo_lbl}",
             showarrow=False,
-            font=dict(size=fs_label, color="#2171b5"),
+            font=dict(size=fs_label, color=_C_OCC),
             xanchor="left",
             yanchor="middle",
         ),
@@ -593,7 +602,7 @@ def plot_orbital_diagram_plotly(
             yref="y",
             text=f"<b>LUMO</b>{lumo_lbl}",
             showarrow=False,
-            font=dict(size=fs_label, color="#e6550d"),
+            font=dict(size=fs_label, color=_C_LUMO),
             xanchor="left",
             yanchor="middle",
         ),
@@ -607,10 +616,10 @@ def plot_orbital_diagram_plotly(
             axref="x",
             ayref="y",
             text=f"<b>{gap:.2f} eV</b>",
-            font=dict(size=fs_gap, color="#e6550d"),
+            font=dict(size=fs_gap, color=_C_LUMO),
             arrowhead=2,
             arrowwidth=1.5,
-            arrowcolor="#e6550d",
+            arrowcolor=_C_LUMO,
             xanchor="right",
         ),
     ]
@@ -692,7 +701,7 @@ def plot_orbital_diagram_plotly(
             title=dict(text="Energy (eV)", font=dict(size=fs_axis)),
             range=[y_min, y_max],
             showgrid=True,
-            gridcolor="#e5e7eb",
+            gridcolor=_CHROME["grid_color"],
             tickformat=".1f",
             tickfont=dict(size=fs_axis),
         ),
@@ -717,8 +726,8 @@ def orbital_summary_html(info: OrbitalInfo) -> str:
     """
     a = " (α)" if _is_unrestricted(info) else ""  # counts below are alpha-only
     return (
-        '<div style="background:var(--q-bg-panel,#f8f9fa); padding:12px; border-radius:6px; '
-        'border-left:4px solid #2171b5; margin:8px 0; font-family:monospace;">'
+        '<div style="background:var(--q-bg-panel,#f8fafc); padding:12px; border-radius:6px; '
+        'border:1px solid var(--q-border,#7d8ea3); margin:8px 0; font-family:monospace;">'
         f"<b>Orbital Summary — {_html_escape(info.formula)}</b><br>"
         f"Occupied MOs{a}: {info.n_occupied} &nbsp;|&nbsp; "
         f"Virtual MOs{a}: {info.n_virtual} &nbsp;|&nbsp; "
@@ -1605,7 +1614,7 @@ _ISO_VIEWER_JS = """
              range:__RANGE__};
   function v(){ return window["viewer_"+UID]; }
 
-  // ⚠️ Isosurfaces are SHAPES, not surfaces. viewer.addVolumetricData() routes
+  // NOTE: Isosurfaces are SHAPES, not surfaces. viewer.addVolumetricData() routes
   // to addIsosurface(), which does this.shapes.push(...) — so
   // removeAllSurfaces() iterates this.surfaces, finds nothing, and removes
   // nothing. Using it meant every update stacked another layer on the old one:
@@ -2162,10 +2171,10 @@ def plot_cube_isosurface(
     show_molecule: bool = False,
     show_grid: bool = True,
     scene_bgcolor: str = "white",
-    axis_color: str = "#111827",
+    axis_color: str = _CHROME["font_color"],
     max_points: Optional[int] = None,
     title_color: Optional[str] = None,
-    bond_color: str = "#6b7280",
+    bond_color: str = _CHROME["axis_line_color"],
 ):
     """
     Render an orbital isosurface from a cube file using Plotly.
