@@ -197,16 +197,19 @@ class TestComparisonTableHtml:
         assert "12.5000" in html
         assert "13.1000" in html
 
-    def test_converged_icon(self, two_summaries):
+    def test_converged_says_yes(self, two_summaries):
+        # Words, not emoji (UX-31).
         html = comparison_table_html(two_summaries)
-        assert "✅" in html
+        assert ">Yes</td>" in html
+        assert "✅" not in html
 
     def test_not_converged_icon(self):
         s = CalcSummary(
             label="x", formula="H2", method="RHF", basis="STO-3G", converged=False
         )
         html = comparison_table_html([s])
-        assert "❌" in html
+        assert "<b>No</b>" in html
+        assert "❌" not in html
 
     def test_none_converged_dash(self):
         s = CalcSummary(label="x", formula="H2", method="RHF", basis="STO-3G")

@@ -30,6 +30,7 @@ from typing import List, Optional
 import ipywidgets as widgets
 
 from quantui import theme as _theme
+from quantui.utils import fa_icon
 
 
 class StepProgress:
@@ -38,20 +39,22 @@ class StepProgress:
 
     Each step shows an icon reflecting its state:
 
-    - ⬜ not started
-    - ⏳ in progress
-    - ✅ completed
-    - ❌ failed
+    - an empty square: not started
+    - an hourglass: in progress
+    - a check mark: completed
+    - a cross: failed
+
+    The icons are Font Awesome, not emoji (UI/UX review 2026-12-05, UX-31).
 
     Args:
         step_labels: Human-readable labels for each step.
     """
 
     _ICONS = {
-        "pending": "⬜",
-        "active": "⏳",
-        "done": "✅",
-        "fail": "❌",
+        "pending": fa_icon("square-o"),
+        "active": fa_icon("hourglass-half"),
+        "done": fa_icon("check-circle"),
+        "fail": fa_icon("times-circle"),
     }
 
     def __init__(self, step_labels: List[str], *, horizontal: bool = False) -> None:

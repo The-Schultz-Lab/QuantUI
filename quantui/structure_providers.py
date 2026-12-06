@@ -288,7 +288,7 @@ def resolve_structure_with_details(
         return (
             None,
             (
-                f"❌ Could not resolve '{query}'.\n"
+                f"Could not resolve '{query}'.\n"
                 f"   {exc}\n"
                 f"   Try a different name, a SMILES (e.g. CC(=O)O), a CAS "
                 f"number, or check spelling.\n"
@@ -297,7 +297,7 @@ def resolve_structure_with_details(
         )
     except Exception as exc:  # pragma: no cover - unexpected
         logger.error(f"Unexpected error resolving '{query}': {exc}", exc_info=True)
-        return None, f"❌ Error resolving '{query}': {exc}"
+        return None, f"Error resolving '{query}': {exc}"
     return result, _resolved_message(query, result)
 
 

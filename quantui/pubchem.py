@@ -556,7 +556,7 @@ def student_friendly_fetch(name: str) -> Tuple[Optional[str], str]:
 
     except MoleculeNotFoundError:
         message = (
-            f"❌ Could not find '{name}' in PubChem.\n"
+            f"Could not find '{name}' in PubChem.\n"
             f"   Try:\n"
             f"   • Check spelling (e.g., 'ethanol' not 'ethonal')\n"
             f"   • Use IUPAC name (e.g., 'ethanol' not 'alcohol')\n"
@@ -567,7 +567,7 @@ def student_friendly_fetch(name: str) -> Tuple[Optional[str], str]:
 
     except PubChemAPIError:
         message = (
-            "❌ Connection to PubChem failed.\n"
+            "Connection to PubChem failed.\n"
             "   • Check your internet connection\n"
             "   • Try again in a moment\n"
             "   • Use preset molecules if problem persists"
@@ -576,7 +576,7 @@ def student_friendly_fetch(name: str) -> Tuple[Optional[str], str]:
 
     except Exception as e:
         message = (
-            f"❌ Error fetching molecule: {str(e)}\n"
+            f"Error fetching molecule: {str(e)}\n"
             f"   Please try a different molecule or contact your instructor."
         )
         logger.error(f"Unexpected error in student_friendly_fetch: {e}", exc_info=True)
@@ -803,7 +803,7 @@ def student_friendly_smiles_to_xyz(smiles: str) -> Tuple[Optional[str], str]:
 
     except ValueError as e:
         message = (
-            f"❌ Invalid SMILES string: {smiles}\n"
+            f"Invalid SMILES string: {smiles}\n"
             f"   Error: {str(e)}\n\n"
             f"   SMILES Tips:\n"
             f"   • Check syntax (use RDKit/OpenBabel style)\n"
@@ -819,14 +819,14 @@ def student_friendly_smiles_to_xyz(smiles: str) -> Tuple[Optional[str], str]:
 
     except ImportError:
         message = (
-            "❌ RDKit is required for SMILES conversion.\n"
+            "RDKit is required for SMILES conversion.\n"
             "   Install with: conda install -c conda-forge rdkit"
         )
         return None, message
 
     except Exception as e:
         message = (
-            f"❌ Error converting SMILES: {str(e)}\n"
+            f"Error converting SMILES: {str(e)}\n"
             f"   Please try a different molecule or contact your instructor."
         )
         logger.error(
@@ -972,16 +972,16 @@ def display_2d_structure(
             ipython_display(SVG(svg))
             return True
         else:
-            print("⚠️  Could not generate 2D structure")
+            print("Warning: Could not generate 2D structure")
             return False
 
     except ImportError as e:
         logger.warning(f"Could not display 2D structure: {e}")
-        print("⚠️  IPython display not available")
+        print("Warning: IPython display not available")
         return False
     except Exception as e:
         logger.error(f"2D structure display failed: {e}")
-        print(f"⚠️  2D structure display failed: {e}")
+        print(f"Warning: 2D structure display failed: {e}")
         return False
 
 
@@ -1176,28 +1176,28 @@ def student_friendly_resolve(query: str) -> Tuple[Optional[str], str]:
         xyz_string, metadata = fetch_structure(query, conformer_3d=True)
     except (MoleculeNotFoundError, ValueError) as exc:
         return None, (
-            f"❌ Could not resolve '{query}'.\n"
+            f"Could not resolve '{query}'.\n"
             f"   {exc}\n"
             f"   Try a different name, a SMILES (e.g. CCO), or check spelling.\n"
             f"   Search manually at: https://pubchem.ncbi.nlm.nih.gov/"
         )
     except PubChemAPIError:
         return None, (
-            "❌ Connection to PubChem failed.\n"
+            "Connection to PubChem failed.\n"
             "   • Check your internet connection\n"
             "   • Try again in a moment\n"
             "   • Use a preset molecule if the problem persists"
         )
     except ImportError:
         return None, (
-            "❌ RDKit is required for SMILES / InChI input.\n"
+            "RDKit is required for SMILES / InChI input.\n"
             "   Install with: conda install -c conda-forge rdkit"
         )
     except Exception as exc:  # pragma: no cover - unexpected
         logger.error(
             f"Unexpected error in student_friendly_resolve: {exc}", exc_info=True
         )
-        return None, f"❌ Error resolving '{query}': {exc}"
+        return None, f"Error resolving '{query}': {exc}"
 
     source = {
         "rdkit-smiles": "generated locally from SMILES",

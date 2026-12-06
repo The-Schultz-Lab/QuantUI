@@ -336,7 +336,7 @@ def _result_extra_rows(get: Any) -> str:
     if bool(get("density_fit", False)):
         rows += (
             f'<tr><td style="padding:3px 18px 3px 0;color:{_theme.css.TEXT_LABEL}">Density fitting</td>'
-            f'<td><span style="color:{_theme.css.ACCENT_INFO}">⚡ RI</span> '
+            f'<td><span style="color:{_theme.css.ACCENT_INFO}"><i class="fa fa-bolt" aria-hidden="true"></i> RI</span> '
             f'<span style="color:{_theme.css.TEXT_MUTED_LIGHT};font-size:12px">'
             "(approximate 2-electron integrals)</span></td></tr>"
         )

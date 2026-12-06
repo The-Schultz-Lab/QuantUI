@@ -570,7 +570,7 @@ def _unavailable_html(molecule) -> str:
     """HTML fallback when no 3D visualization backend is installed."""
     return (
         '<div style="padding:10px;font-family:sans-serif;color:var(--q-text-secondary,#444);">'
-        "<p>⚠️ 3D visualization not available.</p>"
+        '<p><i class="fa fa-exclamation-triangle" aria-hidden="true"></i> 3D visualization not available.</p>'
         "<p>To enable visualization, install one of:</p>"
         "<ul><li><code>pip install py3dmol</code> (recommended)</li>"
         "<li><code>pip install plotlymol</code></li></ul>"
@@ -724,7 +724,7 @@ def display_molecule(
 
     if not is_visualization_available():
         # Fallback: show text representation
-        print("⚠️  3D visualization not available")
+        print("Warning: 3D visualization not available")
         print("\nTo enable visualization, install one of:")
         print("  pip install py3dmol  (recommended)")
         print("  pip install plotlymol")

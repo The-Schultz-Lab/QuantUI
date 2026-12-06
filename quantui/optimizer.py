@@ -283,7 +283,7 @@ try:
                     if not self.gpu_used:
                         try:
                             self.progress_stream.write(
-                                f"\n🚀  GPU offload active — running on {_gpu_name}\n"
+                                f"\nGPU offload active — running on {_gpu_name}\n"
                             )
                         except Exception:  # noqa: BLE001 — stream is user-owned
                             pass
@@ -467,7 +467,7 @@ class OptimizationResult:
             "=" * 60,
             f"  Molecule       : {self.formula}",
             f"  Method/Basis   : {self.method}/{self.basis}",
-            f"  Converged      : {'Yes' if self.converged else '❌ NO — max steps reached'}",
+            f"  Converged      : {'Yes' if self.converged else 'NO — max steps reached'}",
             f"  Steps taken    : {self.n_steps}",
             f"  Final energy   : {self.energy_hartree:.8f} Ha",
             f"  Energy change  : {self.energy_change_hartree:+.6f} Ha",
@@ -475,10 +475,10 @@ class OptimizationResult:
             "=" * 60,
         ]
         if self.converged:
-            lines.append("✅ Optimization converged successfully!")
+            lines.append("Optimization converged successfully.")
         else:
             lines.append(
-                "⚠️  Optimization did not converge.\n"
+                "Warning: Optimization did not converge.\n"
                 "   Try increasing Max Steps, loosening Force Threshold,\n"
                 "   or using LJ pre-optimization to improve the starting geometry."
             )
@@ -842,7 +842,7 @@ def optimize_geometry(
         if _pyfock_use_gpu:
             _write_stream(
                 _stream,
-                f"\n🚀  PyFock GPU acceleration active — running on "
+                f"\nPyFock GPU acceleration active — running on "
                 f"{_pyfock_gpu_name}. GPU force evaluation uses numerical "
                 "gradients because PyFock analytical GPU gradients are not "
                 "available in the installed release.\n",

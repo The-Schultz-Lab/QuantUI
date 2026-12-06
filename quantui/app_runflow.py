@@ -2844,7 +2844,7 @@ def _cal_status_text(status: str) -> str:
     return {
         "ok": "✓",
         "timed_out": "⏱ timed out",
-        "stopped": "⛔ stopped",
+        "stopped": "■ stopped",
         "skipped": "⏭ skipped",
         "error": "✗ error",
         "running": "▶ running",
@@ -2995,7 +2995,7 @@ def do_calibration(app: Any, *, pyscf_available: bool) -> None:
         icon = {
             "ok": "✓",
             "timed_out": "⏱",
-            "stopped": "⛔",
+            "stopped": "■",
             "error": "✗",
             "running": "▶",
         }.get(status, "?")

@@ -8474,7 +8474,7 @@ class QuantUIApp:
                     HTML(
                         f'<div style="background:#fffbe6;border-left:4px solid {_theme.css.ACCENT_WARNING_LIGHT};'
                         'padding:8px 12px;border-radius:4px;margin:4px 0;font-size:13px">'
-                        f"⚠️ MP2 scales as O(N⁵) — this molecule has {_n_heavy} heavy atoms "
+                        f"<i class='fa fa-exclamation-triangle' aria-hidden='true'></i> MP2 scales as O(N⁵) — this molecule has {_n_heavy} heavy atoms "
                         "and may be slow. Consider using DFT instead.</div>"
                     )
                 )

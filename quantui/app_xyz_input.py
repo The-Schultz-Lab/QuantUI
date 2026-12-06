@@ -9,6 +9,7 @@ from typing import Any, List, Tuple
 import ipywidgets as widgets
 
 from quantui import theme as _theme
+from quantui.utils import status_icon
 from quantui.molecule import ISOTOPE_NOTE, has_isotope_labels, parse_xyz_input
 from quantui.xyz_input import (
     format_xyz_body,
@@ -176,7 +177,7 @@ def set_xyz_msg(app: Any, text: str, kind: str = "info") -> None:
         app.xyz_msg.value = ""
         return
     color = _theme.css.ACCENT_ERROR if kind == "error" else _theme.css.TEXT_BODY
-    icon = "&#9888; " if kind == "error" else ""
+    icon = status_icon("error") + " " if kind == "error" else ""
     app.xyz_msg.value = (
         f'<div style="font-size:13px;color:{color};white-space:pre-wrap;'
         f'word-break:break-word;margin:4px 0">{icon}{html.escape(text)}</div>'
@@ -196,8 +197,8 @@ def xyz_error_html(text: str, exc: BaseException) -> str:
     if not problems:
         return (
             f'<div style="font-size:13px;color:{color};white-space:pre-wrap;'
-            f'word-break:break-word;margin:4px 0">&#9888; '
-            f"{html.escape(str(exc).replace('❌ ', ''))}</div>"
+            f'word-break:break-word;margin:4px 0">{status_icon("error")} '
+            f"{html.escape(str(exc))}</div>"
         )
     shown = problems[:_MAX_LISTED_PROBLEMS]
     more = len(problems) - len(shown)
@@ -211,7 +212,7 @@ def xyz_error_html(text: str, exc: BaseException) -> str:
     n = len(problems)
     return (
         f'<div style="font-size:13px;color:{color};margin:4px 0;'
-        f'word-break:break-word">&#9888; The coordinates could not be read '
+        f'word-break:break-word">{status_icon("error")} The coordinates could not be read '
         f"({n} problem{'s' if n != 1 else ''}):"
         f'<ul style="margin:2px 0 4px;padding-left:20px">{items}</ul>'
         f'<span style="color:{_theme.css.TEXT_SECONDARY}">'

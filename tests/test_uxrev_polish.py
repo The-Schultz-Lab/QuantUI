@@ -133,21 +133,30 @@ class TestSystemSettings:
 
 
 class TestIconsNotEmoji:
-    # Colour emoji used as status icons in the app's own UI modules (UX-31).
-    # (molecule.py / pubchem.py error texts are left to the XYZ-error work.)
-    FILES = (
-        "app_formatters.py",
-        "app_builders.py",
-        "app_runflow.py",
-        "app_visualization.py",
-        "app_slurm.py",
-        "visualization_py3dmol.py",
-        "orbital_visualization.py",
-        "app.py",
+    # Colour emoji used as status icons (UX-31). 0.14 covered the app's own
+    # UI modules; 0.15 extends this to every module in the package
+    # (molecule.py XYZ errors, pubchem.py, comparison.py, the Slurm error
+    # panel, run summaries). Text-style glyphs (check marks, the warning
+    # triangle without VS16) are not colour emoji and stay.
+    FILES = tuple(
+        sorted(
+            p.relative_to(PKG).as_posix()
+            for p in PKG.rglob("*.py")
+            if "__pycache__" not in p.parts
+        )
     )
     # (The plain arrow glyph on the viewers' Save PNG buttons stays: those
     # buttons also live in standalone exports, which have no icon font.)
-    EMOJI = re.compile("[\U0001f300-\U0001faff\u23f3\u2705\u274c]")
+    # Characters that render as colour emoji by default (Emoji_Presentation),
+    # plus the VS16 selector that turns a text glyph (ℹ, ⚠) into emoji.
+    EMOJI = re.compile(
+        "[\U0001f300-\U0001faff\u231a\u231b\u23e9-\u23ec\u23f0\u23f3"
+        "\u25fd\u25fe\u2614\u2615\u2648-\u2653\u267f\u2693\u26a1"
+        "\u26aa\u26ab\u26bd\u26be\u26c4\u26c5\u26ce\u26d4\u26ea"
+        "\u26f2\u26f3\u26f5\u26fa\u26fd\u2705\u270a\u270b\u2728"
+        "\u274c\u274e\u2753-\u2755\u2757\u2795-\u2797\u27b0\u27bf"
+        "\u2b1b\u2b1c\u2b50\u2b55\ufe0f]"
+    )
 
     @pytest.mark.parametrize("name", FILES)
     def test_no_status_emoji_in_string_literals(self, name):

@@ -14,6 +14,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   "Available after: Single Point, Geometry Opt"), so you no longer have to
   hover to find out. Screen readers read the reason with the item; the
   tooltip stays.
+- **No more emoji as status icons.** Error and warning texts use Font
+  Awesome icons in the app (XYZ errors, the Slurm error panel, the step
+  progress box, help notes, the "RI" badge) and plain words in plain text
+  (XYZ and charge/multiplicity errors, structure search messages, run
+  summaries such as "Warning: SCF did not converge"). Compare's Converged
+  column says Yes / **No**; the basis-set help table drops its emoji.
 
 ## [0.14.0] - 2026-12-05
 

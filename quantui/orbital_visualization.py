@@ -1605,7 +1605,7 @@ _ISO_VIEWER_JS = """
              range:__RANGE__};
   function v(){ return window["viewer_"+UID]; }
 
-  // ⚠️ Isosurfaces are SHAPES, not surfaces. viewer.addVolumetricData() routes
+  // NOTE: Isosurfaces are SHAPES, not surfaces. viewer.addVolumetricData() routes
   // to addIsosurface(), which does this.shapes.push(...) — so
   // removeAllSurfaces() iterates this.surfaces, finds nothing, and removes
   // nothing. Using it meant every update stacked another layer on the old one:
