@@ -282,6 +282,9 @@ from quantui.app_pes2d import scan2d_enabled as _scan2d_enabled
 from quantui.app_pick_mode import pick_mode_active as _pm_active
 from quantui.app_pick_mode import sync_pick_mode as _pm_sync
 from quantui.app_runflow import (
+    mark_run_running as _run_mark_running,
+)
+from quantui.app_runflow import (
     apply_scan_range_around_current as _run_apply_scan_range_around_current,
 )
 from quantui.app_runflow import (
@@ -406,6 +409,9 @@ from quantui.app_runflow import (
 )
 from quantui.app_runflow import (
     on_reset_click as _run_on_reset_click,
+)
+from quantui.app_runflow import (
+    on_run_button_disabled_changed as _run_on_run_button_disabled_changed,
 )
 from quantui.app_runflow import (
     on_run_clicked as _run_on_run_clicked,
@@ -1048,6 +1054,13 @@ button.jupyter-button.quantui-history-recent:not(.mod-info):not(.mod-success):no
     height: auto !important;
 }
 .quantui-history-recent:hover { text-decoration: underline !important; }
+/* Run clicked / running (UX-34): busy, not "unavailable". Outranks the
+   dashed disabled look of theme.disabled_button_css. */
+button.jupyter-button.mod-success.quantui-run-busy:disabled {
+    border-style: solid !important;
+    color: var(--q-text-body) !important;
+    cursor: progress !important;
+}
 /* Job status: a chip, not a button (UX-4). Hover still shows its tooltip. */
 .quantui-status-chip {
     cursor: default !important;
@@ -3349,6 +3362,11 @@ class QuantUIApp:
         self.calc_type_help_btn.on_click(self._on_calc_type_help)
         # Run
         self.run_btn.on_click(self._on_run_clicked)
+        # Run re-enabled however the run ended: back to its idle label (UX-34).
+        self.run_btn.observe(
+            self._safe_cb(lambda ch: _run_on_run_button_disabled_changed(self, ch)),
+            names="disabled",
+        )
         self._slurm_reconnect_btn.on_click(
             self._safe_cb(lambda _btn: _slurm_on_reconnect_clicked(self, _btn))
         )
@@ -5366,11 +5384,8 @@ class QuantUIApp:
     # ── Run ───────────────────────────────────────────────────────────────
 
     def _on_run_clicked(self, btn) -> None:
-        self._activity_pulse(
-            "Queueing calculation...",
-            hold_s=0.18,
-            kind="compute",
-        )
+        # The click is acknowledged by a "Starting…" state (UX-34), which
+        # replaces the old 0.18 s "Computing…" pulse.
         _run_on_run_clicked(self, btn)
 
     def _on_cancel(self, btn=None) -> None:
@@ -7000,8 +7015,9 @@ class QuantUIApp:
             "Running compute operations...",
             kind="compute",
         )
-        self.run_btn.disabled = True
-        self.run_status.value = "Starting..."
+        # The click already showed "Starting…" (UX-34); the run is under way.
+        _run_mark_running(self)
+        self.run_status.value = "Starting…"
         # Run-in-flight state: arm Cancel, lock out Clear (so it can't wipe the
         # live output mid-run), reset the cancel flag for this fresh run.
         self._calc_running = True

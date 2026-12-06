@@ -464,6 +464,7 @@ def selection_text(molecule: Any, picks: Sequence[int]) -> str:
 
 _JOB_COLORS = {
     "idle": _theme.css.TEXT_SUBTLE,
+    "starting": _theme.css.ACCENT_WARNING,
     "running": _theme.css.ACCENT_WARNING,
     "done": _theme.css.ACCENT_SUCCESS,
     "warn": _theme.css.ACCENT_WARNING,
@@ -472,14 +473,17 @@ _JOB_COLORS = {
 
 
 def job_state(app: Any) -> tuple[str, str]:
-    """(key, label) for the current job: idle / running / done / warn / failed.
+    """(key, label) for the current job: idle / starting / running / done / warn / failed.
 
     The one status source for both the workspace footer and the header chip
     (UX-4). Read from the existing run state — ``_calc_running``, the
     compute-activity counter (calibration, isosurfaces), the step indicator's
     last two steps (run, results) and the last run's warnings — rather than a
-    second copy.
+    second copy. "starting" covers the moment between the Run click and the
+    run getting under way (UX-34).
     """
+    if bool(getattr(app, "_run_starting", False)):
+        return "starting", "Starting…"
     if bool(getattr(app, "_calc_running", False)):
         calc = getattr(getattr(app, "calc_type_dd", None), "value", "") or ""
         return "running", f"Running {calc}".strip() + "…"
@@ -499,6 +503,7 @@ def job_state(app: Any) -> tuple[str, str]:
 
 _CHIP_TOOLTIPS = {
     "idle": "No calculation running.",
+    "starting": "The calculation is starting.",
     "running": "A calculation is running.",
     "done": "The last calculation finished.",
     "warn": "The last calculation finished with warnings — see Results.",

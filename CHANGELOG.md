@@ -40,6 +40,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   Library / XYZ Input / Online Search / Upload File tabs under Molecule
   Input) no longer draws its own frame and background; a single line under
   its tab bar keeps the tabs grouped with their content.
+- **Run answers the click at once.** The moment you click Run (or Run in
+  the menu or the setup dialog), the button turns into a spinner reading
+  "Starting…", the run status, the header chip and the footer say
+  "Starting…", and screen readers hear "Starting the calculation…" — before
+  any checks or program output. Then the usual "Running …" states take
+  over, and the button reads "Running…" until the run ends. If the run
+  does not start (a setting to fix, say), Run comes straight back with the
+  reason.
 
 ## [0.14.0] - 2026-12-05
 

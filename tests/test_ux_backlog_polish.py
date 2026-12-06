@@ -359,3 +359,144 @@ class TestNestedBoxes:
             if isinstance(w, widgets.Tab) and w is not app.root_tab
         ]
         assert inner, "expected a nested tab set (Molecule Input)"
+
+
+# ---------------------------------------------------------------------------
+# UX-34: instant feedback on Run
+# ---------------------------------------------------------------------------
+
+
+def _water():
+    from quantui.molecule import Molecule
+
+    return Molecule(
+        ["O", "H", "H"],
+        [[0.0, 0.0, 0.117], [0.0, 0.757, -0.469], [0.0, -0.757, -0.469]],
+    )
+
+
+@pytest.fixture
+def water_app(app):
+    app._set_molecule(_water())
+    app.method_dd.value = "RHF"
+    app.basis_dd.value = "STO-3G"
+    return app
+
+
+class TestInstantRunFeedback:
+    def test_click_shows_starting_before_the_worker_runs(self, water_app):
+        from unittest.mock import patch
+
+        from quantui import app_runflow as rf
+        from quantui.app_workspace import job_state
+
+        app = water_app
+        seen = {}
+
+        def worker():
+            # What the page shows the moment the worker thread starts.
+            seen["button"] = (app.run_btn.disabled, app.run_btn.description)
+            seen["icon"] = app.run_btn.icon
+            seen["status"] = app.run_status.value
+            seen["job"] = job_state(app)
+            seen["chip"] = app._activity_btn.value
+
+        with patch.object(app, "_run_in_thread", side_effect=worker):
+            app._on_run_clicked(None)
+            import time
+
+            time.sleep(0.2)
+        assert seen["button"] == (True, rf.RUN_STARTING_LABEL)
+        assert seen["icon"] == rf.RUN_BUSY_ICON
+        assert seen["status"] == "Starting…"
+        assert seen["job"] == ("starting", "Starting…")
+        assert "Starting…" in seen["chip"]
+        assert rf.RUN_BUSY_CLASS in app.run_btn._dom_classes
+
+    def test_click_is_announced_politely(self, water_app):
+        from unittest.mock import patch
+
+        from quantui import app_a11y
+
+        app = water_app
+        region = app_a11y.build_live_region(app)  # built in display()
+        with patch.object(app, "_run_in_thread"):
+            app._on_run_clicked(None)
+        assert "Starting the calculation" in region.value
+
+    def test_worker_hands_over_to_the_running_state(self, water_app):
+        from quantui import app_runflow as rf
+        from quantui.app_workspace import job_state
+
+        app = water_app
+        rf.mark_run_starting(app)
+        app._begin_run_lock()
+        rf.mark_run_running(app)
+        assert app.run_btn.description == rf.RUN_RUNNING_LABEL
+        assert job_state(app)[0] == "running"
+        assert "Running" in app._ws_footer.value
+
+    def test_end_of_run_restores_the_button(self, water_app):
+        from quantui import app_runflow as rf
+
+        app = water_app
+        idle = (app.run_btn.description, app.run_btn.icon)
+        rf.mark_run_starting(app)
+        app._begin_run_lock()
+        rf.mark_run_running(app)
+        app._end_run_lock()
+        assert not app.run_btn.disabled
+        assert (app.run_btn.description, app.run_btn.icon) == idle
+        assert rf.RUN_BUSY_CLASS not in app.run_btn._dom_classes
+
+    def test_validation_failure_restores_the_button(self, water_app):
+        from unittest.mock import patch
+
+        from quantui.app_workspace import job_state
+
+        app = water_app
+        idle = (app.run_btn.description, app.run_btn.icon)
+        with patch(
+            "quantui.inorganic_guards.preflight_messages",
+            return_value=["No basis for Xx"],
+        ), patch.object(app, "_run_in_thread") as worker:
+            app._on_run_clicked(None)
+        assert worker.call_count == 0
+        assert not app.run_btn.disabled
+        assert (app.run_btn.description, app.run_btn.icon) == idle
+        assert job_state(app)[0] == "idle"
+        assert "Adjust the settings" in app.run_status.value
+
+    def test_error_in_validation_still_restores_the_button(self, water_app):
+        from unittest.mock import patch
+
+        app = water_app
+        with patch(
+            "quantui.app_runflow._start_run", side_effect=RuntimeError("boom")
+        ), pytest.raises(RuntimeError):
+            from quantui.app_runflow import on_run_clicked
+
+            on_run_clicked(app, None)
+        assert not app.run_btn.disabled
+        assert not app._run_starting
+
+    def test_worker_that_fails_early_restores_the_button(self, water_app):
+        from unittest.mock import patch
+
+        from quantui import app_runflow as rf
+
+        app = water_app
+        idle = app.run_btn.description
+        rf.mark_run_starting(app)
+        app._begin_run_lock()
+        with patch.object(app, "_do_run", side_effect=OSError(28, "disk full")):
+            app._run_in_thread()
+        assert not app.run_btn.disabled
+        assert app.run_btn.description == idle
+        assert not app._run_starting
+
+    def test_busy_style_outranks_the_disabled_style(self):
+        from quantui.app import _APP_CSS
+
+        assert "button.jupyter-button.mod-success.quantui-run-busy:disabled" in _APP_CSS
+        assert "cursor: progress" in _APP_CSS

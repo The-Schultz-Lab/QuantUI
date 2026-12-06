@@ -21,8 +21,8 @@ What it adds (UI/UX review 2026-12-05, UX-22, UX-23, UX-26):
   the dialog when it opens, Tab stays inside it, and focus returns to the
   control that opened it when it closes.
 - **Run status announcements:** a visually hidden ``role="status"`` live
-  region (:func:`build_live_region`) that :func:`announce` fills when a run
-  starts, finishes or fails.
+  region (:func:`build_live_region`) that :func:`announce` fills when Run is
+  clicked, and when a run starts, finishes or fails.
 - **Shorter tab path:** the header status chip (a display, not a control) is
   taken out of the Tab order, and a "Skip to molecule input" link becomes
   visible on the first Tab press (:func:`skip_link_html`).
@@ -345,6 +345,7 @@ def announce(app: Any, text: str) -> None:
 
 
 _JOB_ANNOUNCEMENTS = {
+    "starting": "Starting the calculation…",
     "running": "{label}",
     "done": "Calculation finished. Results are ready.",
     "failed": "Calculation failed. See the Calculate tab for the reason.",
