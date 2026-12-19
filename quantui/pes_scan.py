@@ -688,6 +688,7 @@ def run_pes_scan(
                 )
 
         except Exception as exc:
+            logger.warning("PES scan point %s failed", step_num, exc_info=True)
             _stream.write(f"  ⚠ Scan point {step_num} failed: {exc}\n")
             energies_hartree.append(float("nan"))
             coordinates_list.append(_last_good_molecule)

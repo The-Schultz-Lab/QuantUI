@@ -24,6 +24,7 @@ directory (which is bind-mounted and writable).
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import re
@@ -35,6 +36,8 @@ from .config import BOHR_TO_ANGSTROM as _BOHR_TO_ANGSTROM
 
 if TYPE_CHECKING:
     pass  # result types accepted via duck typing; no hard import needed
+
+logger = logging.getLogger(__name__)
 
 _SCHEMA_VERSION = 2
 
@@ -70,6 +73,9 @@ def geometry_payload_for_result(result: object, molecule: Any = None) -> Optiona
         try:
             return _geometry_payload_from_molecule(molecule)
         except Exception:
+            logger.warning(
+                "Geometry not saved: molecule could not be serialized", exc_info=True
+            )
             return None
 
     mol = getattr(result, "molecule", None)
@@ -77,7 +83,7 @@ def geometry_payload_for_result(result: object, molecule: Any = None) -> Optiona
         try:
             return _geometry_payload_from_molecule(mol)
         except Exception:
-            pass
+            logger.debug("result.molecule not serializable", exc_info=True)
 
     pyscf_mol_atom = getattr(result, "pyscf_mol_atom", None)
     if pyscf_mol_atom:
@@ -92,7 +98,7 @@ def geometry_payload_for_result(result: object, molecule: Any = None) -> Optiona
                     "multiplicity": int(getattr(result, "multiplicity", 1) or 1),
                 }
         except Exception:
-            pass
+            logger.debug("result.pyscf_mol_atom not serializable", exc_info=True)
 
     for traj_attr in ("trajectory", "coordinates_list"):
         traj = getattr(result, traj_attr, None)
@@ -101,7 +107,9 @@ def geometry_payload_for_result(result: object, molecule: Any = None) -> Optiona
                 last = traj[-1]
                 return _geometry_payload_from_molecule(last)
             except Exception:
-                pass
+                logger.debug(
+                    "result.%s frame not serializable", traj_attr, exc_info=True
+                )
 
     return None
 
@@ -726,7 +734,7 @@ def save_molden(
     try:
         from pyscf import gto
         from pyscf.tools import molden as _molden
-    except ImportError:  # no PySCF (the Viewer): no Molden file
+    except (ImportError, OSError):  # PySCF absent or its native libs fail to load
         return None
 
     has_mo = (
@@ -748,6 +756,7 @@ def save_molden(
         mol.verbose = 0
         mol.build()
     except Exception:
+        logger.warning("Molden export skipped: could not rebuild Mole", exc_info=True)
         return None
 
     dest = result_dir / filename
@@ -766,6 +775,7 @@ def save_molden(
             with open(dest, "w", encoding="utf-8") as fh:
                 _molden.header(mol, fh)
     except Exception:
+        logger.warning("Molden export failed: %s", dest, exc_info=True)
         return None
 
     if has_vib:
@@ -781,7 +791,10 @@ def save_molden(
                 pyscf_mol_atom=pyscf_mol_atom,
             )
         except Exception:
-            pass  # Best-effort: the orbital block (or header) is already written.
+            # Best-effort: the orbital block (or header) is already written.
+            logger.warning(
+                "Molden vibration blocks not written to %s", dest, exc_info=True
+            )
 
     return dest
 
@@ -884,6 +897,7 @@ def save_trajectory_xyz(
                         f"{float(xyz[1]):.6f} {float(xyz[2]):.6f}\n"
                     )
     except Exception:
+        logger.warning("Trajectory XYZ not written: %s", out_path, exc_info=True)
         return None
     return out_path
 
@@ -945,6 +959,7 @@ def save_trajectory_ase(
         finally:
             traj.close()
     except Exception:
+        logger.warning("ASE trajectory not written: %s", out_path, exc_info=True)
         return None
     return out_path
 
@@ -980,7 +995,8 @@ def export_cube(
     dest = result_dir / f"{safe_label}.cube"
     try:
         shutil.copy2(src_cube_path, dest)
-    except OSError:  # shutil.Error / SameFileError are OSErrors too
+    except OSError:  # shutil.Error / SameFileError are OSError subclasses
+        logger.warning("Could not copy cube to %s", dest, exc_info=True)
         return None
     return dest
 
@@ -1028,6 +1044,7 @@ def export_result_bundle(
             base_dir=result_dir.name,
         )
     except (OSError, ValueError):  # I/O; zipfile: a timestamp before 1980
+        logger.warning("Could not zip %s", result_dir, exc_info=True)
         return None
     return Path(archive_path)
 
@@ -1194,7 +1211,8 @@ def save_thumbnail(result_dir: Path, data: dict) -> None:
             pad_inches=0.05,
         )
     except Exception:
-        pass
+        # The thumbnail is a nicety; its absence only blanks a History tile.
+        logger.debug("thumbnail.png not written in %s", result_dir, exc_info=True)
 
 
 def _build_thumbnail_figure(plt: Any, data: dict) -> Any:
