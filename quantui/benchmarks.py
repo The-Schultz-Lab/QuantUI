@@ -54,11 +54,14 @@ from __future__ import annotations
 
 import atexit
 import functools
+import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import IO, Any, Callable, List, Optional, cast
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Benchmark suite definition
@@ -1104,6 +1107,18 @@ def _calibration_worker(
                 }
             )
     except Exception as exc:
+        # The parent only gets the 500-char message through the queue; put
+        # the traceback in the shared calibration log it tails, so a failed
+        # step is diagnosable (this runs in a spawned child, where logging
+        # is unconfigured).
+        logger.warning("Calibration step %s failed", label, exc_info=True)
+        try:
+            import traceback as _tb
+
+            with open(log_path, "a", encoding="utf-8") as _fh:
+                _fh.write(f"!! {label} failed:\n{_tb.format_exc()}")
+        except OSError:
+            pass
         result_queue.put(
             {
                 "status": "error",
@@ -1627,5 +1642,5 @@ def load_last_calibration() -> Optional[dict]:
     try:
         data: dict = json.loads(path.read_text(encoding="utf-8"))
         return data
-    except Exception:
+    except (OSError, ValueError):  # unreadable or corrupt JSON
         return None

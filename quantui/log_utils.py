@@ -79,7 +79,7 @@ def _psutil_ram_gb() -> Optional[float]:
         import psutil
 
         return float(psutil.virtual_memory().total) / (1024**3)
-    except Exception:
+    except Exception:  # noqa: BLE001 — optional probe; psutil may be absent
         return None
 
 
@@ -105,8 +105,8 @@ def _detect_gpu() -> Optional[Dict[str, str]]:
                 return {"name": parts[0], "mem_mb": parts[1], "driver": ""}
             elif len(parts) == 1:
                 return {"name": parts[0], "mem_mb": "", "driver": ""}
-    except Exception:
-        pass
+    except (OSError, subprocess.SubprocessError, IndexError):
+        pass  # no nvidia-smi, it timed out, or it printed nothing
 
     # cupy fallback
     try:
@@ -120,7 +120,7 @@ def _detect_gpu() -> Optional[Dict[str, str]]:
                 name = name.decode()
             total_mem_mb = props.get("totalGlobalMem", 0) // (1024 * 1024)
             return {"name": name, "mem_mb": str(total_mem_mb), "driver": ""}
-    except Exception:
+    except Exception:  # noqa: BLE001 — optional probe; cupy's own CUDA errors
         pass
 
     return None
@@ -136,7 +136,7 @@ def _pyscf_version() -> str:
         import pyscf
 
         return str(getattr(pyscf, "__version__", "unknown"))
-    except Exception:
+    except (ImportError, OSError):  # absent, or its native libs fail to load
         return "not installed"
 
 
@@ -156,7 +156,7 @@ def collect_system_info() -> Dict[str, Any]:
 
     try:
         hostname = socket.gethostname() or "unknown"
-    except Exception:
+    except OSError:
         hostname = "unknown"
 
     return {

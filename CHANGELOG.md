@@ -7,6 +7,19 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Changed
+
+- **Fewer silent failures (audit LEAD-1).** 18 modules (History, Analysis,
+  exports, XYZ input, results storage, PubChem, logging helpers, …) no
+  longer swallow errors silently: each handler now catches only the error
+  it expects, or logs the traceback (a warning when a result, plot or file
+  is affected). Ruff now enforces B904 and E722 across the package,
+  including the `quantui-batch` launcher.
+- **GitHub Actions pinned to commit SHAs** (audit INFRA-7), with the release
+  in a trailing comment that Dependabot keeps in step; a test fails on any
+  tag- or branch-referenced action. CI, release, Pages, Viewer builds, the
+  weekly cross-check and the network-test workflow; no user-visible change.
+
 ### Fixed
 
 - Release automation: a release waiting for its PyPI approval no longer

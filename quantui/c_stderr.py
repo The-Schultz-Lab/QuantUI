@@ -30,10 +30,13 @@ saves and restores the previous fd 2 binding.
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import sys
 import tempfile
 from typing import IO, Optional
+
+logger = logging.getLogger(__name__)
 
 
 @contextlib.contextmanager
@@ -73,7 +76,7 @@ def capture_c_stderr(relay_stream: Optional[IO[str]] = None):
     # with what we're about to capture.
     try:
         sys.stderr.flush()
-    except Exception:
+    except Exception:  # noqa: BLE001 — cleanup; sys.stderr may be None or closed
         pass
 
     # Binary temp file: C-level writes are bytes, not text.
@@ -90,7 +93,7 @@ def capture_c_stderr(relay_stream: Optional[IO[str]] = None):
             # routed to the restored fd.
             try:
                 sys.stderr.flush()
-            except Exception:
+            except Exception:  # noqa: BLE001 — cleanup; fd 2 still redirected
                 pass
             # Restore fd 2 before reading the temp file — otherwise any
             # write to stderr during the read (e.g. by relay_stream itself)
@@ -109,16 +112,21 @@ def capture_c_stderr(relay_stream: Optional[IO[str]] = None):
             tmp.flush()
             tmp.seek(0)
             captured = tmp.read()
-        except Exception:
-            pass
+        except (OSError, ValueError):
+            pass  # unreadable temp file: nothing to relay
         finally:
             try:
                 tmp.close()
-            except Exception:
+            except OSError:
                 pass
 
         if captured and relay_stream is not None:
+            # fd 2 is restored by now, so logging cannot loop into the capture.
             try:
                 relay_stream.write(captured.decode("utf-8", errors="replace"))
             except Exception:
-                pass
+                logger.warning(
+                    "C-level stderr (%d bytes) could not be relayed",
+                    len(captured),
+                    exc_info=True,
+                )

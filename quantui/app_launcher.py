@@ -539,7 +539,7 @@ def _open_url_best_effort(url: str) -> None:
         try:
             if webbrowser.open(url):
                 return
-        except Exception:
+        except Exception:  # noqa: BLE001 — optional probe; fallback message below
             pass
     print(f"(could not auto-open browser — open {url} manually)", file=sys.stderr)
 

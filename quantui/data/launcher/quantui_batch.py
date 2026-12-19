@@ -297,7 +297,9 @@ def parse_xyz(text):
         try:
             xyz = [float(parts[1]), float(parts[2]), float(parts[3])]
         except ValueError:
-            raise InputError(f"line {line_num}: coordinates must be numbers: {line!r}")
+            raise InputError(
+                f"line {line_num}: coordinates must be numbers: {line!r}"
+            ) from None
         atoms.append(symbol)
         coords.append(xyz)
     if not atoms:
@@ -585,7 +587,7 @@ def build_request(path, args, extra_options):
         try:
             text = path.read_text()
         except OSError as exc:
-            raise InputError(f"could not read file: {exc}")
+            raise InputError(f"could not read file: {exc}") from exc
         atoms, coords, xyz_warnings = parse_xyz(text)
         warnings.extend(xyz_warnings)
         charge = 0 if args.charge is None else args.charge
@@ -643,7 +645,7 @@ def build_request(path, args, extra_options):
             "run_context": dict(data.get("run_context") or {}),
         }
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise InputError(f"could not read/parse request: {exc}")
+        raise InputError(f"could not read/parse request: {exc}") from exc
     if args.calc is not None:
         request["calc_type"] = args.calc
     if args.method is not None:

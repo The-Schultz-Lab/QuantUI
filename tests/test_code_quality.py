@@ -24,34 +24,22 @@ SRC = Path(__file__).parent.parent / "quantui"
 # reorganization_energy, ts_search, ts_guess, population_analysis, the
 # engines, ...) are all at zero.
 #
+# LEAD-1 (2026-12-19): app_analysis, app_builders, app_exports, app_history,
+# app_launcher, app_xyz_input, benchmarks, c_stderr, calc_log, density_fitting,
+# inorganic_guards, issue_tracker, log_utils, orbital_visualization, pes_scan,
+# pubchem, results_storage and xyz_input cleared to zero: each site narrowed,
+# given a log call, or noqa'd with a reason.
+#
 # See reflections/03-error-surfacing.md Rule 1 for the categorization rubric
 # and BARE-EXCEPT-AUDIT-2026-05-25.md for the originating audit.
 _SILENT_BROAD_EXCEPT_BASELINE = {
     "app.py": 51,
-    "app_analysis.py": 9,
-    "app_builders.py": 1,
-    "app_exports.py": 6,
-    "app_history.py": 21,
-    "app_launcher.py": 1,
     "app_runflow.py": 36,
     "app_slurm.py": 4,
     "app_visualization.py": 47,
-    "app_xyz_input.py": 5,
-    "benchmarks.py": 2,
-    "c_stderr.py": 5,
-    "calc_log.py": 2,
     "cli.py": 2,
-    "density_fitting.py": 1,
-    "inorganic_guards.py": 1,
-    "issue_tracker.py": 1,
-    "log_utils.py": 5,
-    "orbital_visualization.py": 2,
-    "pes_scan.py": 1,
-    "pubchem.py": 4,
-    "results_storage.py": 10,
     "slurm_ingest.py": 1,
     "worker_payload.py": 3,
-    "xyz_input.py": 1,
 }
 
 _LOG_CALL_RE = re.compile(

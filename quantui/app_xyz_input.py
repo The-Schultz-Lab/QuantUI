@@ -283,7 +283,10 @@ def on_xyz_apply_table(app: Any, _btn: Any = None) -> None:
         sync_textarea_from_table(app)
         mark_table_current(app)
         set_xyz_msg(app, "Updated coordinate text from the atom table.")
+    except ValueError as exc:  # a bad cell the student can fix
+        set_xyz_msg(app, f"Table error: {exc}", "error")
     except Exception as exc:
+        logger.warning("Atom table -> text sync failed", exc_info=True)
         set_xyz_msg(app, f"Table error: {exc}", "error")
 
 
@@ -294,6 +297,8 @@ def on_xyz_fill_table(app: Any, _btn: Any = None) -> None:
         mark_table_current(app)
         set_xyz_msg(app, "Filled atom table from coordinate text.")
     except Exception as exc:
+        if not isinstance(exc, ValueError):  # ValueError: bad student input
+            logger.warning("Text -> atom table sync failed", exc_info=True)
         app.xyz_msg.value = xyz_error_html(text, exc)
         mark_table_stale(
             app, "The atom table was not updated: the text above has errors."
@@ -308,6 +313,8 @@ def on_xyz_cleanup(app: Any, _btn: Any = None) -> None:
     try:
         cleaned, notes = propose_xyz_cleanup(text)
     except Exception as exc:
+        if not isinstance(exc, ValueError):  # ValueError: bad student input
+            logger.warning("XYZ cleanup proposal failed", exc_info=True)
         set_xyz_msg(app, f"Cleanup error: {exc}", "error")
         return
 
@@ -333,8 +340,10 @@ def on_xyz_cleanup_accept(app: Any, _btn: Any = None) -> None:
     try:
         sync_table_from_textarea(app, layout_fn=app._layout_fn)
         mark_table_current(app)
+    except ValueError:
+        pass  # cleaned text still not parseable: the table keeps its rows
     except Exception:
-        pass
+        logger.warning("Atom table not refreshed after cleanup", exc_info=True)
 
 
 def on_xyz_cleanup_reject(app: Any, _btn: Any = None) -> None:
@@ -355,6 +364,8 @@ def on_load_xyz(app: Any, _btn: Any = None) -> None:
             multiplicity=int(app.mult_si.value),
         )
     except Exception as exc:
+        if not isinstance(exc, ValueError):  # ValueError: bad student input
+            logger.warning("Loading XYZ text failed", exc_info=True)
         app.xyz_msg.value = xyz_error_html(text, exc)
         mark_table_stale(
             app,
