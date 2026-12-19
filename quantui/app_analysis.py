@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html as _html_mod
+import logging
 import types as _types_mod
 from pathlib import Path
 from typing import Any, Optional
@@ -11,6 +12,8 @@ import ipywidgets as widgets
 
 from . import theme as _theme
 from .plotly_embed import figure_html as _plotly_figure_html
+
+logger = logging.getLogger(__name__)
 
 _PANEL_UNAVAILABLE_STYLE = (
     f"padding:12px 16px;color:{_theme.css.TEXT_MUTED};font-size:13px;font-style:italic"
@@ -247,7 +250,7 @@ def scroll_analysis_tab_to_top(app: Any) -> None:
         with bridge:
             display(Javascript(js))
     except Exception:
-        pass
+        logger.debug("Analysis scroll-to-top script not sent", exc_info=True)
 
 
 def deactivate_all_ana_panels(app: Any) -> None:
@@ -381,6 +384,7 @@ def _apply_analysis_context(app: Any, ctx: Any) -> None:
             ok = bool(getattr(app, method_name)(ctx))
         except Exception as panel_exc:
             ok = False
+            logger.warning("Analysis panel %s failed", method_name, exc_info=True)
             try:
                 from quantui import calc_log as _clog
 
@@ -389,7 +393,7 @@ def _apply_analysis_context(app: Any, ctx: Any) -> None:
                     f"{method_name}: {type(panel_exc).__name__}: {panel_exc}"[:300],
                 )
             except Exception:
-                pass
+                logger.debug("ana_panel_error event not written", exc_info=True)
         if ok:
             do_auto = want_auto and not first_auto_selected
             app._activate_ana_panel(panel_name, auto_select=do_auto)
@@ -409,7 +413,7 @@ def _apply_analysis_context(app: Any, ctx: Any) -> None:
                 missing_panels=missing_expected,
             )
         except Exception:
-            pass
+            logger.debug("ana_expected_panel_missing event not written", exc_info=True)
 
     source_suffix = " (from History)" if ctx.source == "history" else ""
     heading = _analysis_heading_label(ctx)
@@ -470,7 +474,12 @@ def pop_energies(app: Any, ctx: Any) -> bool:
             if not getattr(orb, "method", ""):
                 orb.method = getattr(ctx, "method", "") or ""
             result = orb
+        except FileNotFoundError:
+            return False  # no orbitals saved for this result: panel unavailable
         except Exception:
+            logger.warning(
+                "Could not load orbitals from %s", ctx.result_dir, exc_info=True
+            )
             return False
     return bool(app._show_orbital_diagram(result))
 
@@ -636,6 +645,9 @@ def pop_geo_trajectory(app: Any, ctx: Any) -> bool:
 
             traj, energies = load_trajectory(ctx.result_dir)
         except Exception as exc:
+            logger.warning(
+                "Could not load trajectory from %s", ctx.result_dir, exc_info=True
+            )
             _set_panel_unavailable_message(
                 app,
                 "Trajectory",
@@ -926,6 +938,7 @@ def pop_uv_vis(app: Any, ctx: Any) -> bool:
         try:
             wl = list(ctx.live_result.wavelengths_nm())
         except Exception:
+            logger.debug("wavelengths_nm() failed; deriving from eV", exc_info=True)
             wl = [1240.0 / e for e in energies_ev if e > 0]
     else:
         uv = ctx.spectra_data.get("uv_vis", {})
@@ -969,6 +982,7 @@ def pop_nmr_shielding(app: Any, ctx: Any) -> bool:
             h_shifts = result.h_shifts()
             c_shifts = result.c_shifts()
         except Exception:
+            logger.warning("NMR shift conversion failed", exc_info=True)
             h_shifts, c_shifts = [], []
         ref = getattr(result, "reference_compound", "TMS")
         j_block = getattr(result, "j_couplings", None)
@@ -1238,7 +1252,11 @@ def _mulliken_molecule(app: Any, ctx: Any = None) -> Any:
                 if mol is not None:
                     return mol
             except Exception:
-                pass
+                logger.debug(
+                    "No molecule from %s; using displayed one",
+                    result_dir,
+                    exc_info=True,
+                )
     return getattr(app, "_analysis_displayed_molecule", None) or getattr(
         app, "_molecule", None
     )
@@ -1724,6 +1742,9 @@ def pop_pes_trajectory(app: Any, ctx: Any) -> bool:
 
             traj, energies = load_trajectory(ctx.result_dir)
         except Exception as exc:
+            logger.warning(
+                "Could not load trajectory from %s", ctx.result_dir, exc_info=True
+            )
             _set_panel_unavailable_message(
                 app,
                 "Trajectory",
