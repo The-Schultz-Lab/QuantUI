@@ -317,10 +317,6 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # __init__.py sets up a NullHandler before deferred optional imports — E402 is intentional
 "quantui/__init__.py" = ["E402"]
-# Temporary (audit LEAD-1, 2026-11-22): three `raise InputError(...)` sites in
-# the standalone launcher lack `from exc`. That directory was being edited by a
-# concurrent change, so the fix is deferred; drop this entry once it lands.
-"quantui/data/launcher/*.py" = ["B904"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["quantui"]

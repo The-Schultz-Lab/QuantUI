@@ -7,6 +7,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Changed
+
+- **Fewer silent failures (audit LEAD-1).** 18 modules (History, Analysis,
+  exports, XYZ input, results storage, PubChem, logging helpers, …) no
+  longer swallow errors silently: each handler now catches only the error
+  it expects, or logs the traceback (a warning when a result, plot or file
+  is affected). Ruff now enforces B904 and E722 across the package,
+  including the `quantui-batch` launcher.
+
 ### Fixed
 
 - Release automation: a release waiting for its PyPI approval no longer
