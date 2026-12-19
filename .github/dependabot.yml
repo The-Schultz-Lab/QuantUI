@@ -40,9 +40,10 @@ updates:
       - dependency-name: pyscf
         update-types: ["version-update:semver-major"]
 
-  # GitHub Actions are referenced by version tag (e.g. actions/checkout@v7,
-  # pypa/gh-action-pypi-publish@release/v1), NOT pinned to commit SHAs;
-  # Dependabot bumps those tags weekly.
+  # GitHub Actions are pinned to full commit SHAs with the release in a
+  # trailing comment (`uses: actions/checkout@<sha> # v7.0.1`), so a moved
+  # tag cannot change what runs (audit INFRA-7). Dependabot bumps the SHA
+  # and the comment together, weekly. tests/test_ci_gating.py enforces it.
   - package-ecosystem: github-actions
     directory: /
     schedule:
