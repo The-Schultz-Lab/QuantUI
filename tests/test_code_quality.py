@@ -516,11 +516,21 @@ def test_precommit_revs_satisfy_dev_extra_pins():
     assert checked == ["black", "ruff", "mypy"]
 
 
-def test_public_tree_names_no_private_planning_repo():
-    """This repo is public; the maintainer's planning notes are private and
-    must not be named, linked or pathed from it (CLAUDE.md). Fails on any
-    tracked text file that mentions the private repository. The patterns are
-    assembled from pieces so this file does not match itself."""
+# Agent-facing files that name the private planning repo on purpose: CLAUDE.md
+# tells a session where the plans are and how to attach them, the session hook
+# warns when they are not attached, copilot-instructions mirrors CLAUDE.md.
+_PLANNING_REPO_ALLOWED = {
+    "CLAUDE.md",
+    ".claude/hooks/session-start.sh",
+    ".github/copilot-instructions.md",
+}
+
+
+def test_private_planning_repo_named_only_in_agent_files():
+    """The private planning repo may be named only in the agent-facing files
+    above, never in code, tests, scripts or user docs (a public reader gets a
+    404 from any link into it). The patterns are assembled from pieces so this
+    file does not match itself."""
     import subprocess
 
     root = SRC.parent
@@ -540,6 +550,8 @@ def test_public_tree_names_no_private_planning_repo():
         files = [p for p in root.rglob("*") if p.is_file() and ".git" not in p.parts]
     hits = []
     for path in files:
+        if path.relative_to(root).as_posix() in _PLANNING_REPO_ALLOWED:
+            continue
         if path.suffix in {".png", ".jpg", ".ico", ".gz", ".whl", ".npz", ".icns"}:
             continue
         try:
@@ -549,6 +561,6 @@ def test_public_tree_names_no_private_planning_repo():
         for n, line in enumerate(text.splitlines(), 1):
             if any(p.search(line) for p in patterns):
                 hits.append(f"{path.relative_to(root)}:{n}: {line.strip()[:100]}")
-    assert not hits, "Private planning repo named in the public tree:\n" + "\n".join(
-        hits
-    )
+    assert (
+        not hits
+    ), "Private planning repo named outside the agent files:\n" + "\n".join(hits)

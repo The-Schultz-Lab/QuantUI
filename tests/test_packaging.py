@@ -51,7 +51,7 @@ _COPY_IGNORE = shutil.ignore_patterns(
     ".mypy_cache",
     ".ruff_cache",
     "*.sif",
-    ".plans",  # local maintainer-only symlink (.gitignore)
+    ".plans",  # local symlink to the planning repo (CLAUDE.md)
     ".venv",
     "venv",
     "env",
