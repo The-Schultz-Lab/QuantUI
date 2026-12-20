@@ -174,7 +174,7 @@ Status polling uses **`squeue`** for active jobs and **`sacct`** for terminal st
 
 ## Operator environment variables
 
-See the [NCShare SLURM batch runbook](https://github.com/NCCU-Schultz-Lab/QuantUI-development-tracking/blob/main/TODO/runbooks/NCShare-SLURM-batch-runbook.md) for the full operator matrix. Key overrides:
+Site-level overrides (set them in the Jupyter/Apptainer environment):
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
@@ -196,11 +196,33 @@ See the [NCShare SLURM batch runbook](https://github.com/NCCU-Schultz-Lab/QuantU
 | `QUANTUI_SETTINGS_PATH` | `~/.quantui/settings.json` | Settings file `quantui-batch` reads the **SLURM job folder** from |
 | `QUANTUI_STAGING_DIR` | *(unset — System Settings value, else `~/.quantui/staging`)* | Job folder root. Overrides the System Settings value and locks that field. A root outside `$HOME` is bound into Apptainer automatically. |
 
-## Operator runbook
+## Operator checklist
 
-See the planning repo runbook (private; lab members only):
+Prerequisites on the login/Jupyter node:
 
-[NCShare SLURM batch runbook](https://github.com/NCCU-Schultz-Lab/QuantUI-development-tracking/blob/main/TODO/runbooks/NCShare-SLURM-batch-runbook.md)
+| Requirement | Notes |
+|-------------|-------|
+| `QUANTUI_ENABLE_SLURM=1` | Site opt-in; SLURM batch stays hidden and undispatchable without it |
+| `sbatch`, `squeue`, `scancel`, `sacct` on `PATH` | The option is offered only when `sbatch` is found; `sacct` gives terminal state |
+| An Apptainer image with QuantUI + PySCF | `QUANTUI_BATCH_IMAGE` (default above) |
+| A writable home (or `QUANTUI_STAGING_DIR`) | Job folders and the job registry live under `~/.quantui/` by default |
+| Partition / QoS / account | `QUANTUI_SLURM_PARTITION`, `QUANTUI_SLURM_QOS`, `QUANTUI_SLURM_ACCOUNT` |
+
+Troubleshooting:
+
+| Symptom | Likely cause | Action |
+|---------|--------------|--------|
+| No SLURM option in Settings | `QUANTUI_ENABLE_SLURM` unset, or `sbatch` not on `PATH` | Set the flag; load the site's SLURM module before Jupyter starts |
+| Submit fails at once | Partition, QoS or account rejected | Fix the `QUANTUI_SLURM_*` values above |
+| Job stays `PENDING` | Queue saturation or a QoS limit | `squeue -u $USER`; ask the site admins |
+| "Limit reached" on the first submit | Old active rows in the registry | Cluster Jobs → Refresh, then Cancel or Remove them |
+| `STALE_RECORD` | The submit failed before SLURM returned a job id | Cluster Jobs → **Remove**, then resubmit |
+| `ARTIFACT_MISSING` after `COMPLETED` | The worker wrote no `result.json` | Read `live.log` and `slurm-<id>.err` in the job folder; **Remove** when done |
+| Cancel reports "not confirmed yet" | `scancel` sent, `sacct` not yet `CANCELLED` | Refresh Cluster Jobs, or check `sacct -j <id>` |
+| Cooldown message | The 30 s submit guard | Wait, or `QUANTUI_SLURM_SUBMIT_COOLDOWN_S=0` while testing |
+
+CI uses the mock SLURM commands in [`testing/mock-slurm/`](../../testing/mock-slurm/); a real
+cluster is needed only to validate a site.
 
 ## Worker entrypoint
 
