@@ -229,8 +229,7 @@ def test_no_bare_scf_kernel_outside_rescue_helper():
     M-SCF-ROBUST rescue helper (:func:`quantui.scf_robust.run_scf_with_rescue`)
     instead of calling ``mf.kernel(...)`` directly — a bare kernel call has no
     rescue for a marginal/unstable SCF (the exact failure mode that broke a
-    real class deployment; see quantui/scf_robust.py's module docstring and
-    QuantUI-development-tracking/TODO/roadmaps/52-....md).
+    real class deployment; see quantui/scf_robust.py's module docstring).
 
     Excludes:
       - ``scf_robust.py`` itself (the shared helper's own kernel() calls —
@@ -515,3 +514,53 @@ def test_precommit_revs_satisfy_dev_extra_pins():
         ), f"pre-commit {tool} rev {rev} is outside the dev extra's {specs[0]}"
         checked.append(tool)
     assert checked == ["black", "ruff", "mypy"]
+
+
+# Agent-facing files that name the private planning repo on purpose: CLAUDE.md
+# tells a session where the plans are and how to attach them, the session hook
+# warns when they are not attached, copilot-instructions mirrors CLAUDE.md.
+_PLANNING_REPO_ALLOWED = {
+    "CLAUDE.md",
+    ".claude/hooks/session-start.sh",
+    ".github/copilot-instructions.md",
+}
+
+
+def test_private_planning_repo_named_only_in_agent_files():
+    """The private planning repo may be named only in the agent-facing files
+    above, never in code, tests, scripts or user docs (a public reader gets a
+    404 from any link into it). The patterns are assembled from pieces so this
+    file does not match itself."""
+    import subprocess
+
+    root = SRC.parent
+    patterns = [
+        re.compile("development" + "-tracking", re.I),
+        re.compile("NCCU" + "-Schultz-Lab/"),  # org path; the noreply email has no "/"
+    ]
+    try:
+        out = subprocess.run(
+            ["git", "ls-files", "-z"],
+            cwd=root,
+            capture_output=True,
+            check=True,
+        ).stdout
+        files = [root / f for f in out.decode().split("\0") if f]
+    except (OSError, subprocess.CalledProcessError):
+        files = [p for p in root.rglob("*") if p.is_file() and ".git" not in p.parts]
+    hits = []
+    for path in files:
+        if path.relative_to(root).as_posix() in _PLANNING_REPO_ALLOWED:
+            continue
+        if path.suffix in {".png", ".jpg", ".ico", ".gz", ".whl", ".npz", ".icns"}:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
+            if any(p.search(line) for p in patterns):
+                hits.append(f"{path.relative_to(root)}:{n}: {line.strip()[:100]}")
+    assert (
+        not hits
+    ), "Private planning repo named outside the agent files:\n" + "\n".join(hits)

@@ -14,9 +14,7 @@ Test strategy
   end-to-end on a cheap RHF/STO-3G water molecule, forcing non-convergence
   deterministically via an artificially low ``max_cycle`` rather than
   reproducing CHEM-3200 Lab 2's real (expensive) Mn2+ hexaaquo B3LYP/def2-SVP
-  failing case — that case is documented in
-  ``QuantUI-development-tracking/TODO/GOTCHAS.md`` but is far too costly to
-  run on every CI build. The two rescue stages themselves were validated
+  failing case — that case is far too costly to run on every CI build. The two rescue stages themselves were validated
   against that real failing case before this helper was written (see the
   module docstring); this test only proves the plumbing is correct.
 * One real-PySCF no-op test confirms a calculation that already converges

@@ -35,8 +35,7 @@ Examples
     python scripts/df_crossover.py --molecules aspirin,ibuprofen \
         --bases def2-SVP --states 10 --gpu
 
-Paste the printed markdown table into
-TODO/roadmaps/39-m-df-density-fitting-roadmap.md (DF.2) in the planning repo.
+Paste the printed markdown table into the density-fitting notes (DF.2).
 """
 
 from __future__ import annotations
