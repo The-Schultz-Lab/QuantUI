@@ -75,12 +75,9 @@ fi
 
 echo "QuantUI cloud env ready: package + [pyscf,ase,dev,xtb,ts] installed." >&2
 
-# Warn if the private planning repo isn't attached to this session. In a cloud
-# session an attached repo is cloned as a sibling of this one; the planning docs
-# (STATUS, roadmaps, DECISIONS) live in NCCU-Schultz-Lab/QuantUI-development-tracking
-# and must be added to session scope to be available.
-_parent="$(dirname "$PWD")"
-if [ ! -d "$_parent/QuantUI-development-tracking" ] \
-   && [ ! -d "$_parent/quantui-development-tracking" ]; then
-  echo "WARNING: No planning repo attached. Please consider starting a new session with the planning repo (NCCU-Schultz-Lab/QuantUI-development-tracking) attached." >&2
+# Optional reminder for maintainers whose planning notes live outside this
+# repo: set QUANTUI_PLANNING_DIR in the session environment (not here) to the
+# folder they should be in, and the hook warns when it is missing.
+if [ -n "${QUANTUI_PLANNING_DIR:-}" ] && [ ! -d "$QUANTUI_PLANNING_DIR" ]; then
+  echo "WARNING: planning notes not found at \$QUANTUI_PLANNING_DIR ($QUANTUI_PLANNING_DIR)." >&2
 fi

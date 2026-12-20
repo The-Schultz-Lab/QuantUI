@@ -519,9 +519,8 @@ Source of truth: `_PANEL_META` / `_PANEL_REGISTRY` in `app.py`.
    This applies to QuantUI code work (feature, bugfix, and refactor), especially
    when moving into a different roadmap theme/milestone family. Also recommend a
    PR after completing each major extraction/refactor phase that passes
-   validation. Do not proactively recommend PRs for planning-doc-only updates in
-   the planning repo (`NCCU-Schultz-Lab/QuantUI-development-tracking`) unless the
-   user explicitly asks.
+   validation. Do not proactively recommend PRs for planning-note-only updates
+   (kept outside this repo) unless the user explicitly asks.
 
 ---
 

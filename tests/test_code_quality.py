@@ -229,8 +229,7 @@ def test_no_bare_scf_kernel_outside_rescue_helper():
     M-SCF-ROBUST rescue helper (:func:`quantui.scf_robust.run_scf_with_rescue`)
     instead of calling ``mf.kernel(...)`` directly — a bare kernel call has no
     rescue for a marginal/unstable SCF (the exact failure mode that broke a
-    real class deployment; see quantui/scf_robust.py's module docstring and
-    QuantUI-development-tracking/TODO/roadmaps/52-....md).
+    real class deployment; see quantui/scf_robust.py's module docstring).
 
     Excludes:
       - ``scf_robust.py`` itself (the shared helper's own kernel() calls —
@@ -515,3 +514,41 @@ def test_precommit_revs_satisfy_dev_extra_pins():
         ), f"pre-commit {tool} rev {rev} is outside the dev extra's {specs[0]}"
         checked.append(tool)
     assert checked == ["black", "ruff", "mypy"]
+
+
+def test_public_tree_names_no_private_planning_repo():
+    """This repo is public; the maintainer's planning notes are private and
+    must not be named, linked or pathed from it (CLAUDE.md). Fails on any
+    tracked text file that mentions the private repository. The patterns are
+    assembled from pieces so this file does not match itself."""
+    import subprocess
+
+    root = SRC.parent
+    patterns = [
+        re.compile("development" + "-tracking", re.I),
+        re.compile("NCCU" + "-Schultz-Lab/"),  # org path; the noreply email has no "/"
+    ]
+    try:
+        out = subprocess.run(
+            ["git", "ls-files", "-z"],
+            cwd=root,
+            capture_output=True,
+            check=True,
+        ).stdout
+        files = [root / f for f in out.decode().split("\0") if f]
+    except (OSError, subprocess.CalledProcessError):
+        files = [p for p in root.rglob("*") if p.is_file() and ".git" not in p.parts]
+    hits = []
+    for path in files:
+        if path.suffix in {".png", ".jpg", ".ico", ".gz", ".whl", ".npz", ".icns"}:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
+            if any(p.search(line) for p in patterns):
+                hits.append(f"{path.relative_to(root)}:{n}: {line.strip()[:100]}")
+    assert not hits, "Private planning repo named in the public tree:\n" + "\n".join(
+        hits
+    )
