@@ -43,6 +43,7 @@ import contextlib
 import io
 import logging
 import math
+import os
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -510,6 +511,61 @@ def _unlink_quietly(path: Optional[Path]) -> None:
         pass
 
 
+def _with_atomic_restart(optimizer_cls: Any) -> Any:
+    """Subclass of an ASE optimizer whose restart file is written atomically.
+
+    ASE writes the restart file (``opt.restart``: the BFGS Hessian) in place,
+    so a process killed mid-write leaves a truncated file, and the next resume
+    stops with "Could not decode restart file as JSON" (ISSUE.21, planning
+    #40). Writing to a temporary file in the same directory and then
+    ``os.replace``-ing it means the file on disk is always either the previous
+    complete version or the new complete one.
+    """
+
+    class _AtomicRestart(optimizer_cls):  # type: ignore[misc, valid-type]
+        def dump(self, data: Any) -> None:
+            if self.restart is None or getattr(self.comm, "rank", 0) != 0:
+                return
+            from ase.io.jsonio import write_json  # type: ignore[import]
+
+            target = Path(self.restart)
+            fd, tmp = tempfile.mkstemp(
+                prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
+            )
+            try:
+                with os.fdopen(fd, "w") as fh:
+                    write_json(fh, data)
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                os.replace(tmp, target)
+            except BaseException:
+                _unlink_quietly(Path(tmp))
+                raise
+
+    _AtomicRestart.__name__ = f"Atomic{optimizer_cls.__name__}"
+    _AtomicRestart.__qualname__ = _AtomicRestart.__name__
+    return _AtomicRestart
+
+
+def _restart_file_readable(path: Optional[Path]) -> bool:
+    """True when ``path`` is missing or holds a restart file ASE can read.
+
+    A missing file is fine (BFGS simply starts without a stored Hessian). A
+    file that does not decode was cut short by a kill during the write, before
+    writes were atomic; reading it would fail the whole resume.
+    """
+    if path is None or not path.is_file():
+        return True
+    try:
+        from ase.io.jsonio import read_json  # type: ignore[import]
+
+        with open(path) as fh:
+            read_json(fh, always_array=False)
+        return True
+    except Exception:  # noqa: BLE001 — any decode failure means unusable
+        return False
+
+
 def _resume_start_geometry(checkpoint: Optional[Any]) -> Optional[Molecule]:
     """Return the geometry to restart from, or ``None`` if there isn't one.
 
@@ -876,6 +932,18 @@ def optimize_geometry(
                 checkpoint.dir.mkdir(parents=True, exist_ok=True)
                 traj_path = checkpoint.trajectory_path
                 restart_path: Optional[Path] = checkpoint.optimizer_restart_path
+                if _resuming and not _restart_file_readable(restart_path):
+                    # Left truncated by a kill during the write (before writes
+                    # were atomic). Continue from the last saved geometry with
+                    # a fresh Hessian rather than failing the resume.
+                    _write_stream(
+                        _stream,
+                        "\n⚠  The saved optimizer Hessian (opt.restart) is "
+                        "unreadable — continuing from the last saved geometry "
+                        "with a fresh Hessian, so the next steps may differ "
+                        "from an uninterrupted run.\n",
+                    )
+                    _unlink_quietly(restart_path)
                 if not _resuming:
                     # Starting over into an existing checkpoint directory:
                     # clear the stored Hessian first. Leaving it would have
@@ -888,7 +956,7 @@ def optimize_geometry(
                 traj_path = Path(tmpdir) / "opt.traj"
                 restart_path = None
 
-            dyn = BFGS(
+            dyn = _with_atomic_restart(BFGS)(
                 atoms,
                 trajectory=str(traj_path),
                 logfile=_stream,  # BFGS step table → progress_stream
