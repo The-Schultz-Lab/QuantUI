@@ -43,11 +43,16 @@ jobs:
           pip install -e ".[pyscf,ase,dev,xtb,ts]"
 
       - name: Run tests (skip network tests)
+        # Coverage floor (audit INFRA-12): the job fails if line coverage drops
+        # below 85%. It was 86.8-86.9% on all three Pythons at 31d18cc
+        # (2026-12-20); raise the floor as coverage grows, never lower it to
+        # get a PR green.
         run: |
           pytest -m "not network and not weekly" \
             --cov=quantui \
             --cov-report=term-missing \
             --cov-report=xml \
+            --cov-fail-under=85 \
             --no-header -q
 
       - name: Upload coverage to Codecov
@@ -56,6 +61,52 @@ jobs:
         with:
           files: coverage.xml
           fail_ci_if_error: false
+
+  # ── macOS: full suite with PySCF ──────────────────────────────────────────
+  # The docs list macOS as "Full" support; this job is what backs that claim
+  # (audit INFRA-12). GitHub's macos-latest is Apple silicon, where PyPI has no
+  # PySCF wheel (only macOS x86_64) and pyscf-dispersion's newest arm64 wheel
+  # is 1.0.0, so PySCF, pyscf-dispersion and xtb come from conda-forge, as
+  # README/installation tell macOS users to do. The rest is the same pip extras as the Linux job,
+  # minus [xtb] (its PyPI wheel is Linux-only; conda-forge xtb-python stands
+  # in). No coverage here: the floor is enforced on Linux.
+  test-macos:
+    name: Tests (macos-latest, Python 3.11)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        # Login shell, so the micromamba environment is active in every step.
+        shell: bash -el {0}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.11 with PySCF and xtb (conda-forge)
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
+        with:
+          environment-name: quantui
+          create-args: >-
+            python=3.11
+            pyscf>=2.13,<3
+            pyscf-dispersion>=1.0,<2
+            xtb-python
+          condarc: |
+            channels:
+              - conda-forge
+            channel_priority: strict
+          cache-environment: true
+
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # PySCF and pyscf-dispersion are already satisfied by conda-forge,
+          # so pip leaves them alone and adds pyscf-properties (pip-only).
+          pip install -e ".[pyscf,ase,dev,ts]"
+          python -c "import pyscf, pyscf.dispersion, pyscf.prop.nmr, xtb; print('pyscf', pyscf.__version__)"
+
+      - name: Run tests (skip network tests)
+        run: pytest -m "not network and not weekly" --no-cov --no-header -q
 
   # ── Browser viewer: Python 3.13, no PySCF ─────────────────────────────────
   # The browser Viewer (packaging/viewer/browser/build.sh, deployed by

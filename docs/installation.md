@@ -62,8 +62,9 @@ Chromium from your OS, or download a private copy with
 plotly_get_chrome
 ```
 
-HTML and CSV exports do not need a browser. The Apptainer image does not
-include Chrome yet, so use HTML or CSV export there.
+HTML and CSV exports do not need a browser. The Apptainer images include
+Chrome for Testing (set through `BROWSER_PATH`), so PNG export works there
+with no setup.
 
 ## Next steps
 
