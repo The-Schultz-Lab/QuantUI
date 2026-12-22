@@ -7,7 +7,7 @@ removed — this version runs calculations in the current Jupyter session.
 """
 
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 
 # Project root
 PROJECT_ROOT = Path(__file__).parent.parent
@@ -652,6 +652,29 @@ QUICK_START_TEMPLATES: Dict[str, Dict[str, Any]] = {
         ],
     },
 }
+
+# Crystals tab (Quantum ESPRESSO, M-QE)
+#: Display label → periodic calc_type (quantui.periodic.run_qe).
+PERIODIC_CALC_TYPES: Dict[str, str] = {
+    "Band structure + DOS": "bands_dos",
+    "Band structure": "band_structure",
+    "Density of states": "dos",
+    "Energy only (SCF)": "single_point",
+}
+#: k-point quality → (SCF spacing, DOS spacing) in Å⁻¹. Standard matches
+#: quantui.periodic.kpoints defaults; Quick is for metals/magnets in class.
+PERIODIC_KPOINT_PRESETS: Dict[str, Tuple[float, float]] = {
+    "Quick": (0.30, 0.15),
+    "Standard": (0.20, 0.10),
+    "Fine": (0.15, 0.07),
+}
+PERIODIC_DEFAULT_KPOINT_PRESET = "Standard"
+#: Sub-folder of the results folder for crystal runs. History lists only the
+#: results folder's direct children with a molecular result.json, so these
+#: stay out of it until periodic results join History.
+PERIODIC_RESULTS_SUBDIR = "crystals"
+#: File types the Crystals tab accepts for upload.
+PERIODIC_UPLOAD_ACCEPT = ".cif,.vasp,.poscar,.xsf,.in,.pwi,.extxyz,.xyz,POSCAR,CONTCAR"
 
 # Logging configuration
 LOG_LEVEL = "INFO"

@@ -21,6 +21,24 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   ⟨S²⟩, post-HF parts, optimization trajectory, frequencies, IR intensities,
   normal modes and thermochemistry. Solvent, GPU, checkpoints and SLURM
   batch are off with Psi4. LANL2DZ is not offered.
+- **Quantum ESPRESSO engine (preview): crystals, band structures and DOS.**
+  A new `quantui.periodic` package runs periodic plane-wave PBE with `pw.x`:
+  SCF energy, band structure along the standard high-symmetry path, and a
+  Gaussian-broadened density of states on a denser grid, with the band gap
+  (direct or indirect) found by electron counting. Structures come from CIF,
+  POSCAR, XSF or pw.x input files, or a 12-crystal teaching library (Si, Ge,
+  diamond, GaAs, NaCl, MgO, LiF, Al, Na, Cu, Ag, ferromagnetic Fe).
+  Pseudopotentials and cutoffs follow SSSP 1.1.2 PBE efficiency; QuantUI
+  ships the table, not the files (`conda install -c conda-forge qe sssp`).
+  The engine registers as `qe` when `pw.x` is found and is used only for
+  structures with a unit cell.
+- **Crystals tab.** A new root tab after Calculate: pick a library crystal
+  or upload a structure file (3D unit-cell view), choose band structure /
+  DOS / energy, a k-point quality (Quick, Standard, Fine), spin and MPI
+  processes, and Run with a live pw.x log and Stop. Results show the energy,
+  Fermi level, band gap and the band structure + DOS plot; runs are saved
+  under `results/crystals/` and can be reopened. Shows install guidance when
+  Quantum ESPRESSO is missing. Help topic "Crystals".
 
 ## [0.15.1] - 2026-12-22
 

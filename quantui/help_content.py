@@ -79,6 +79,33 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "and saved <code>result.json</code>.</p>"
         ),
     },
+    "crystals": {
+        "title": "Crystals: band structures with Quantum ESPRESSO",
+        "body": (
+            "<p>The <b>Crystals</b> tab runs periodic plane-wave DFT with "
+            "Quantum ESPRESSO on a unit cell instead of a molecule. Pick a "
+            "crystal from the library or upload a CIF, POSCAR, XSF or pw.x file, "
+            "choose what to calculate, and press Run.</p>"
+            "<ul><li><b>Energy only (SCF)</b>: total energy per cell, Fermi "
+            "level and band gap.</li>"
+            "<li><b>Band structure</b>: energies along the standard path through "
+            "the high-symmetry points (Γ, X, L, …) of the Brillouin zone.</li>"
+            "<li><b>Density of states</b>: how many states sit at each energy, "
+            "from a denser k-point grid.</li></ul>"
+            "<p>Energies are drawn from the valence band top for an insulator "
+            "and from the Fermi level for a metal. The gap is <i>indirect</i> "
+            "when the valence top and conduction bottom sit at different k "
+            "points (silicon). The method is PBE, which, like every GGA, "
+            "underestimates band gaps: silicon comes out near 0.6 eV against "
+            "1.17 eV measured.</p>"
+            "<p><b>k-points</b>: Quick for a first look or for metals and magnets "
+            "in class; Standard for reported numbers; Fine to check convergence. "
+            "Tick <b>Spin-polarized</b> for magnetic crystals such as iron.</p>"
+            "<p>Quantum ESPRESSO is installed separately: "
+            "<code>conda install -c conda-forge qe sssp</code>. Each run's input, "
+            "output and results are saved under <code>results/crystals/</code>.</p>"
+        ),
+    },
     "run_progress": {
         "title": "Live run progress — what the status line means",
         "body": (

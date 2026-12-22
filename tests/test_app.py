@@ -204,16 +204,18 @@ class TestMainThreadCallbackQueue:
 class TestTabStructure:
     """root_tab has the correct number and titles of tabs."""
 
-    def test_seven_tabs(self):
+    def test_eight_tabs(self):
         # POLISH.8 (M-POLISH, 2026-05-25): Log moved into the History
-        # tab as a sub-accordion → 8 root tabs → 7.
+        # tab as a sub-accordion → 8 root tabs → 7. M-QE (2026-12-22):
+        # Crystals tab after Calculate → 8.
         app = QuantUIApp()
-        assert len(app.root_tab.children) == 7
+        assert len(app.root_tab.children) == 8
 
     def test_tab_titles(self):
         app = QuantUIApp()
         expected = [
             "Calculate",
+            "Crystals",
             "Results",
             "Analysis",
             "History",
