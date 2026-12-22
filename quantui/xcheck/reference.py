@@ -501,9 +501,13 @@ def point_group_numpy(
         if u is not None and not any(abs(float(u @ c)) > _PARALLEL_COS for c in cands):
             cands.append(u)
 
-    inertia = (r**2).sum() * np.eye(3) - r.T @ r
-    for v in np.linalg.eigh(inertia)[1].T:
-        add(v)
+    # Atom-derived directions first: at a symmetric geometry they lie exactly
+    # on the axes and mirror normals. The inertia eigenvectors come last, for
+    # axes no atom pair spans. Within a degenerate eigenvalue (any symmetric
+    # top: NH3, CH3Cl) eigh's vectors are arbitrary and LAPACK-dependent; one
+    # landing within the parallel tolerance of a true mirror normal used to
+    # be added first and then shadow it, so that mirror was missed (C3v read
+    # as C3 on macOS / Accelerate only).
     for i in range(len(r)):
         add(r[i])
         for j in range(i + 1, len(r)):
@@ -511,6 +515,9 @@ def point_group_numpy(
             if syms[i] == syms[j]:
                 add(r[i] + r[j])
                 add(r[i] - r[j])
+    inertia = (r**2).sum() * np.eye(3) - r.T @ r
+    for v in np.linalg.eigh(inertia)[1].T:
+        add(v)
 
     order = {}
     for k, u in enumerate(cands):
