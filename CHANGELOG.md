@@ -11,6 +11,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- **Hot Pink theme: warning colour is orange.** Warning-style buttons
+  (Stop, Revert, Clear, Cancel, Cancel job, Reject, Switch basis) and
+  warning text used the same amber yellow as the other dark themes, which
+  clashed with the pink. Hot Pink now uses orange `#fb923c` (7.05:1 on its
+  panel). Other themes are unchanged.
 - **wB97X-D is now wB97X-D3(BJ).** The hand-coded Chai–Head-Gordon dispersion
   term is gone; the method menu, batch requests and exported scripts use
   PySCF's own wB97X-D3(BJ) (Najibi and Goerigk 2018), which matches PySCF's
