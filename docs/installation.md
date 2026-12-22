@@ -49,6 +49,23 @@ For everything else, use WSL or Apptainer ([Platform Support](platforms.md)).
 | `pyfock-gpu-cuda12x` / `pyfock-gpu-cuda13x` | CuPy for PyFock's GPU path |
 | `dev` | Tests and linters (pytest, ruff, black, mypy, pre-commit) |
 
+## Psi4 (optional second engine)
+
+[Psi4](https://psicode.org) is a second full molecular engine. It is on
+conda-forge only (not PyPI), so install it into the same conda environment:
+
+```bash
+conda install -c conda-forge psi4 dftd3-python   # dftd3-python enables PBE-D3 and wB97X-D3(BJ)
+```
+
+Then choose **System Settings → Quantum engine → Psi4**. Automatic never picks
+Psi4; PySCF stays the default. Psi4 runs Single Point, Geometry Opt (Psi4's
+optimizer, optking) and Frequency with HF, the DFT functionals, MP2, CCSD and
+CCSD(T), using the same conventions as PySCF (spherical basis functions, exact
+integrals unless density fitting is on), so the two engines give the same
+energies for the same input. Implicit solvent, GPU, checkpoints and SLURM batch
+are not available with Psi4 yet.
+
 ## PNG plot export
 
 Saving a spectrum or diagram as **PNG** uses Plotly's

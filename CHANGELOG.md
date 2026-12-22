@@ -7,6 +7,21 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- **Psi4 engine.** Psi4 (conda-forge) is a second full molecular engine,
+  chosen under System Settings → Quantum engine (Automatic never picks it).
+  Single Point, Geometry Opt (optking) and Frequency with RHF/UHF, the DFT
+  functionals, MP2, CCSD and CCSD(T); PBE-D3 and wB97X-D3(BJ) when
+  `dftd3-python` is installed. Conventions match PySCF (C1, input frame,
+  spherical basis functions, exact integrals unless density fitting is on,
+  conventional MP2/CC), and water energies agree with PySCF to below 1 µEh
+  for every method. Results fill the same cards and panels: orbitals (MO
+  coefficients converted to PySCF's AO order), Mulliken charges, dipole,
+  ⟨S²⟩, post-HF parts, optimization trajectory, frequencies, IR intensities,
+  normal modes and thermochemistry. Solvent, GPU, checkpoints and SLURM
+  batch are off with Psi4. LANL2DZ is not offered.
+
 ## [0.15.1] - 2026-12-22
 
 ### Changed

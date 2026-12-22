@@ -650,6 +650,33 @@ class TestQuantumEngineGating:
         assert app.execution_backend_dd.disabled is True
         assert "PyFock" in app.engine_capability_html.value
 
+    def test_psi4_gates_setup(self):
+        from quantui.engines import Psi4Engine
+
+        app = QuantUIApp()
+        app._user_settings.compute.quantum_engine = "psi4"
+        with patch("quantui.engines.resolve_engine", return_value=Psi4Engine()):
+            app._apply_quantum_engine_capabilities()
+
+        assert tuple(app.calc_type_dd.options) == (
+            "Single Point",
+            "Geometry Opt",
+            "Frequency",
+        )
+        assert {"RHF", "B3LYP", "MP2", "CCSD(T)"} <= set(app.method_dd.options)
+        assert "LANL2DZ" not in app.basis_dd.options
+        assert "aug-cc-pVDZ" in app.basis_dd.options
+        assert app.solvent_cb.disabled is True
+        assert "Psi4" in app.solvent_cb.description
+        assert app.density_fit_enabled_cb.disabled is False
+        assert app.execution_backend_dd.disabled is True
+        assert app._freq_preopt_cb.disabled is True
+        assert "Psi4" in app.engine_capability_html.value
+
+    def test_psi4_is_a_settings_choice(self):
+        app = QuantUIApp()
+        assert "psi4" in [value for _label, value in app.quantum_engine_dd.options]
+
     def test_pyscf_restores_full_setup(self):
         from quantui.engines import PyfockEngine, PyscfEngine
 
