@@ -66,6 +66,7 @@ class TestRegistryProbes:
             patch("quantui.engines.is_pyfock_available", return_value=True),
             patch("quantui.engines.build_pyscf_engine", return_value=PyscfEngine()),
             patch("quantui.engines.build_pyfock_engine", return_value=PyfockEngine()),
+            patch("quantui.engines.build_qe_engine", return_value=None),
         ):
             caps = list_engines()
         assert {c.engine_id for c in caps} == {"pyscf", "pyfock"}
@@ -74,6 +75,7 @@ class TestRegistryProbes:
         with (
             patch("quantui.engines.build_pyscf_engine", return_value=None),
             patch("quantui.engines.build_pyfock_engine", return_value=PyfockEngine()),
+            patch("quantui.engines.build_qe_engine", return_value=None),
         ):
             caps = list_engines()
         assert [c.engine_id for c in caps] == ["pyfock"]

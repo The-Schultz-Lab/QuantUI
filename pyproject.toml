@@ -127,6 +127,9 @@ quantui = [
     # Provenance notes for the vendored 3Dmol.js and the QM9 library subset
     # (data/js/PROVENANCE.md, data/library/QM9-PROVENANCE.md; audit INFRA-17).
     "data/**/*.md",
+    # SSSP efficiency table (element → pseudopotential file + cutoffs) for
+    # the Quantum ESPRESSO engine; the UPF files themselves are not shipped.
+    "data/pseudo/*.json",
 ]
 
 [project.optional-dependencies]
@@ -378,6 +381,7 @@ markers = [
     "pyfock: marks real PyFock integration/parity tests (opt in with QUANTUI_RUN_PYFOCK_INTEGRATION=1)",
     "gpu_integration: marks real NVIDIA GPU integration tests (opt in with QUANTUI_RUN_GPU_INTEGRATION=1)",
     "pyfock_gpu: marks real PyFock CuPy GPU tests (opt in with QUANTUI_RUN_PYFOCK_GPU_INTEGRATION=1)",
+    "qe: marks real Quantum ESPRESSO (pw.x) runs; skipped when pw.x and the SSSP pseudopotentials are not installed",
 ]
 
 [tool.coverage.run]

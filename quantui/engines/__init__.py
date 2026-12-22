@@ -18,9 +18,14 @@ from .base import (
 )
 from .pyfock_engine import PyfockEngine, build_pyfock_engine, is_pyfock_available
 from .pyscf_engine import PyscfEngine, build_pyscf_engine, is_pyscf_available
+from .qe_engine import QEEngine, build_qe_engine, is_qe_available
 
 EnginePreference = Literal["auto", "pyscf", "pyfock"]
 VALID_ENGINE_PREFERENCES: tuple[str, ...] = ("auto", "pyscf", "pyfock")
+#: Engines that run periodic crystals rather than molecules. They are not a
+#: molecular engine preference (``auto`` never resolves to one); a crystal
+#: calculation asks for one with :func:`resolve_periodic_engine`.
+PERIODIC_ENGINE_IDS: tuple[str, ...] = ("qe",)
 DEFAULT_ENGINE_PREFERENCE: EnginePreference = "auto"
 
 
@@ -32,12 +37,34 @@ def _installed_engines() -> list[QuantumEngine]:
     pyfock = build_pyfock_engine()
     if pyfock is not None:
         engines.append(pyfock)
+    qe = build_qe_engine()
+    if qe is not None:
+        engines.append(qe)
     return engines
 
 
 def list_engines() -> list[EngineCapabilities]:
     """Return capability handshakes for every engine installed in this kernel."""
     return [engine.capabilities() for engine in _installed_engines()]
+
+
+def _molecular(engines: list[QuantumEngine]) -> list[QuantumEngine]:
+    return [e for e in engines if e.engine_id not in PERIODIC_ENGINE_IDS]
+
+
+def resolve_periodic_engine(engine_id: str = "qe") -> QuantumEngine:
+    """The installed periodic (crystal) engine *engine_id*."""
+    for engine in _installed_engines():
+        if engine.engine_id == engine_id and engine_id in PERIODIC_ENGINE_IDS:
+            return engine
+    raise EngineUnavailableError(
+        f"Periodic engine {engine_id!r} is not installed.",
+        user_message=(
+            "Quantum ESPRESSO (pw.x) was not found. Install it with "
+            "'conda install -c conda-forge qe sssp', or set QUANTUI_PW_COMMAND "
+            "to the pw.x command."
+        ),
+    )
 
 
 def _select_auto(engines: list[QuantumEngine]) -> QuantumEngine:
@@ -71,7 +98,7 @@ def resolve_engine(preferred: EnginePreference | None = None) -> QuantumEngine:
     2. ``auto`` (or ``None``): PySCF when both are installed; PyFock-only on
        native Windows when PySCF is missing; otherwise the sole installed engine.
     """
-    engines = _installed_engines()
+    engines = _molecular(_installed_engines())
     choice = preferred or DEFAULT_ENGINE_PREFERENCE
 
     if choice == "auto":
@@ -111,8 +138,15 @@ def run_calc(
     request: EngineRequest,
     preferred: EnginePreference | None = None,
 ) -> EngineResult:
-    """Resolve an engine, validate its handshake, and run one request."""
-    engine = resolve_engine(preferred)
+    """Resolve an engine, validate its handshake, and run one request.
+
+    A request whose structure carries a unit cell (``molecule["cell"]``) goes
+    to the periodic engine; *preferred* only chooses among molecular engines.
+    """
+    if (request.molecule or {}).get("cell") is not None:
+        engine = resolve_periodic_engine()
+    else:
+        engine = resolve_engine(preferred)
     caps = engine.capabilities()
     if request.calc_type not in caps.supported_calc_types:
         raise UnsupportedCapabilityError(
@@ -155,14 +189,19 @@ __all__ = [
     "EngineResult",
     "EngineUnavailableError",
     "PyfockEngine",
+    "PERIODIC_ENGINE_IDS",
     "PyscfEngine",
+    "QEEngine",
     "QuantumEngine",
     "UnsupportedCapabilityError",
     "VALID_ENGINE_PREFERENCES",
     "build_pyfock_engine",
     "build_pyscf_engine",
+    "build_qe_engine",
+    "resolve_periodic_engine",
     "is_pyfock_available",
     "is_pyscf_available",
+    "is_qe_available",
     "list_engines",
     "resolve_engine",
     "run_calc",

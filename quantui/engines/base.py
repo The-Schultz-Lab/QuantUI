@@ -20,6 +20,10 @@ CALC_TYPES = (
     "nmr",
     "pes_scan",
     "reorganization_energy",
+    # Periodic (crystal) calculations — Quantum ESPRESSO.
+    "band_structure",
+    "dos",
+    "bands_dos",
 )
 
 
