@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 pytest.importorskip("ase")
@@ -14,6 +16,8 @@ from tests.periodic_fakes import write_fake_pseudos, write_fake_pw  # noqa: E402
 
 @pytest.fixture
 def fake_qe(tmp_path, monkeypatch):
+    if sys.platform == "win32":
+        pytest.skip("the fake pw.x is a shebang script; QE runs on Linux/macOS/WSL")
     bin_dir = tmp_path / "bin"
     write_fake_pw(bin_dir)
     pp = write_fake_pseudos(tmp_path / "pp", ["Si", "Na", "Cl", "Fe", "Al"])

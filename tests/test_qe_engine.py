@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import sys
 import threading
 
 import pytest
@@ -43,6 +44,8 @@ from tests.periodic_fakes import (  # noqa: E402
 @pytest.fixture
 def fake_qe(tmp_path, monkeypatch):
     """A fake pw.x on PATH and fake SSSP files for Si, Na, Cl, Fe."""
+    if sys.platform == "win32":
+        pytest.skip("the fake pw.x is a shebang script; QE runs on Linux/macOS/WSL")
     bin_dir = tmp_path / "bin"
     write_fake_pw(bin_dir)
     pp = write_fake_pseudos(tmp_path / "pp", ["Si", "Na", "Cl", "Fe"])
