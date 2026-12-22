@@ -263,6 +263,8 @@ def suggest_spin_states(
     """
     if geometry not in GEOMETRIES:
         raise ValueError(f"geometry must be one of {GEOMETRIES}, got {geometry!r}")
+    if _GROUP.get(element) == 12 and oxidation_state == 1:
+        return _group12_plus1(element, geometry)
     d = d_electron_count(element, oxidation_state)
     states = _states_for_geometry(d, geometry)
     return SpinSuggestion(
@@ -273,4 +275,46 @@ def suggest_spin_states(
         states=states,
         explanation=_explain(element, oxidation_state, d, geometry, states),
         caveats=_caveats_for(element, oxidation_state, d, geometry),
+    )
+
+
+def _group12_plus1(element: str, geometry: str) -> SpinSuggestion:
+    """A lone group-12 M(+1) centre: d10 plus one s electron, a doublet.
+
+    Group − oxidation state would give "d11"; the eleventh electron is in the
+    s shell, so the centre is d10s1 with one unpaired electron whatever the
+    geometry. Hg(I) is normally the Hg2²⁺ dimer, whose Hg–Hg bond pairs those
+    s electrons (a singlet), so a single Hg(+1) is a doublet model of a
+    species that rarely exists on its own (DEC-038).
+    """
+    states = [SpinState("", 1, 2)]
+    explanation = (
+        f"{element}(+1) is d10s1: {element} is group 12, so the eleventh valence "
+        "electron goes into the s shell, leaving one unpaired electron "
+        "(multiplicity 2) whatever the geometry. This sets the multiplicity "
+        "only; the overall charge depends on your ligands, so set that from "
+        "the complex."
+    )
+    caveats = []
+    if element == "Hg":
+        caveats.append(
+            "Hg(I) normally exists as the Hg₂²⁺ dimer (Hg–Hg bonded, "
+            "multiplicity 1). A single Hg(+1) centre is a doublet model; for "
+            "mercury(I) compounds build the dimer instead."
+        )
+    common = _COMMON_OXIDATION_STATES.get(element)
+    if common is not None and 1 not in common:
+        common_str = ", ".join(f"{o:+d}" for o in sorted(common))
+        caveats.append(
+            f"+1 is an unusual oxidation state for {element} "
+            f"(common: {common_str}) — double-check it."
+        )
+    return SpinSuggestion(
+        element=element,
+        oxidation_state=1,
+        geometry=geometry,
+        d_count=10,
+        states=states,
+        explanation=explanation,
+        caveats=caveats,
     )

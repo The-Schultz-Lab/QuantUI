@@ -164,3 +164,28 @@ class TestMisc:
     def test_multiplicity_is_unpaired_plus_one(self):
         for st in suggest_spin_states("Fe", 3).states:
             assert st.multiplicity == st.n_unpaired + 1
+
+
+class TestGroup12PlusOne:
+    """Hg(+1) is d10s1, a doublet; the card names the Hg2²⁺ dimer (DEC-038)."""
+
+    @pytest.mark.parametrize("geometry", ["octahedral", "tetrahedral"])
+    def test_hg_plus1_is_a_doublet(self, geometry):
+        s = suggest_spin_states("Hg", 1, geometry)
+        assert s.d_count == 10
+        assert [st.multiplicity for st in s.states] == [2]
+        assert "d10s1" in s.explanation
+        assert any("Hg₂²⁺" in c for c in s.caveats)
+        # +1 is a common Hg oxidation state: no "unusual" flag.
+        assert not any("unusual" in c for c in s.caveats)
+
+    def test_zn_plus1_is_flagged_unusual(self):
+        s = suggest_spin_states("Zn", 1)
+        assert [st.multiplicity for st in s.states] == [2]
+        assert any("unusual" in c for c in s.caveats)
+        assert not any("Hg₂²⁺" in c for c in s.caveats)
+
+    def test_hg_plus2_unchanged(self):
+        s = suggest_spin_states("Hg", 2)
+        assert s.d_count == 10
+        assert [st.multiplicity for st in s.states] == [1]
