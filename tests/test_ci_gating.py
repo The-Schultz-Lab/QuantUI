@@ -9,7 +9,9 @@ reasoning as ``test_ci_hook_reachability.py``):
   job only, not workflow-wide (where the build job would inherit them);
 * the Windows job runs the whole non-PySCF suite — every test file must skip
   cleanly without PySCF rather than being ``--ignore``\\ d;
-* xdist workers cap ``OMP_NUM_THREADS`` (conftest).
+* xdist workers cap ``OMP_NUM_THREADS`` (conftest);
+* a macOS job runs the suite with PySCF (the docs list macOS as "Full");
+* the Linux jobs enforce a coverage floor.
 """
 
 from __future__ import annotations
@@ -76,6 +78,28 @@ def test_windows_job_does_not_ignore_test_files():
         "the Windows job --ignores a test file; give it a PySCF skip guard "
         "instead so it runs (and skips cleanly) without PySCF"
     )
+
+
+def _ci_job(name: str) -> str:
+    text = _read(_WORKFLOWS / "ci.yml")
+    parts = text.split(f"\n  {name}:", 1)
+    assert len(parts) == 2, f"ci.yml has no {name} job"
+    return re.split(r"\n  [A-Za-z0-9_-]+:\n", parts[1], maxsplit=1)[0]
+
+
+def test_macos_job_runs_the_suite_with_pyscf():
+    job = _ci_job("test-macos")
+    assert re.search(r"runs-on:\s*macos-", job)
+    assert "pyscf" in job and "[pyscf," in job
+    assert re.search(r'pytest -m "not network and not weekly"', job)
+    assert "--ignore" not in job
+
+
+def test_linux_jobs_enforce_a_coverage_floor():
+    job = _ci_job("test-linux")
+    m = re.search(r"--cov-fail-under=(\d+(?:\.\d+)?)", job)
+    assert m, "the Linux test job has no --cov-fail-under floor"
+    assert float(m.group(1)) >= 85
 
 
 @pytest.mark.skipif(

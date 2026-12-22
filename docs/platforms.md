@@ -3,7 +3,7 @@
 | Platform | Status | Notes |
 | --- | --- | --- |
 | **Linux** | :material-check-circle:{ .green } Full | PySCF via conda or pip; tested in CI |
-| **macOS** | :material-check-circle:{ .green } Full | PySCF via conda or pip; not covered by CI |
+| **macOS** | :material-check-circle:{ .green } Full | PySCF via conda (Apple silicon) or pip (Intel); tested in CI (Apple silicon) |
 | **WSL (Windows)** | :material-check-circle:{ .green } Full | Same as Linux |
 | **Windows native** | :material-alert-circle:{ .yellow } Partial | PyFock: neutral closed-shell PBE single points and optimizations |
 
