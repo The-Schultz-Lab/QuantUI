@@ -28,8 +28,6 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **Thermochemistry notes a near-higher point group.** When the geometry is
   a higher point group only within 0.05 Å and that group's σ differs, the σ
   row says so and points to the σ override. σ itself is unchanged.
-- **Apptainer image includes Chrome**, so PNG export works there (kaleido 1.x
-  needs a browser); the build checks it.
 - **Fewer silent failures (audit LEAD-1).** 18 modules (History, Analysis,
   exports, XYZ input, results storage, PubChem, logging helpers, …) no
   longer swallow errors silently: each handler now catches only the error
@@ -40,6 +38,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   in a trailing comment that Dependabot keeps in step; a test fails on any
   tag- or branch-referenced action. CI, release, Pages, Viewer builds, the
   weekly cross-check and the network-test workflow; no user-visible change.
+- **CI now tests macOS and enforces a coverage floor** (audit INFRA-12). A
+  macOS job (Apple silicon, Python 3.11, PySCF and xtb from conda-forge)
+  runs the same suite as Linux, and the Linux jobs fail below 85% line
+  coverage (86.8% at the time of writing).
+- **PNG export works in the Apptainer images** (audit INFRA-6). Both the
+  CPU and GPU images now ship Chrome for Testing for kaleido, point
+  `BROWSER_PATH` at it, and fail the build if a PNG export does not work.
 
 ### Fixed
 

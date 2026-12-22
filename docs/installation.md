@@ -62,8 +62,9 @@ Chromium from your OS, or download a private copy with
 plotly_get_chrome
 ```
 
-HTML and CSV exports do not need a browser. The Apptainer image (from
-QuantUI 0.15.1) includes a Chrome for PNG export.
+HTML and CSV exports do not need a browser. The Apptainer images include
+Chrome for Testing (set through `BROWSER_PATH`), so PNG export works there
+with no setup.
 
 ## Next steps
 

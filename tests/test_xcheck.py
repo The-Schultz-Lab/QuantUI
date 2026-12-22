@@ -157,6 +157,35 @@ class TestPointGroupNumpy:
         moved = np.asarray(coords, float) @ rot.T + [1.0, -2.0, 0.5]
         assert point_group_numpy(atoms, moved) == group
 
+    def test_degenerate_inertia_axes_do_not_hide_a_mirror(self, monkeypatch):
+        """A symmetric top's two degenerate inertia eigenvectors are arbitrary
+        (LAPACK-dependent). One landing 0.3 degrees from a sigma_v normal used
+        to shadow the exact normal, so C3v NH3 read as C3 (macOS CI,
+        Accelerate)."""
+        import math
+
+        import numpy as np
+
+        from quantui.xcheck import reference
+
+        atoms = ["N", "H", "H", "H"]
+        coords = [[0.0, 0.0, 0.0]] + [
+            [0.94 * math.cos(a), 0.94 * math.sin(a), -0.38]
+            for a in (0.0, 2 * math.pi / 3, 4 * math.pi / 3)
+        ]
+        real_eigh = np.linalg.eigh
+        t = math.radians(0.3)
+
+        def skewed_eigh(m):
+            w, _ = real_eigh(m)
+            # In-plane vectors 0.3 degrees off the sigma_v normal (y) of H1.
+            a = [math.sin(t), math.cos(t), 0.0]
+            b = [math.cos(t), -math.sin(t), 0.0]
+            return w, np.column_stack([a, b, [0.0, 0.0, 1.0]])
+
+        monkeypatch.setattr(reference.np.linalg, "eigh", skewed_eigh)
+        assert reference.point_group_numpy(atoms, coords) == "C3v"
+
 
 class TestCompare:
     def test_scalar_pass_and_fail(self):

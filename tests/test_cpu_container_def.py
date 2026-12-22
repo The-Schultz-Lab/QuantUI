@@ -123,14 +123,21 @@ class TestCpuImageHygiene:
         assert not (REPO / "apptainer" / "slurm" / "quantui-batch.sbatch").exists()
 
 
-class TestCpuImagePngExport:
-    """Audit INFRA-6: kaleido >= 1 needs a Chrome; the image installs one."""
+@pytest.mark.parametrize("def_path", [CPU_DEF, GPU_DEF], ids=["cpu", "gpu"])
+class TestPngExportInTheImages:
+    """Audit INFRA-6: kaleido >= 1 bundles no browser, so PNG export needs a
+    Chrome the image installs and kaleido can find at run time."""
 
-    def test_chrome_is_installed_and_checked(self, cpu_def_text):
-        post = _section(cpu_def_text, "%post")
-        assert "kaleido_get_chrome" in post
-        assert "libnss3" in post and "libgbm1" in post
-        # The build fails if PNG export does not work in the image.
+    CHROME = "/opt/chrome/chrome-linux64/chrome"
+
+    def test_chrome_is_downloaded_to_a_fixed_path(self, def_path):
+        post = _section(def_path.read_text(encoding="utf-8"), "%post")
+        assert "kaleido_get_chrome --path /opt/chrome" in post
+
+    def test_browser_path_points_at_it_by_default(self, def_path):
+        env = _section(def_path.read_text(encoding="utf-8"), "%environment")
+        assert f'export BROWSER_PATH="${{BROWSER_PATH:-{self.CHROME}}}"' in env
+
+    def test_the_build_exports_a_png(self, def_path):
+        post = _section(def_path.read_text(encoding="utf-8"), "%post")
         assert "to_image(format='png')" in post
-        # Chrome is fetched after kaleido is installed by the QuantUI extra.
-        assert post.index('-e ".[pyscf,ts,app]"') < post.index("kaleido_get_chrome")
