@@ -17,6 +17,7 @@ nothing is left behind.
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -27,7 +28,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from .cases import TOLERANCES, XCase, cases_for
 
@@ -337,7 +338,7 @@ def run_session_case(case: XCase, workdir: Path, engine: str) -> Dict[str, Any]:
         progress_stream=io.StringIO(),
         warm_start=False,
     )
-    pref: Any = engine if engine in ("pyscf", "pyfock") else "auto"
+    pref: Any = engine if engine in ("pyscf", "pyfock", "psi4") else "auto"
     result = run_calc(req, pref).to_session_result()
     if case.calc_type == "geometry_opt":
         # The app runs a required single point at the optimized geometry and
@@ -455,14 +456,15 @@ def _check_single_point(case: XCase, path: str, data: Dict[str, Any]) -> List[Ch
                 note = "post-HF: compared with the HF reference's value"
         if q == "npa_charges" and r.get("_npa_error"):
             note = f"backend NAO failed: {r['_npa_error']}"
-        if q == "npa_charges" and "pyfock" in case.engines:
+        if q == "npa_charges" and ("pyfock" in case.engines or "psi4" in case.engines):
+            name = "PyFock" if "pyfock" in case.engines else "Psi4"
             rows.append(
                 CheckRow(
                     case.case_id,
                     path,
                     q,
                     "skip",
-                    note="natural charges are not computed on the PyFock path",
+                    note=f"natural charges are not computed on the {name} path",
                 )
             )
             continue
@@ -997,7 +999,7 @@ def _environment(engine: str) -> Dict[str, Any]:
         env["quantui"] = getattr(quantui, "__version__", "?")
     except Exception:  # noqa: BLE001 — informational only
         env["quantui"] = "?"
-    for name in ("pyscf", "numpy", "pyfock"):
+    for name in ("pyscf", "numpy", "pyfock", "psi4"):
         try:
             mod = __import__(name)
             env[name] = getattr(mod, "__version__", "installed")
@@ -1019,9 +1021,9 @@ def run_xcheck(
 ) -> XcheckReport:
     """Run the cross-check and return the report (never raises for a case).
 
-    *engine* ``pyscf`` audits every path; ``pyfock`` runs the session path
-    with the PyFock engine against the PySCF reference (skipped with a reason
-    when PyFock is not installed). *paths* limits the QuantUI paths
+    *engine* ``pyscf`` audits every path; ``pyfock`` and ``psi4`` run the
+    session path with that engine against the PySCF reference (skipped with a
+    reason when the engine is not installed). *paths* limits the QuantUI paths
     (``worker``, ``session``).
     """
     cases = cases_for(tier, ids, engine)
@@ -1048,13 +1050,16 @@ def run_xcheck(
 
 
 def _run_one(case: XCase, path: str, engine: str, workdir: Path) -> List[CheckRow]:
-    if engine == "pyfock":
-        try:
-            import pyfock  # noqa: F401
-        except ImportError:
+    if engine in _ALT_ENGINES:
+        module, name = _ALT_ENGINES[engine]
+        if importlib.util.find_spec(module) is None:
             return [
                 CheckRow(
-                    case.case_id, path, "*", "skip", note="PyFock is not installed here"
+                    case.case_id,
+                    path,
+                    "*",
+                    "skip",
+                    note=f"{name} is not installed here",
                 )
             ]
     try:
@@ -1076,9 +1081,19 @@ def _run_one(case: XCase, path: str, engine: str, workdir: Path) -> List[CheckRo
         return [
             CheckRow(case.case_id, path, "*", "error", note=f"reference failed: {exc}")
         ]
-    if engine == "pyfock":
+    if engine in _ALT_ENGINES:
+        suffix = (
+            "PyFock result vs PySCF with density fitting (cross-engine)"
+            if engine == "pyfock"
+            else "Psi4 result vs PySCF (cross-engine)"
+        )
         for row in rows:
-            row.note = (row.note + "; " if row.note else "") + (
-                "PyFock result vs PySCF with density fitting (cross-engine)"
-            )
+            row.note = (row.note + "; " if row.note else "") + suffix
     return rows
+
+
+# Engines audited on the session path against PySCF: engine -> (module, name).
+_ALT_ENGINES: Dict[str, Tuple[str, str]] = {
+    "pyfock": ("pyfock", "PyFock"),
+    "psi4": ("psi4", "Psi4"),
+}

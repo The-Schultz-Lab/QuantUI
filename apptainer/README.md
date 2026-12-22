@@ -466,7 +466,7 @@ sudo apt-get install -y apptainer
 | Layer | Contents |
 | --- | --- |
 | Base | `condaforge/miniforge3:26.1.1-3` (pinned; Ubuntu + conda/mamba) |
-| conda-forge (dedicated `quantui` env) | python=3.11, jupyter, jupyterlab, ipywidgets, notebook, pyscf, numpy, scipy, matplotlib, plotly, h5py, rdkit, xtb-python |
+| conda-forge (dedicated `quantui` env) | python=3.11, jupyter, jupyterlab, ipywidgets, notebook, pyscf, numpy, scipy, matplotlib, plotly, h5py, rdkit, xtb-python, psi4, dftd3-python |
 | pip | voila, ase, py3dmol, requests |
 | QuantUI | editable install of `/opt/quantui` with the `[pyscf,ts]` extras (pyscf-properties, pyscf-dispersion, Sella) — bundles the molecule library + vendored 3Dmol.js for offline use |
 

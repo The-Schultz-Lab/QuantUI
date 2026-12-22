@@ -1006,9 +1006,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     xcheck_parser.add_argument(
         "--engine",
-        choices=("pyscf", "pyfock"),
+        choices=("pyscf", "pyfock", "psi4"),
         default="pyscf",
-        help="Engine under audit. pyfock: single points via PyFock vs PySCF.",
+        help=("Engine under audit. pyfock / psi4: that engine's app path vs PySCF."),
     )
     xcheck_parser.add_argument(
         "--path",

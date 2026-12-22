@@ -24,6 +24,13 @@ dependencies:
                          # ASE calculator; conda-forge has Windows/macOS builds,
                          # whereas the PyPI `xtb` wheel is Linux-only)
 
+  # Psi4: optional second molecular engine (conda-forge only, not on PyPI).
+  # Pulls in libint and MKL (~2 GB unpacked); delete these two lines for a
+  # smaller env if you only use PySCF. dftd3-python enables PBE-D3 and
+  # wB97X-D3(BJ) in Psi4.
+  - psi4>=1.11,<2
+  - dftd3-python
+
   # Visualization
   - py3dmol>=2.0.0,<2.6 # Primary 3D molecular viewer (minor = vendored 3Dmol.js)
   - matplotlib>=3.7.0,<4
