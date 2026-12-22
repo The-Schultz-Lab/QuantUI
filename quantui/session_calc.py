@@ -169,7 +169,7 @@ class SessionResult:
     density_fit: bool = False
     # Whether Grimme D3 dispersion was actually applied. ``None``
     # when the method doesn't use D3 (e.g. RHF, or a functional whose
-    # dispersion is built in, like wB97X-D); ``True``/``False`` when it does
+    # dispersion model is not D3); ``True``/``False`` when it does
     # and ``pyscf.dftd3`` was/wasn't importable. A ``False`` result is
     # missing its dispersion correction even though ``method`` still reads
     # e.g. "PBE-D3" — see :func:`maybe_apply_d3` and :meth:`summary`.
@@ -256,36 +256,31 @@ class SessionResult:
 
 # Maps QuantUI display names → PySCF xc strings where they differ.
 #
-# ``wB97X-D`` is a special case, but NOT the one this table used to assume.
-# PySCF rejects ``mf.xc = "wb97x-d"`` — but not because it needs
-# an external dispersion correction composed on: PySCF's own xc_code parser
-# (``pyscf.scf.dispersion.parse_dft``) black-lists the short "wb97x-d" /
-# "wb97x_d" spellings specifically because they're ambiguous between the
-# original Chai & Head-Gordon (2008) wB97X-D functional (its own built-in
-# empirical dispersion, baked into the fit, no Grimme correction needed) and
-# a Grimme-D3-corrected bare wB97X. Aliasing to bare ``wb97x`` and applying
-# external Grimme D3 (as this table previously did) silently calculates a
-# *different* functional: wb97x has omega=0.3 range separation, wb97x-d has
-# omega=0.2 and different short-range exact exchange (confirmed via
-# ``pyscf.dft.libxc.rsh_coeff``) — not just a different dispersion model.
+# ``wB97X-D3(BJ)`` (Najibi & Goerigk 2018) is the exchange-correlation part
+# of wB97X-V *without* its VV10 nonlocal term, plus Grimme D3 with
+# Becke-Johnson damping. PySCF spells that ``wb97x-d3bj`` and expands it to
+# exactly this (``pyscf.scf.dispersion``: xc ``wb97x-v``, no NLC, disp
+# ``d3bj``). It is built here from its parts instead, so the D3 part goes
+# through :func:`maybe_apply_d3` like PBE-D3: a missing pyscf-dispersion
+# backend is then reported (``dispersion_applied=False``) rather than
+# failing the SCF. ``maybe_apply_d3`` also switches VV10 off.
 #
-# The actual wB97X-D functional is available directly under its full LibXC
-# name, which PySCF's short-alias black-list does not intercept. LibXC holds
-# only its exchange-correlation part: the Chai/Head-Gordon atom-pair
-# dispersion term that completes wB97X-D is added by
-# :mod:`quantui.chg_dispersion` (see :func:`maybe_apply_d3`), not by D3.
+# (Until 0.15.1 QuantUI offered the original Chai & Head-Gordon wB97X-D with
+# a hand-coded dispersion term; PySCF supports neither that functional's
+# short name nor its dispersion model, so it was replaced: DEC-038.)
 _XC_ALIAS: Dict[str, str] = {
     "M06-L": "m06l",
-    "wB97X-D": "hyb_gga_xc_wb97x_d",  # true Chai/Head-Gordon 2008 functional
+    "wB97X-D3(BJ)": "wb97x-v",  # XC part only; VV10 off, D3(BJ) added
     "CAM-B3LYP": "camb3lyp",
     "PBE-D3": "pbe",  # base functional; D3 applied separately
 }
 # Methods that require Grimme D3 dispersion correction, mapped to PySCF's
-# ``mf.disp`` version string. "-D3" means zero damping (Grimme 2010),
-# not Becke-Johnson. wB97X-D is NOT here: its own
-# dispersion term (CHG-damped, Grimme-2006 C6) is added by
-# quantui.chg_dispersion instead — D3 on top would double-count it.
-_D3_VERSION: Dict[str, str] = {"PBE-D3": "d3zero"}
+# ``mf.disp`` version string. "-D3" means zero damping (Grimme 2010);
+# "-D3(BJ)" means Becke-Johnson damping.
+_D3_VERSION: Dict[str, str] = {"PBE-D3": "d3zero", "wB97X-D3(BJ)": "d3bj"}
+# Methods whose LibXC functional carries a VV10 term that the QuantUI method
+# does not include (switched off with ``mf.nlc = False``).
+_NO_NLC: frozenset = frozenset({"WB97X-D3(BJ)"})
 _NEEDS_D3: frozenset = frozenset(_D3_VERSION)
 
 
@@ -293,7 +288,7 @@ def resolve_xc(method: str) -> str:
     """Map a QuantUI display method name to a PySCF xc string.
 
     Uses ``_XC_ALIAS`` case-insensitively so callers can pass either
-    the display form (``"wB97X-D"``) or the upper form. Methods not
+    the display form (``"wB97X-D3(BJ)"``) or the upper form. Methods not
     in the alias table pass through unchanged.
 
     This is the single source of truth for QuantUI → PySCF xc-name
@@ -301,8 +296,8 @@ def resolve_xc(method: str) -> str:
     ``tddft_calc``, ``optimizer``, ``freq_ir_workers``, ``nmr_calc``,
     and the script-export path in ``config.py`` — should use this
     helper rather than passing ``method`` to PySCF directly. (Previously
-    they didn't, which is why wB97X-D errored in tier 3
-    SP calcs but ALSO would have errored in freq / opt / tddft.)
+    they didn't, which is why an aliased functional errored in tier 3
+    SP calcs and would have in freq / opt / tddft too.)
     """
     method_upper = method.upper()
     _key = next((k for k in _XC_ALIAS if k.upper() == method_upper), method)
@@ -361,16 +356,10 @@ def maybe_apply_d3(mf, method: str, progress_stream=None):
     is visible in logs even without a progress stream), and additionally
     surfaces the warning via ``progress_stream`` when one is provided.
     """
-    if str(method).upper() == "WB97X-D":
-        # wB97X-D's own dispersion term (audit SCF-2): LibXC's wb97x_d holds
-        # only the XC part. Needs nothing beyond numpy/PySCF, so it is
-        # always applied; energy, gradients and Hessians all include it.
-        from .chg_dispersion import CHG_DISP
-        from .chg_dispersion import install as _install_chg
-
-        _install_chg()
-        mf.disp = CHG_DISP
-        return mf, True
+    if str(method).upper() in _NO_NLC:
+        # wB97X-V's VV10 term is not part of wB97X-D3(BJ); it must stay off
+        # whether or not a D3 backend is available.
+        mf.nlc = False
     if not needs_d3(method):
         return mf, None
     backend = _d3_backend()
@@ -886,8 +875,8 @@ def _run_session_calc_body(
         scf_variant = type(mf).__name__
     else:
         # DFT: resolve alias then auto-select RKS / UKS. ``resolve_xc`` maps
-        # display names to LibXC; ``maybe_apply_d3`` adds PBE-D3's D3 or
-        # wB97X-D's own dispersion term (see _XC_ALIAS).
+        # display names to LibXC; ``maybe_apply_d3`` adds the D3 term of
+        # PBE-D3 and wB97X-D3(BJ) (see _XC_ALIAS).
         if mol.spin == 0 and not _force_unrestricted:
             mf = dft.RKS(mol)
         else:

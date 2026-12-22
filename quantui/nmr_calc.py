@@ -438,10 +438,8 @@ def _run_nmr_calc_body(
             "running the GIAO NMR step on the RHF reference.\n"
         )
     else:
-        # Route through resolve_xc + maybe_apply_d3 so
-        # wB97X-D / PBE-D3 work for NMR calcs (was using raw _XC_ALIAS
-        # lookup before, which would fail for wB97X-D after the alias
-        # change to "wb97x" + external D3).
+        # Route through resolve_xc + maybe_apply_d3 so wB97X-D3(BJ) / PBE-D3
+        # work for NMR calcs (they need an xc alias plus a D3 term).
         mf = dft.RKS(mol) if mol.spin == 0 else dft.UKS(mol)
         # Capture the SCF class name before maybe_apply_d3 can wrap/rename it.
         scf_variant = type(mf).__name__

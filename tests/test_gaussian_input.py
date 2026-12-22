@@ -39,8 +39,12 @@ def _water(charge: int = 0, mult: int = 1) -> Molecule:
 
 
 class TestTables:
-    def test_every_quantui_method_is_mapped(self):
-        assert set(GAUSSIAN_METHODS) == set(config.SUPPORTED_METHODS)
+    def test_every_quantui_method_is_mapped_or_refused(self):
+        assert set(GAUSSIAN_METHODS) | {"wB97X-D3(BJ)"} == set(config.SUPPORTED_METHODS)
+
+    def test_wb97x_d3bj_is_refused_with_a_reason(self):
+        with pytest.raises(GaussianExportError, match="different functional"):
+            gaussian_method_keyword("wB97X-D3(BJ)")
 
     def test_every_basis_is_mapped_or_refused(self):
         for basis in config.SUPPORTED_BASIS_SETS:
@@ -57,7 +61,6 @@ class TestTables:
             ("PBE", "PBEPBE"),
             ("PBE0", "PBE1PBE"),
             ("M06-2X", "M062X"),
-            ("wB97X-D", "wB97XD"),
             ("CAM-B3LYP", "CAM-B3LYP"),
             ("M06-L", "M06L"),
             ("HSE06", "HSEH1PBE"),
@@ -210,7 +213,7 @@ class TestWriter:
         "charge, mult, method, basis, calc_type, solvent",
         [
             (0, 1, "B3LYP", "6-31G*", "frequency", "Water"),
-            (-1, 2, "wB97X-D", "aug-cc-pVDZ", "tddft", "THF"),
+            (-1, 2, "CAM-B3LYP", "aug-cc-pVDZ", "tddft", "THF"),
             (1, 2, "PBE-D3", "def2-TZVP", "transition_state", None),
             (0, 3, "UHF", "6-311G**", "irc", None),
             (0, 1, "CCSD(T)", "cc-pVTZ", "single_point", None),

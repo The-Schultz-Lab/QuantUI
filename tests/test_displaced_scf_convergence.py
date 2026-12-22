@@ -233,3 +233,81 @@ class TestWorkers:
         with pytest.raises(DisplacedSCFNotConverged):
             w.run_displaced_polarizability("d000_x_+", coords)
         assert not items.exists() or not any(items.rglob("*"))
+
+
+class TestOneRetry:
+    """DEC-038: one stronger retry before a property is dropped."""
+
+    @pytest.fixture
+    def first_attempt_fails(self, monkeypatch):
+        """Every displaced SCF's first attempt reports not converged; the
+        retry (run with rescue off) is the real SCF."""
+        import quantui.scf_robust as sr
+
+        real = sr.run_scf_with_rescue
+        calls = {"n": 0, "retries": 0}
+
+        def fake(mf, *a, **kw):
+            e = real(mf, *a, **kw)
+            calls["n"] += 1
+            if kw.get("rescue") is False:
+                calls["retries"] += 1
+            elif calls["n"] > 1:
+                mf.converged = False
+            return e
+
+        monkeypatch.setattr(sr, "run_scf_with_rescue", fake)
+        monkeypatch.setenv("QUANTUI_FREQ_PARALLEL", "0")
+        return calls
+
+    def test_retry_rescues_ir_and_raman(self, first_attempt_fails):
+        from quantui.freq_calc import run_freq_calc
+
+        log = io.StringIO()
+        r = run_freq_calc(_water(), "RHF", "STO-3G", progress_stream=log)
+        assert len(r.ir_intensities) == 3
+        assert first_attempt_fails["retries"] > 0
+        assert "retrying once" in log.getvalue()
+        assert "unavailable" not in log.getvalue()
+
+    def test_retried_intensities_match_a_clean_run(
+        self, first_attempt_fails, monkeypatch
+    ):
+        from quantui.freq_calc import run_freq_calc
+
+        r = run_freq_calc(_water(), "RHF", "STO-3G", progress_stream=io.StringIO())
+        monkeypatch.undo()
+        monkeypatch.setenv("QUANTUI_FREQ_PARALLEL", "0")
+        ref = run_freq_calc(_water(), "RHF", "STO-3G", progress_stream=io.StringIO())
+        # The default SCF threshold (1e-9 Eh) over a 0.01 bohr step leaves
+        # about 0.3 % noise in a finite-difference intensity, so a retry that
+        # reaches the same solution by a different path agrees to ~1 %.
+        assert r.ir_intensities == pytest.approx(ref.ir_intensities, rel=1e-2)
+
+    def test_failed_retry_names_it(self, displaced_scfs_fail):
+        from quantui.freq_calc import run_freq_calc
+
+        log = io.StringIO()
+        r = run_freq_calc(_water(), "RHF", "STO-3G", progress_stream=log)
+        assert r.ir_intensities == []
+        assert "also after one retry" in log.getvalue()
+
+    def test_converge_displaced_sets_stronger_settings(self):
+        from pyscf import gto, scf
+
+        from quantui.scf_robust import (
+            DISPLACED_RETRY_LEVEL_SHIFT,
+            DISPLACED_RETRY_MAX_CYCLE,
+            converge_displaced,
+        )
+
+        mol = gto.M(atom=_water().to_pyscf_format(), basis="sto-3g", verbose=0)
+        mf = scf.RHF(mol)
+        mf.max_cycle = 1
+        mf.kernel()
+        assert not mf.converged
+        converge_displaced(mf, "d000_x_+")
+        assert mf.converged
+        assert DISPLACED_RETRY_LEVEL_SHIFT > 0
+        assert mf.level_shift == 0.0  # polished without the shift
+        assert mf.max_cycle == DISPLACED_RETRY_MAX_CYCLE

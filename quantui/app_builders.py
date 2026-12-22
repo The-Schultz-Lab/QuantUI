@@ -2926,14 +2926,12 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
         style={"description_width": "50px"},
         layout=layout_fn(width="240px"),
     )
+    from quantui.ir_scale_factors import scale_hint_html
+
+    # Names CCCBDB's factor for the result's method/basis once one is shown
+    # (DEC-038); the box itself stays at 1.0.
     app._ir_scale_hint = widgets.HTML(
-        value=(
-            f'<p style="font-size:12px;color:{_theme.css.TEXT_SECONDARY};margin:0 0 6px">'
-            "Calculated (harmonic) frequencies run a few percent high. To compare "
-            "with an experimental spectrum, enter the scale factor for your "
-            "method and basis — the NIST CCCBDB lists precomputed vibrational "
-            "scaling factors. The frequency table is not scaled.</p>"
-        )
+        value=scale_hint_html(None, None, color=_theme.css.TEXT_SECONDARY)
     )
 
     ir_controls = widgets.HBox(

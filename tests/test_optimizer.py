@@ -678,3 +678,145 @@ def test_gpu_banner_is_written_once_per_run(monkeypatch):
     )
     assert res.n_steps >= 2
     assert stream.getvalue().count("GPU offload active") == 1
+
+
+# ---------------------------------------------------------------------------
+# ISSUE.20 — GPU Geometry Opt kept no final-step MOs, charges or dipole
+# ---------------------------------------------------------------------------
+
+
+class _FakeCupyArray:
+    """Stands in for a CuPy array: NumPy refuses it, ``.get()`` copies to host."""
+
+    __module__ = "cupy._fake"
+
+    def __init__(self, arr):
+        import numpy as np
+
+        self._arr = np.asarray(arr)
+
+    def get(self):
+        return self._arr.copy()
+
+    def __array__(self, *args, **kwargs):
+        raise TypeError("Implicit conversion to a NumPy array is not allowed.")
+
+
+class _GpuLikeMf:
+    """Wraps a CPU SCF object so its arrays look like gpu4pyscf's (CuPy)."""
+
+    def __init__(self, mf):
+        self._mf = mf
+
+    def __getattr__(self, name):
+        return getattr(self._mf, name)
+
+    @property
+    def mo_energy(self):
+        return _FakeCupyArray(self._mf.mo_energy)
+
+    @property
+    def mo_occ(self):
+        return _FakeCupyArray(self._mf.mo_occ)
+
+    @property
+    def mo_coeff(self):
+        return _FakeCupyArray(self._mf.mo_coeff)
+
+    def dip_moment(self, *args, **kwargs):
+        return _FakeCupyArray(self._mf.dip_moment(*args, **kwargs))
+
+
+@pyscf_only
+def test_gpu_like_final_step_keeps_mos_and_dipole():
+    """CuPy-backed arrays from the last step are copied to the host (ISSUE.20)."""
+    import numpy as np
+
+    import quantui.optimizer as opt_mod
+
+    calc_cls = opt_mod._QuantUIPySCFCalc
+    orig = calc_cls.calculate
+
+    def _calculate(self, *args, **kwargs):
+        orig(self, *args, **kwargs)
+        if getattr(self, "_last_mf", None) is not None and not isinstance(
+            self._last_mf, _GpuLikeMf
+        ):
+            self._last_mf = _GpuLikeMf(self._last_mf)
+
+    with patch.object(calc_cls, "calculate", _calculate):
+        result = opt_mod.optimize_geometry(_water(), method="RHF", basis="STO-3G")
+
+    assert result.mo_coeff is not None
+    assert np.asarray(result.mo_energy_hartree).shape[-1] == 7
+    assert result.mo_occ is not None
+    assert result.dipole_moment_debye is not None and result.dipole_moment_debye > 0
+    assert result.mulliken_charges is not None
+
+
+# ---------------------------------------------------------------------------
+# ISSUE.21 (planning #40) — opt.restart written atomically; unreadable on resume
+# ---------------------------------------------------------------------------
+
+
+def test_atomic_restart_dump_keeps_old_file_when_write_fails(tmp_path):
+    """A failed write leaves the previous restart file intact and no temp file."""
+    pytest.importorskip("ase")
+    from ase.build import molecule as ase_molecule
+    from ase.optimize import BFGS
+
+    from quantui.optimizer import _with_atomic_restart
+
+    restart = tmp_path / "opt.restart"
+    dyn = _with_atomic_restart(BFGS)(
+        ase_molecule("H2O"), restart=str(restart), logfile=None
+    )
+    dyn.dump([1, 2, 3])
+    good = restart.read_text()
+    assert good
+
+    with patch("ase.io.jsonio.write_json", side_effect=KeyboardInterrupt):
+        with pytest.raises(KeyboardInterrupt):
+            dyn.dump([4, 5, 6])
+    assert restart.read_text() == good
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["opt.restart"]
+
+
+@pytest.mark.slow
+@pyscf_only
+def test_resume_survives_a_truncated_restart_file(tmp_path, monkeypatch):
+    """A half-written opt.restart no longer fails the resume (planning #40)."""
+    from quantui import checkpoint as C
+    from quantui.optimizer import optimize_geometry
+
+    monkeypatch.setenv("QUANTUI_CHECKPOINT_DIR", str(tmp_path / "ckpt"))
+    mol = Molecule(
+        ["O", "H", "H"],
+        [[0.0, 0.0, 0.0], [0.80, 0.62, 0.0], [-0.80, 0.62, 0.0]],
+    )
+    identity = C.CalcIdentity.from_molecule(
+        mol, calc_type="geometry_opt", method="RHF", basis="STO-3G"
+    )
+    ckpt = C.Checkpoint(identity)
+    assert ckpt.begin()
+    first = optimize_geometry(
+        mol, method="RHF", basis="STO-3G", steps=2, checkpoint=ckpt
+    )
+    assert not first.converged
+    ckpt.mark_interrupted()
+    restart = ckpt.optimizer_restart_path
+    assert restart.is_file()
+    text = restart.read_text()
+    restart.write_text(text[: len(text) // 2])  # what a kill mid-write left
+
+    stream = io.StringIO()
+    resumed = optimize_geometry(
+        mol,
+        method="RHF",
+        basis="STO-3G",
+        checkpoint=C.Checkpoint(identity),
+        resume=True,
+        progress_stream=stream,
+    )
+    assert resumed.converged
+    assert "unreadable" in stream.getvalue()

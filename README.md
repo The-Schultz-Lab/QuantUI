@@ -521,7 +521,7 @@ The notebooks are not in the PyPI package; clone the repository to run them.
 | PBE | DFT GGA | Large molecules; metals; when speed matters |
 | PBE0 | DFT hybrid | Charge-transfer, band gaps |
 | M06-2X | DFT meta-hybrid | Thermochemistry, barrier heights |
-| wB97X-D | DFT range-sep. + built-in dispersion | Non-covalent interactions, excited states |
+| wB97X-D3(BJ) | DFT range-sep. + D3(BJ) dispersion | Non-covalent interactions, excited states |
 | CAM-B3LYP | DFT range-sep. | Charge-transfer UV-Vis, Rydberg states |
 | M06-L | DFT local meta-GGA | Large molecules; transition metals |
 | HSE06 | DFT screened hybrid | Band gaps, large molecules |

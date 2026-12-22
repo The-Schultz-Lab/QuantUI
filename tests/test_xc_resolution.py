@@ -1,27 +1,16 @@
 """Tests for the session-55 xc-alias / D3-dispersion resolution helpers.
 
-The user's tier-3 calibration output showed ``H₂O wB97X-D/6-31G*`` erroring
-at 0.01 s — PySCF rejects ``mf.xc = "wb97x-d"`` because that composite
-name is on the dftd3 black-list (pyscf/pyscf#2069). Session 55's original
-fix aliased ``wB97X-D`` to bare ``wb97x`` and applied external Grimme D3 —
-but that silently calculates a *different* functional (bare wb97x has
-range-separation omega=0.3; the real wB97X-D has omega=0.2 and different
-short-range exact exchange — AUDIT F03). The corrected fix:
+``resolve_xc()`` + ``maybe_apply_d3()`` are shared by every DFT entry point
+(session_calc / freq_calc / tddft_calc / optimizer / nmr_calc / the
+script-export template), so an aliased functional resolves the same way in
+every workflow.
 
-- Alias ``wB97X-D`` to its full LibXC name ``hyb_gga_xc_wb97x_d`` — the
-  actual Chai & Head-Gordon (2008) functional, whose own empirical
-  dispersion is baked into the fit. PySCF's short-alias black-list
-  (``pyscf.scf.dispersion.parse_dft``) intercepts "wb97x-d"/"wb97x_d" but
-  not the full LibXC name, so this avoids the original error without
-  substituting a different functional.
-- ``wB97X-D`` does NOT go in ``_NEEDS_D3`` — wrapping it in
-  ``pyscf.dftd3`` would double-count dispersion under a method that
-  already includes its own.
-- Extract ``resolve_xc()`` + ``maybe_apply_d3()`` so every DFT entry
-  point (session_calc / freq_calc / tddft_calc / optimizer / nmr_calc /
-  the script-export template) shares the same resolution logic. Before
-  session 55 only ``session_calc`` had the alias lookup, meaning
-  wB97X-D would have errored in EVERY non-SP workflow too.
+wB97X-D3(BJ) (DEC-038, replacing the original wB97X-D and its hand-coded
+dispersion term) is built from parts: the wB97X-V XC functional with its
+VV10 term switched off, plus Grimme D3 with Becke-Johnson damping. That is
+exactly what PySCF's own ``wb97x-d3bj`` expands to; building it here routes
+the D3 part through ``maybe_apply_d3``, so a missing pyscf-dispersion
+backend is reported rather than failing the SCF.
 
 All tests here are platform-independent. PySCF-gated round-trip tests
 live in the other module suites that already gate on ``_PYSCF_AVAILABLE``.
@@ -45,34 +34,20 @@ from quantui.session_calc import (
 
 
 class TestResolveXc:
-    def test_wb97x_d_resolves_to_true_functional(self):
-        # AUDIT F03: PySCF rejects "wb97x-d" (short-alias black-list), but
-        # the fix must not substitute a different functional (bare wb97x)
-        # to work around that — it must resolve to the actual wB97X-D
-        # (Chai & Head-Gordon 2008) functional under its full LibXC name.
-        assert resolve_xc("wB97X-D") == "hyb_gga_xc_wb97x_d"
-        assert resolve_xc("wB97X-D") != "wb97x"
+    def test_wb97x_d3bj_resolves_to_wb97x_v(self):
+        # The XC part of wB97X-D3(BJ) is wB97X-V's (VV10 is switched off in
+        # maybe_apply_d3).
+        assert resolve_xc("wB97X-D3(BJ)") == "wb97x-v"
 
-    def test_wb97x_d_case_insensitive(self):
-        # Users sometimes type "WB97X-D" or "wb97x-d" — all should resolve.
-        for spelling in ("wB97X-D", "WB97X-D", "wb97x-d", "Wb97x-D"):
-            assert resolve_xc(spelling) == "hyb_gga_xc_wb97x_d"
+    def test_wb97x_d3bj_case_insensitive(self):
+        for spelling in ("wB97X-D3(BJ)", "WB97X-D3(BJ)", "wb97x-d3(bj)"):
+            assert resolve_xc(spelling) == "wb97x-v"
 
-    def test_wb97x_d_is_a_distinct_functional_from_bare_wb97x(self):
-        """AUDIT F03 numeric regression: resolve_xc("wB97X-D") must resolve
-        to a functional with different range-separation parameters than
-        bare wb97x, confirmed against PySCF/LibXC directly (independent of
-        the alias table's own claims)."""
-        pytest.importorskip("pyscf.dft")
-        from pyscf.dft import libxc
+    def test_original_wb97x_d_is_no_longer_offered(self):
+        from quantui.config import SUPPORTED_METHODS
 
-        resolved = resolve_xc("wB97X-D")
-        assert resolved != "wb97x"
-        wb97xd_omega = libxc.rsh_coeff(resolved)[0]
-        wb97x_omega = libxc.rsh_coeff("wb97x")[0]
-        assert wb97xd_omega == pytest.approx(0.2, abs=1e-6)
-        assert wb97x_omega == pytest.approx(0.3, abs=1e-6)
-        assert wb97xd_omega != wb97x_omega
+        assert "wB97X-D" not in SUPPORTED_METHODS
+        assert "wB97X-D3(BJ)" in SUPPORTED_METHODS
 
     def test_pbe_d3_resolves_to_bare_pbe(self):
         # PBE-D3 is the long-standing pattern this fix mirrors.
@@ -101,21 +76,18 @@ class TestResolveXc:
 
 
 class TestNeedsD3:
-    def test_wb97x_d_does_not_need_external_d3(self):
-        # AUDIT F03: wB97X-D's dispersion is baked into the XC functional
-        # itself (hyb_gga_xc_wb97x_d) — wrapping it in pyscf.dftd3 would
-        # double-count dispersion, so it must NOT be in _NEEDS_D3.
-        assert needs_d3("wB97X-D") is False
+    def test_wb97x_d3bj_needs_d3(self):
+        assert needs_d3("wB97X-D3(BJ)") is True
 
     def test_pbe_d3_needs_d3(self):
         assert needs_d3("PBE-D3") is True
 
     def test_case_insensitive(self):
-        assert needs_d3("WB97X-D") is False
+        assert needs_d3("WB97X-D3(BJ)") is True
         assert needs_d3("pbe-d3") is True
 
     def test_dispersion_free_methods_dont_need_d3(self):
-        for method in ("RHF", "UHF", "B3LYP", "PBE0", "M06-2X", "HSE06", "wB97X-D"):
+        for method in ("RHF", "UHF", "B3LYP", "PBE0", "M06-2X", "HSE06"):
             assert needs_d3(method) is False
 
     def test_unknown_method_doesnt_need_d3(self):
@@ -147,18 +119,45 @@ class TestMaybeApplyD3:
         assert result_mf is mf
         assert dispersion_applied is None
 
-    def test_wb97x_d_gets_its_own_dispersion_term_not_d3(self):
-        # Audit SCF-2 (F03 follow-up): LibXC's wb97x_d is only the XC part;
-        # the functional's Chai/Head-Gordon dispersion term is added through
-        # quantui.chg_dispersion, never Grimme D3 (no pyscf.dftd3 import).
-        pytest.importorskip("pyscf")
-        from quantui.chg_dispersion import CHG_DISP
-
-        mf = _FakeMf("wB97X-D")
-        result_mf, dispersion_applied = maybe_apply_d3(mf, "wB97X-D")
+    def test_wb97x_d3bj_gets_d3bj_and_no_vv10(self, monkeypatch):
+        monkeypatch.setattr("quantui.session_calc._d3_backend", lambda: "dispersion")
+        mf = _FakeMf("wB97X-D3(BJ)")
+        result_mf, dispersion_applied = maybe_apply_d3(mf, "wB97X-D3(BJ)")
         assert result_mf is mf
         assert dispersion_applied is True
-        assert mf.disp == CHG_DISP
+        assert mf.disp == "d3bj"
+        assert mf.nlc is False
+
+    def test_wb97x_d3bj_without_backend_still_drops_vv10(self, monkeypatch):
+        monkeypatch.setattr("quantui.session_calc._d3_backend", lambda: None)
+        mf = _FakeMf("wB97X-D3(BJ)")
+        _, dispersion_applied = maybe_apply_d3(mf, "wB97X-D3(BJ)")
+        assert dispersion_applied is False
+        assert mf.nlc is False
+        assert not hasattr(mf, "disp")
+
+    def test_wb97x_d3bj_matches_pyscf_native_wb97x_d3bj(self):
+        """QuantUI's assembled functional equals PySCF's own 'wb97x-d3bj'."""
+        pytest.importorskip("pyscf.dispersion")
+        from pyscf import dft, gto
+
+        mol = gto.M(
+            atom="O 0 0 0; H 0.757 0.587 0; H -0.757 0.587 0",
+            basis="sto-3g",
+            verbose=0,
+        )
+        ref = dft.RKS(mol)
+        ref.xc = "wb97x-d3bj"
+        e_ref = ref.kernel()
+        mf = dft.RKS(mol)
+        mf.xc = resolve_xc("wB97X-D3(BJ)")
+        mf, applied = maybe_apply_d3(mf, "wB97X-D3(BJ)")
+        assert applied is True
+        assert mf.kernel() == pytest.approx(e_ref, abs=1e-8)
+        assert mf.scf_summary["dispersion"] == pytest.approx(
+            ref.scf_summary["dispersion"], abs=1e-10
+        )
+        assert mf.scf_summary["dispersion"] < 0
 
     def test_d3_method_without_backend_returns_mf_unchanged_and_false_flag(
         self, monkeypatch
@@ -350,20 +349,14 @@ class TestEntryPointsUseHelpers:
         # inlined.
         from quantui.config import PYSCF_SCRIPT_TEMPLATE
 
-        # The literal alias for wB97X-D in the template should be the true
-        # functional's full LibXC name (AUDIT F03 fix), not bare wb97x.
-        # Doubled-brace literals in the template appear as single braces
-        # in the output.
-        assert "'wB97X-D': 'hyb_gga_xc_wb97x_d'" in PYSCF_SCRIPT_TEMPLATE
-        assert "_NEEDS_D3" in PYSCF_SCRIPT_TEMPLATE
-        # Neither the black-listed short alias nor the wrong-functional
-        # bare-wb97x substitution should appear.
-        assert "'wB97X-D': 'wb97x-d'" not in PYSCF_SCRIPT_TEMPLATE
-        assert "'wB97X-D': 'wb97x'" not in PYSCF_SCRIPT_TEMPLATE
-        # wB97X-D must not be wrapped in external D3 (its dispersion is
-        # already built into hyb_gga_xc_wb97x_d) — only PBE-D3 remains in
-        # _NEEDS_D3. Doubled braces are this template's literal-brace escape.
-        assert "_NEEDS_D3 = {{'PBE-D3'}}" in PYSCF_SCRIPT_TEMPLATE
+        # Doubled braces are this template's literal-brace escape.
+        assert "'wB97X-D3(BJ)': 'wb97x-v'" in PYSCF_SCRIPT_TEMPLATE
+        assert (
+            "_D3_VERSION = {{'PBE-D3': 'd3zero', 'wB97X-D3(BJ)': 'd3bj'}}"
+            in PYSCF_SCRIPT_TEMPLATE
+        )
+        assert "mf.nlc = False" in PYSCF_SCRIPT_TEMPLATE
+        assert "hyb_gga_xc_wb97x_d" not in PYSCF_SCRIPT_TEMPLATE
 
 
 # =====================================================================

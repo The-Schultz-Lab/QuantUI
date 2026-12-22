@@ -233,6 +233,7 @@ def freq_result_payload(result, molecule) -> Dict[str, Any]:
             "Cp_jmolk": getattr(_thermo, "Cp_jmolk", None),
             "symmetry_number": getattr(_thermo, "symmetry_number", None),
             "symmetry_group": getattr(_thermo, "symmetry_group", None),
+            "symmetry_group_nearly": getattr(_thermo, "symmetry_group_nearly", None),
             # Whether sigma was set by the user (audit SCF-4) and, if so,
             # the sigma detection gave.
             "symmetry_overridden": bool(getattr(_thermo, "symmetry_overridden", False)),

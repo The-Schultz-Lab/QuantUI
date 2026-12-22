@@ -637,7 +637,7 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "<li><b>Excited states:</b> how many states to compute (default 10, "
             "up to 50). More states reach shorter wavelengths but take longer.</li>"
             "<li><b>Method:</b> use a DFT functional — B3LYP or PBE0 for general "
-            "work, CAM-B3LYP or wB97X-D when charge-transfer states matter. With "
+            "work, CAM-B3LYP or wB97X-D3(BJ) when charge-transfer states matter. With "
             "RHF/UHF the same step runs TDHF/RPA instead, which usually "
             "overestimates excitation energies.</li>"
             "<li><b>Geometry:</b> excitations are vertical, so they depend on the "

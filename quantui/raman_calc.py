@@ -252,11 +252,12 @@ def _cpu_raman_activities_fd(
         _mf_d, _ = _try_density_fit(_mf_d, enabled=density_fit_used)
         # No GPU offload here: the displaced SCF feeds CPU pyscf-properties
         # (audit SCF-9). The GPU Raman path is _try_gpu_raman_activities.
-        from .scf_robust import require_converged, run_scf_with_rescue
+        from .scf_robust import converge_displaced, run_scf_with_rescue
 
         run_scf_with_rescue(_mf_d, dm0=dm0, rescue=scf_rescue)
-        # Never feed or bank an unconverged displaced SCF (audit SCF-8).
-        require_converged(_mf_d, _disp_id(atom_idx, ax, sign))
+        # Never feed or bank an unconverged displaced SCF (audit SCF-8); one
+        # stronger retry first (DEC-038).
+        converge_displaced(_mf_d, _disp_id(atom_idx, ax, sign), dm0=dm0, stream=stream)
         alpha = pol_mod.polarizability(pol_mod.Polarizability(_mf_d))
         _done += 1
         status(

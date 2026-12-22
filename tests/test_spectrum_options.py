@@ -188,6 +188,18 @@ class TestIRPanelWiring:
         assert app._ir_scale_fi.value == 1.0
         assert list(app._last_ir_fig.data[-1].x) == [1000.0, 3000.0]
 
+    def test_cccbdb_hint_names_the_factor_but_box_stays_1(self, app):
+        # DEC-038: suggest the CCCBDB factor with its source; do not apply it.
+        r = _freq_result()
+        r.method, r.basis = "B3LYP", "6-31G(d)"
+        assert app._show_ir_spectrum(r)
+        assert "0.960" in app._ir_scale_hint.value
+        assert "CCCBDB" in app._ir_scale_hint.value
+        assert app._ir_scale_fi.value == 1.0
+        r.method, r.basis = "CAM-B3LYP", "def2-SVP"
+        assert app._show_ir_spectrum(r)
+        assert "lists no factor" in app._ir_scale_hint.value
+
     def test_shape_control_only_in_broadened_mode(self, app):
         assert app._show_ir_spectrum(_freq_result())
         assert app._ir_shape_dd.layout.display == "none"
@@ -221,3 +233,46 @@ class TestUVPanelWiring:
         assert app._uv_fwhm_ev_slider.layout.display == ""
         y = np.asarray(app._last_uv_fig.data[0].y)
         assert y.max() == pytest.approx(0.6, rel=1e-2)
+
+
+class TestCccbdbScaleFactors:
+    @pytest.mark.parametrize(
+        "method, basis, factor",
+        [
+            ("RHF", "6-31G*", 0.899),
+            ("UHF", "6-31G(d)", 0.899),
+            ("B3LYP", "6-31G*", 0.960),
+            ("b3lyp", "cc-pvtz", 0.967),
+            ("PBE0", "6-31G(d,p)", 0.953),
+            ("MP2", "6-31G*", 0.943),
+        ],
+    )
+    def test_lookup(self, method, basis, factor):
+        from quantui.ir_scale_factors import cccbdb_scale_factor
+
+        assert cccbdb_scale_factor(method, basis) == factor
+
+    @pytest.mark.parametrize(
+        "method, basis",
+        [
+            ("wB97X-D3(BJ)", "6-31G*"),  # CCCBDB's wB97X-D is another functional
+            ("B3LYP", "def2-SVP"),
+            ("PBE-D3", "6-31G*"),
+            (None, "6-31G*"),
+        ],
+    )
+    def test_no_suggestion(self, method, basis):
+        from quantui.ir_scale_factors import cccbdb_scale_factor
+
+        assert cccbdb_scale_factor(method, basis) is None
+
+    def test_every_entry_is_a_supported_method_and_basis(self):
+        from quantui import config
+        from quantui.ir_scale_factors import CCCBDB_SCALE_FACTORS
+
+        methods = {m.upper() for m in config.SUPPORTED_METHODS} | {"HF"}
+        for method, row in CCCBDB_SCALE_FACTORS.items():
+            assert method.upper() in methods
+            for basis, factor in row.items():
+                assert basis in config.SUPPORTED_BASIS_SETS
+                assert 0.8 < factor < 1.01

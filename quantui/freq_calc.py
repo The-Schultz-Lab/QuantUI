@@ -96,6 +96,10 @@ class ThermoData:
     # detected; symmetry_number_detected then keeps the detected value.
     symmetry_overridden: bool = False
     symmetry_number_detected: Optional[int] = None
+    # Higher point group the geometry nearly has (within the loose 0.05 Å
+    # tolerance) when that would change sigma; shown as a hint pointing at
+    # the sigma override (DEC-038). None when there is no such group.
+    symmetry_group_nearly: Optional[str] = None
 
 
 # Molar gas constant in J/(mol·K) (CODATA 2018), for the sigma override.
@@ -222,6 +226,7 @@ def _run_thermo(
     sigma_raw = _first("sym_number")
     sigma = int(round(_thermo_value(sigma_raw))) if sigma_raw is not None else None
     sigma_group: Optional[str] = None
+    sigma_nearly: Optional[str] = None
     if sigma is not None:
         pg = None
         try:
@@ -244,6 +249,8 @@ def _run_thermo(
                 s_eh -= kb_eh * math.log(new_sigma / sigma)
                 sigma = new_sigma
             sigma_group = pg.group
+            if pg.loose_group and rotational_symmetry_number(pg.loose_group) != sigma:
+                sigma_nearly = pg.loose_group
     return ThermoData(
         zpve_hartree=_thermo_value(z_raw) if z_raw is not None else fallback_zpve,
         H_hartree=h,
@@ -256,6 +263,7 @@ def _run_thermo(
         Cp_jmolk=_jmolk("Cp_tot"),
         symmetry_number=sigma,
         symmetry_group=sigma_group,
+        symmetry_group_nearly=sigma_nearly,
     )
 
 
@@ -723,8 +731,7 @@ def _run_freq_calc_body(
         scf_variant = type(mf).__name__
     else:
         # Route through resolve_xc + maybe_apply_d3: display names map to
-        # LibXC (PySCF rejects "wb97x-d"), PBE-D3 gets D3, and wB97X-D gets
-        # its own dispersion term (quantui.chg_dispersion) in the Hessian.
+        # LibXC, and PBE-D3 / wB97X-D3(BJ) get their D3 term in the Hessian.
         from .session_calc import maybe_apply_d3, resolve_xc
 
         mf = dft.RKS(mol) if mol.spin == 0 else dft.UKS(mol)
@@ -989,7 +996,7 @@ def _run_freq_calc_body(
                 # -Δ steps so the +/-/half-loop logic stays compact.
                 from quantui.gpu_offload import try_to_gpu as _try_to_gpu_inner
 
-                from .scf_robust import DisplacedSCFNotConverged, require_converged
+                from .scf_robust import DisplacedSCFNotConverged, converge_displaced
 
                 def _displaced_scf_dipole(label: str = "") -> _np_ir.ndarray:
                     if _xc is not None:
@@ -1013,8 +1020,9 @@ def _run_freq_calc_body(
                     _mf_d, _used_gpu, _gpu_name = _try_to_gpu_inner(_mf_d, "RHF")
                     run_scf_with_rescue(_mf_d, dm0=_dm0, rescue=scf_rescue)
                     # An unconverged displaced SCF must never feed (or be
-                    # banked for) the dipole derivative (audit SCF-8).
-                    require_converged(_mf_d, label)
+                    # banked for) the dipole derivative (audit SCF-8); it gets
+                    # one stronger retry first (DEC-038).
+                    converge_displaced(_mf_d, label, dm0=_dm0, stream=stream)
                     # pyscf has no type stubs (ignore_missing_imports), so
                     # dip_moment()'s Any return defeats asarray's overload
                     # resolution too; dip_moment() genuinely returns an

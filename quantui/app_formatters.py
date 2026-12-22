@@ -613,18 +613,34 @@ def symmetry_number_note(
     group: Optional[str],
     overridden: bool = False,
     detected: Optional[int] = None,
+    nearly: Optional[str] = None,
 ) -> str:
     """HTML note next to the thermochemistry sigma: where the value came from.
 
     Detected: ``point group D6h``. Set by the user (audit SCF-4):
-    ``set by you; detected 4 (point group D2h)``.
+    ``set by you; detected 4 (point group D2h)``. When the geometry is nearly
+    a higher group (*nearly*, within 0.05 Å) whose sigma differs, a detected
+    note adds a hint pointing at the sigma override (DEC-038).
     """
+    from quantui.symmetry import (
+        LOOSE_TOLERANCE_ANGSTROM,
+        html_group,
+        rotational_symmetry_number,
+    )
+
     group_html = ""
     if group:
-        from quantui.symmetry import html_group
-
         group_html = f"point group {html_group(group)}"
     if not overridden:
+        if nearly:
+            hint = (
+                f"nearly {html_group(nearly)} within "
+                f"{LOOSE_TOLERANCE_ANGSTROM:g} &Aring; (&sigma; = "
+                f"{rotational_symmetry_number(nearly)}); if the molecule "
+                "really has that symmetry, set &sigma; under "
+                "<i>Symmetry number &sigma;</i> and rerun"
+            )
+            return f"{group_html}; {hint}" if group_html else hint
         return group_html
     parts = ["set by you"]
     if detected is not None:
@@ -649,6 +665,7 @@ def _thermo_card_rows(
     symmetry_group: Optional[str] = None,
     symmetry_overridden: bool = False,
     symmetry_number_detected: Optional[int] = None,
+    symmetry_group_nearly: Optional[str] = None,
 ) -> str:
     """Thermochemistry rows for the Frequency card, live and History.
 
@@ -686,7 +703,10 @@ def _thermo_card_rows(
     )
     if symmetry_number is not None:
         note = symmetry_number_note(
-            symmetry_group, symmetry_overridden, symmetry_number_detected
+            symmetry_group,
+            symmetry_overridden,
+            symmetry_number_detected,
+            symmetry_group_nearly,
         )
         rows += (
             f"<tr><td {label}>&sigma; (rotational)</td><td {value}>"
@@ -935,6 +955,7 @@ def format_freq_result(r: Any) -> str:
             symmetry_group=getattr(_thermo, "symmetry_group", None),
             symmetry_overridden=bool(getattr(_thermo, "symmetry_overridden", False)),
             symmetry_number_detected=getattr(_thermo, "symmetry_number_detected", None),
+            symmetry_group_nearly=getattr(_thermo, "symmetry_group_nearly", None),
         )
     return (
         _result_card_open()
@@ -1872,6 +1893,7 @@ def format_past_result(data: dict[str, Any], result_dir: Optional[Path] = None) 
                 symmetry_group=_thermo.get("symmetry_group"),
                 symmetry_overridden=bool(_thermo.get("symmetry_overridden")),
                 symmetry_number_detected=_thermo.get("symmetry_number_detected"),
+                symmetry_group_nearly=_thermo.get("symmetry_group_nearly"),
             )
 
     # Reorganization-energy channels. This is the reported bug: the

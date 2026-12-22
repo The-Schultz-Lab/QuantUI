@@ -461,6 +461,23 @@ class TestEveryPaletteMeetsAA:
         assert _ratio(theme.PAGE_BG, theme.ACCENT_SUCCESS) >= TEXT_AA
 
 
+class TestHotPinkWarningColour:
+    """UXP2.24: "Yellow button with hot pink colour scheme is not pretty"."""
+
+    def test_warning_is_orange_not_the_shared_amber(self):
+        p = theme.get_palette("Hot Pink")
+        assert p.accent_warning == "#fb923c"
+        assert p.accent_warning != theme.get_palette("Dark").accent_warning
+
+    def test_warning_stays_distinct_from_error(self):
+        # Warning buttons (Stop, Cancel, Clear) must not read as danger.
+        p = theme.get_palette("Hot Pink")
+        assert p.accent_warning.lower() != p.accent_error.lower()
+        r, g, _ = _hex_rgb(p.accent_warning)
+        er, eg, _ = _hex_rgb(p.accent_error)
+        assert g - eg > 20, "warning should be clearly more orange than error red"
+
+
 class TestFocusAndDisabledChrome:
     def test_theme_block_has_one_focus_visible_rule(self):
         css = theme.focus_ring_css()

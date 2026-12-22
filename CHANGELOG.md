@@ -7,8 +7,32 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-22
+
 ### Changed
 
+- **Hot Pink theme: warning colour is orange.** Warning-style buttons
+  (Stop, Revert, Clear, Cancel, Cancel job, Reject, Switch basis) and
+  warning text used the same amber yellow as the other dark themes, which
+  clashed with the pink. Hot Pink now uses orange `#fb923c` (7.05:1 on its
+  panel). Other themes are unchanged.
+- **wB97X-D is now wB97X-D3(BJ).** The hand-coded Chai–Head-Gordon dispersion
+  term is gone; the method menu, batch requests and exported scripts use
+  PySCF's own wB97X-D3(BJ) (Najibi and Goerigk 2018), which matches PySCF's
+  `wb97x-d3bj` to 1e-8 Eh. A batch request that still names wB97X-D is
+  refused with the new name. Gaussian `.gjf` export refuses it (Gaussian has
+  no built-in equivalent).
+- **Batch submit refuses an unknown basis set or option** (`quantui submit`
+  and `quantui-batch`), with a "did you mean" suggestion; `--force` submits
+  anyway with a warning (PySCF knows many basis sets QuantUI does not list).
+  An unknown method gets the same suggestion.
+- **IR panel suggests a scale factor.** The note under the IR spectrum names
+  NIST CCCBDB's precomputed vibrational scaling factor for the result's
+  method and basis (e.g. 0.960 for B3LYP/6-31G*), with its source. The box
+  stays at 1.000 until you enter it.
+- **Thermochemistry notes a near-higher point group.** When the geometry is
+  a higher point group only within 0.05 Å and that group's σ differs, the σ
+  row says so and points to the σ override. σ itself is unchanged.
 - **Fewer silent failures (audit LEAD-1).** 18 modules (History, Analysis,
   exports, XYZ input, results storage, PubChem, logging helpers, …) no
   longer swallow errors silently: each handler now catches only the error
@@ -29,6 +53,18 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- **GPU Geometry Opt keeps its final-step orbitals.** On a GPU the final
+  step's orbitals, Mulliken charges and dipole came back empty because they
+  were CuPy arrays; they are now copied to the host first.
+- **An interrupted optimization resumes.** The optimizer's restart file
+  (`opt.restart`) is written atomically, and a resume with an unreadable one
+  continues from the last saved geometry with a fresh Hessian instead of
+  failing.
+- **IR intensities and Raman activities retry a failed displaced SCF once**
+  (0.5 Eh level shift, up to 300 cycles, then polished without the shift)
+  before the property is dropped; the warning says the retry was tried.
+- **The spin helper accepts Hg(+1)**, a d10s1 doublet (it reported "d11"),
+  with a note that mercury(I) is normally the Hg₂²⁺ dimer.
 - Release automation: a release waiting for its PyPI approval no longer
   causes the next merged version's run to cancel a run queued behind it
   (runs now queue per commit instead of in one shared group). This is how the

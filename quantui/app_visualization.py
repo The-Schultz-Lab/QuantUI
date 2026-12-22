@@ -836,6 +836,11 @@ def show_ir_spectrum(app: Any, freq_result: Any) -> bool:
 
     app._last_ir_freqs = freqs
     app._last_ir_ints = ints
+    # For the CCCBDB scale-factor suggestion (wire_ir_controls).
+    app._last_ir_method_basis = (
+        getattr(freq_result, "method", None),
+        getattr(freq_result, "basis", None),
+    )
     irreps = freq_mode_irreps(freq_result)
     app._last_ir_labels = irreps.labels if irreps is not None else None
 
@@ -861,6 +866,12 @@ def wire_ir_controls(app: Any) -> None:
     scale_fi = getattr(app, "_ir_scale_fi", None)
     if scale_fi is not None:
         scale_fi.value = 1.0
+    hint = getattr(app, "_ir_scale_hint", None)
+    if hint is not None:
+        from quantui.ir_scale_factors import scale_hint_html
+
+        method, basis = getattr(app, "_last_ir_method_basis", (None, None))
+        hint.value = scale_hint_html(method, basis, color=_theme.css.TEXT_SECONDARY)
 
 
 def ir_display_options(app: Any) -> tuple[float, str, str]:
@@ -4902,6 +4913,7 @@ def _thermo_from_saved(saved: Any) -> Any:
         "Cp_jmolk",
         "symmetry_number",
         "symmetry_group",
+        "symmetry_group_nearly",
         "symmetry_number_detected",
         "temperature_k",
     )
@@ -5029,6 +5041,7 @@ def thermo_table_html(td: Any, energy_hartree: float) -> str:
             getattr(td, "symmetry_group", None),
             bool(getattr(td, "symmetry_overridden", False)),
             getattr(td, "symmetry_number_detected", None),
+            getattr(td, "symmetry_group_nearly", None),
         )
         rows.append(
             _row("Rotational symmetry number σ", str(td.symmetry_number), _sigma_note)
