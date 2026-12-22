@@ -387,3 +387,64 @@ class TestBatch:
         )
         with pytest.raises(ValueError, match="whole number"):
             worker._run_frequency(request, tmp_path, None)
+
+
+class TestNearlyHigherGroupHint:
+    """DEC-038: a geometry that is nearly a higher group says so on the card."""
+
+    @staticmethod
+    def _distorted_benzene():
+        from tests.test_thermo_symmetry_number import BENZENE
+
+        atoms, coords = BENZENE
+        c = np.asarray(coords, dtype=float)
+        for i in range(6):  # alternate C atoms in/out by 0.03 Å: D3h, nearly D6h
+            c[i] *= 1.0 + (0.03 if i % 2 else -0.03) / np.linalg.norm(c[i])
+        return atoms, c.tolist()
+
+    def test_thermo_records_the_nearly_group(self):
+        from quantui.freq_calc import compute_thermochemistry
+
+        atoms, coords = self._distorted_benzene()
+        td = compute_thermochemistry(
+            atoms,
+            coords,
+            energy_hartree=-230.0,
+            frequencies_cm1=[400.0 + 100.0 * i for i in range(30)],
+        )
+        assert td.symmetry_group == "D3h"
+        assert td.symmetry_number == 6
+        assert td.symmetry_group_nearly == "D6h"
+
+    def test_exact_geometry_has_no_hint(self):
+        from quantui.freq_calc import compute_thermochemistry
+        from tests.test_thermo_symmetry_number import _library_benzene
+
+        atoms, coords = _library_benzene()
+        td = compute_thermochemistry(
+            atoms,
+            coords,
+            energy_hartree=-230.0,
+            frequencies_cm1=[400.0 + 100.0 * i for i in range(30)],
+        )
+        assert td.symmetry_group_nearly is None
+
+    def test_note_points_at_the_override(self):
+        from quantui.app_formatters import symmetry_number_note
+
+        note = symmetry_number_note("D3h", nearly="D6h")
+        assert "nearly" in note and "&sigma; = 12" in note
+        assert "Symmetry number" in note
+        # Once the user has set sigma, the hint is not repeated.
+        set_note = symmetry_number_note("D3h", True, 6, nearly="D6h")
+        assert "nearly" not in set_note and "set by you" in set_note
+
+    def test_override_keeps_the_field(self):
+        td = dataclasses_replace(_thermo(), symmetry_group_nearly="D6h")
+        assert apply_symmetry_number(td, 12).symmetry_group_nearly == "D6h"
+
+
+def dataclasses_replace(obj, **kw):
+    import dataclasses
+
+    return dataclasses.replace(obj, **kw)

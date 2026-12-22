@@ -96,6 +96,10 @@ class ThermoData:
     # detected; symmetry_number_detected then keeps the detected value.
     symmetry_overridden: bool = False
     symmetry_number_detected: Optional[int] = None
+    # Higher point group the geometry nearly has (within the loose 0.05 Å
+    # tolerance) when that would change sigma; shown as a hint pointing at
+    # the sigma override (DEC-038). None when there is no such group.
+    symmetry_group_nearly: Optional[str] = None
 
 
 # Molar gas constant in J/(mol·K) (CODATA 2018), for the sigma override.
@@ -222,6 +226,7 @@ def _run_thermo(
     sigma_raw = _first("sym_number")
     sigma = int(round(_thermo_value(sigma_raw))) if sigma_raw is not None else None
     sigma_group: Optional[str] = None
+    sigma_nearly: Optional[str] = None
     if sigma is not None:
         pg = None
         try:
@@ -244,6 +249,8 @@ def _run_thermo(
                 s_eh -= kb_eh * math.log(new_sigma / sigma)
                 sigma = new_sigma
             sigma_group = pg.group
+            if pg.loose_group and rotational_symmetry_number(pg.loose_group) != sigma:
+                sigma_nearly = pg.loose_group
     return ThermoData(
         zpve_hartree=_thermo_value(z_raw) if z_raw is not None else fallback_zpve,
         H_hartree=h,
@@ -256,6 +263,7 @@ def _run_thermo(
         Cp_jmolk=_jmolk("Cp_tot"),
         symmetry_number=sigma,
         symmetry_group=sigma_group,
+        symmetry_group_nearly=sigma_nearly,
     )
 
 

@@ -4902,6 +4902,7 @@ def _thermo_from_saved(saved: Any) -> Any:
         "Cp_jmolk",
         "symmetry_number",
         "symmetry_group",
+        "symmetry_group_nearly",
         "symmetry_number_detected",
         "temperature_k",
     )
@@ -5029,6 +5030,7 @@ def thermo_table_html(td: Any, energy_hartree: float) -> str:
             getattr(td, "symmetry_group", None),
             bool(getattr(td, "symmetry_overridden", False)),
             getattr(td, "symmetry_number_detected", None),
+            getattr(td, "symmetry_group_nearly", None),
         )
         rows.append(
             _row("Rotational symmetry number σ", str(td.symmetry_number), _sigma_note)
