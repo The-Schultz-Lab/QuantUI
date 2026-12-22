@@ -204,9 +204,15 @@ def run_pw(
     return text
 
 
-#: pw.x errors from the Davidson solver's dense subspace step (overlap matrix
-#: not positive definite), which conjugate-gradient diagonalization avoids.
-_DIAG_FAILURES = ("cdiaghg", "rdiaghg", "S matrix not positive definite")
+#: pw.x errors from the Davidson solver — its dense subspace step (overlap
+#: matrix not positive definite) or unconverged bands in a non-self-consistent
+#: step — which conjugate-gradient diagonalization usually avoids.
+_DIAG_FAILURES = (
+    "cdiaghg",
+    "rdiaghg",
+    "S matrix not positive definite",
+    "too many bands are not converged",
+)
 
 
 def _run_step(
@@ -283,11 +289,15 @@ def run_qe(
     stream: Optional[IO[str]] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
     timeout_s: Optional[float] = None,
+    keep_scratch: bool = True,
 ) -> PeriodicResult:
     """Run a periodic PBE calculation with pw.x and collect the results.
 
     *calc_type* is ``single_point`` (SCF), ``band_structure`` (SCF + band
     path), ``dos`` (SCF + dense-grid DOS) or ``bands_dos`` (all three).
+    ``keep_scratch=False`` deletes pw.x's ``tmp/`` folder (wavefunctions and
+    charge density, the bulk of the disk use) once the run has finished; the
+    inputs, logs, XML copies and ``result.json`` stay.
     """
     if calc_type not in PERIODIC_CALC_STEPS:
         raise ValueError(
@@ -491,6 +501,8 @@ def run_qe(
         warnings=warnings,
     )
     result.save_json(wd / "result.json")
+    if not keep_scratch:
+        shutil.rmtree(wd / "tmp", ignore_errors=True)
     _note(stream, "\n" + "\n".join(result.summary_lines()))
     return result
 

@@ -54,7 +54,7 @@ class TestCrystal:
             cell=[(4, 0, 0), (0, 4, 0), (0, 0, 4)],
         )
         assert c.get_formula() == "Cl2Na2"
-        assert c.get_reduced_formula() == "ClNa"
+        assert c.get_reduced_formula() == "NaCl"
         assert c.elements == ["Na", "Cl"]
 
     @pytest.mark.parametrize(

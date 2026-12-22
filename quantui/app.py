@@ -2564,6 +2564,7 @@ class QuantUIApp:
         self._build_molecule_section()
         self._build_calc_setup()
         self._build_run_section()
+        self._build_periodic_tab()
         self._build_results_section()
         self._build_history_section()
         self._build_compare_section()
@@ -2652,6 +2653,9 @@ class QuantUIApp:
             self._refresh_file_browser()
         if self._is_tab(new, "results"):
             _bld_refresh_results_empty_state(self)
+        periodic: Any = getattr(self, "_periodic", None)
+        if periodic is not None and self._is_tab(new, "crystals"):
+            periodic.on_shown()
         # The GPU badge is filled in by a background probe; when it finishes
         # before the browser's widgets connect (instantly, without gpu4pyscf)
         # the update is lost and the row says "checking…" forever. Re-send it.
@@ -3063,6 +3067,16 @@ class QuantUIApp:
     def _build_help_section(self) -> None:
         _bld_build_help_section(self, layout_fn=_layout)
 
+    def _build_periodic_tab(self) -> None:
+        """Crystals tab (Quantum ESPRESSO, M-QE); not built in viewer mode."""
+        if getattr(self, "_viewer_mode", False):
+            self._periodic = None
+            self.periodic_tab_panel = None
+            return
+        from quantui.app_periodic import build_periodic_tab
+
+        build_periodic_tab(self, layout_fn=_layout)
+
     def _build_issue_widgets(self) -> None:
         _bld_build_issue_widgets(self, layout_fn=_layout)
 
@@ -3074,6 +3088,8 @@ class QuantUIApp:
         order = ["calculate"]
         if _slurm_jobs_tab_visible(self):
             order.append("slurm_jobs")
+        if getattr(self, "periodic_tab_panel", None) is not None:
+            order.append("crystals")
         order.extend(["results", "analysis", "history", "compare", "files", "settings"])
         return order
 
@@ -3090,6 +3106,7 @@ class QuantUIApp:
         panels = {
             "calculate": self._calculate_tab_panel,
             "slurm_jobs": self.slurm_jobs_tab_panel,
+            "crystals": self.periodic_tab_panel,
             "results": self.results_tab_panel,
             "analysis": self.analysis_tab_panel,
             "history": self.history_panel,
@@ -3115,6 +3132,7 @@ class QuantUIApp:
         title_map = {
             "calculate": "Calculate",
             "slurm_jobs": "Cluster Jobs",
+            "crystals": "Crystals",
             "results": "Results",
             "analysis": "Analysis",
             "history": "History",

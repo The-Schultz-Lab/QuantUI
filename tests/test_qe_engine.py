@@ -149,8 +149,9 @@ class TestWorkflowWithFakePw:
         assert r.bands is None and r.dos is None
         assert any("did not converge" in w for w in r.warnings)
 
-    def test_davidson_failure_retries_with_cg(self, fake_qe):
-        write_fake_pw(fake_qe / "bin", mode="diagfail")
+    @pytest.mark.parametrize("mode", ["diagfail", "notconv"])
+    def test_davidson_failure_retries_with_cg(self, fake_qe, mode):
+        write_fake_pw(fake_qe / "bin", mode=mode)
         r = run_qe(
             build_crystal("Si"),
             "bands_dos",

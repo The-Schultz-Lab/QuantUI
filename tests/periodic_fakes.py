@@ -128,10 +128,14 @@ if mode == "error":
     print("     file Xx.UPF not found")
     print(" %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%")
     sys.exit(1)
-if mode == "diagfail" and "calculation = 'scf'" not in inp and "'cg'" not in inp:
+if mode in ("diagfail", "notconv") and "calculation = 'scf'" not in inp and "'cg'" not in inp:
     print(" %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%")
-    print("     Error in routine cdiaghg (32):")
-    print("     S matrix not positive definite")
+    if mode == "diagfail":
+        print("     Error in routine cdiaghg (32):")
+        print("     S matrix not positive definite")
+    else:
+        print("     Error in routine c_bands (1):")
+        print("     too many bands are not converged")
     print(" %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%")
     sys.exit(1)
 if mode == "hang":
@@ -162,7 +166,8 @@ def write_fake_pw(directory: Path, mode: str = "ok") -> Path:
     """Write an executable fake ``pw.x`` into *directory*; return its path.
 
     *mode*: ``ok``, ``error`` (pw.x error box, exit 1), ``unconverged``,
-    ``diagfail`` (Davidson error in the bands/nscf steps unless CG is set) or
+    ``diagfail`` / ``notconv`` (Davidson errors in the bands/nscf steps
+    unless CG is set) or
     ``hang`` (sleeps, for cancellation tests).
     """
     directory.mkdir(parents=True, exist_ok=True)

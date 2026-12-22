@@ -3,8 +3,7 @@
 QuantUI can run **periodic plane-wave DFT** on crystals with
 [Quantum ESPRESSO](https://www.quantum-espresso.org/) (`pw.x`): the SCF total
 energy, the **band structure** along the standard high-symmetry path, and the
-**density of states**. This first version is a Python API; the app's crystal
-input and Bands/DOS panels come next.
+**density of states**, from the app's **Crystals** tab or from Python.
 
 ## Install
 
@@ -25,7 +24,23 @@ QuantUI finds `pw.x` on `PATH` and the pseudopotentials in
 | `QUANTUI_PSEUDO_DIR` | A folder of UPF pseudopotential files |
 | `QUANTUI_DISABLE_QE` | Set to `1` to hide the engine |
 
-## Run
+## In the app
+
+Open the **Crystals** tab (after Calculate):
+
+1. Pick a crystal from the library, or upload a CIF, POSCAR/CONTCAR, XSF,
+   extended XYZ or pw.x input file. The unit cell is drawn in 3D.
+2. Choose **Band structure + DOS**, **Band structure**, **Density of states** or
+   **Energy only**, a k-point quality (Quick, Standard, Fine), spin
+   polarization (on for magnetic library crystals) and MPI processes.
+3. Press **Run**. The pw.x log streams below; **Stop** ends the run.
+
+The results show the energy, Fermi level and band gap with the band structure
+and DOS plot. Each run is saved under `results/crystals/` (inputs, outputs,
+XML and `result.json`; the large wavefunction files are deleted) and can be
+reopened from **Previous runs**. Crystal runs are not in History yet.
+
+## From Python
 
 ```python
 from quantui.periodic import build_crystal, load_crystal, run_qe
@@ -82,4 +97,5 @@ XSF, extended XYZ with a lattice, and pw.x input.
 ## Limits of this preview
 
 Neutral cells, PBE only, no geometry or cell relaxation, no projected DOS,
-no spin–orbit coupling, and no app panels yet.
+no spin–orbit coupling; crystal runs are not in History, Compare or batch
+jobs yet.

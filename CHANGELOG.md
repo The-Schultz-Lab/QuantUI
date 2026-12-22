@@ -19,7 +19,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   Pseudopotentials and cutoffs follow SSSP 1.1.2 PBE efficiency; QuantUI
   ships the table, not the files (`conda install -c conda-forge qe sssp`).
   The engine registers as `qe` when `pw.x` is found and is used only for
-  structures with a unit cell. API only in this release; app panels follow.
+  structures with a unit cell.
+- **Crystals tab.** A new root tab after Calculate: pick a library crystal
+  or upload a structure file (3D unit-cell view), choose band structure /
+  DOS / energy, a k-point quality (Quick, Standard, Fine), spin and MPI
+  processes, and Run with a live pw.x log and Stop. Results show the energy,
+  Fermi level, band gap and the band structure + DOS plot; runs are saved
+  under `results/crystals/` and can be reopened. Shows install guidance when
+  Quantum ESPRESSO is missing. Help topic "Crystals".
 
 ## [0.15.1] - 2026-12-22
 

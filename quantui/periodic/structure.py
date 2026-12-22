@@ -149,13 +149,14 @@ class Crystal:
         return "".join(f"{s}{counts[s] if counts[s] > 1 else ''}" for s in order)
 
     def get_reduced_formula(self) -> str:
-        """Formula divided by the greatest common count (``NaCl``)."""
+        """Formula divided by the greatest common count, elements in the order
+        they first appear (``NaCl``, ``GaAs``)."""
         counts = Counter(self.symbols)
         g = 0
         for n in counts.values():
             g = math.gcd(g, n)
         g = max(g, 1)
-        order = sorted(counts)
+        order = self.elements
         return "".join(
             f"{s}{counts[s] // g if counts[s] // g > 1 else ''}" for s in order
         )

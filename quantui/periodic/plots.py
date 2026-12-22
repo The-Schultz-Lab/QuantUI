@@ -16,6 +16,7 @@ from quantui.theme import PLOT_DATA_COLORS, plot_chrome
 
 from .analysis import DensityOfStates
 from .results import BandStructure, PeriodicResult
+from .structure import Crystal
 
 DEFAULT_WINDOW_EV: Tuple[float, float] = (-12.0, 8.0)
 _SPIN_COLORS = (PLOT_DATA_COLORS["blue"], PLOT_DATA_COLORS["red"])
@@ -149,8 +150,25 @@ def plot_bands_dos(
     if result.dos is not None:
         for tr in _dos_traces(result.dos, e_ref, show_legend=result.bands is None):
             fig.add_trace(tr, row=1, col=col)
+        # Scale to the peaks inside the energy window: semicore d states
+        # (Ga 3d at ≈ −15 eV) would otherwise flatten the valence DOS.
+        lo, hi = window_ev
+        peak = max(
+            (
+                v
+                for curve in result.dos.dos
+                for e, v in zip(result.dos.energies_ev, curve)
+                if lo <= e - e_ref <= hi
+            ),
+            default=0.0,
+        )
+        x_range = None
+        if peak > 0:
+            left = -1.1 * peak if result.dos.spin_polarized else 0.0
+            x_range = [left, 1.1 * peak]
         fig.update_xaxes(
             title_text="DOS (states/eV)",
+            range=x_range,
             showgrid=False,
             zeroline=True,
             zerolinecolor=chrome["axis_line_color"],
@@ -205,5 +223,100 @@ def plot_bands_dos(
         plot_bgcolor=chrome["plot_bgcolor"],
         legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="right", x=1.0),
         hovermode="closest",
+    )
+    return fig
+
+
+def _atom_color(symbol: str) -> str:
+    try:
+        from ase.data import atomic_numbers
+        from ase.data.colors import jmol_colors
+
+        r, g, b = (int(255 * c) for c in jmol_colors[atomic_numbers[symbol]])
+        return f"rgb({r},{g},{b})"
+    except Exception:  # noqa: BLE001 — colour is cosmetic
+        return PLOT_DATA_COLORS["grey"]
+
+
+def plot_crystal(crystal: Crystal, *, height: int = 360) -> go.Figure:
+    """3D view of the unit cell: atoms as spheres, cell edges as lines.
+
+    Atoms on a face, edge or corner are repeated on the opposite side so a
+    cubic or fcc cell looks complete, as in a textbook drawing.
+    """
+    import itertools
+
+    chrome = plot_chrome()
+    a, b, c = crystal.cell
+    corners = {}
+    for i, j, k in itertools.product((0, 1), repeat=3):
+        corners[(i, j, k)] = tuple(i * a[n] + j * b[n] + k * c[n] for n in range(3))
+    ex: List[Optional[float]] = []
+    ey: List[Optional[float]] = []
+    ez: List[Optional[float]] = []
+    for p0, p1 in itertools.combinations(corners, 2):
+        if sum(abs(x - y) for x, y in zip(p0, p1)) == 1:  # cube edge
+            for p in (corners[p0], corners[p1]):
+                ex.append(p[0])
+                ey.append(p[1])
+                ez.append(p[2])
+            ex.append(None)
+            ey.append(None)
+            ez.append(None)
+    traces: List[go.Scatter3d] = [
+        go.Scatter3d(
+            x=ex,
+            y=ey,
+            z=ez,
+            mode="lines",
+            line=dict(color=chrome["axis_line_color"], width=3),
+            hoverinfo="skip",
+            showlegend=False,
+        )
+    ]
+    tol = 1e-4
+    by_el: dict = {}
+    for sym, f in zip(crystal.symbols, crystal.scaled_positions()):
+        wrapped = [x % 1.0 for x in f]
+        f = (
+            0.0 if abs(wrapped[0] - 1.0) < tol else wrapped[0],
+            0.0 if abs(wrapped[1] - 1.0) < tol else wrapped[1],
+            0.0 if abs(wrapped[2] - 1.0) < tol else wrapped[2],
+        )
+        shifts = [[0, 1] if abs(x) < tol else [0] for x in f]  # repeat boundary atoms
+        for s in itertools.product(*shifts):
+            g = [f[n] + s[n] for n in range(3)]
+            pos = [g[0] * a[n] + g[1] * b[n] + g[2] * c[n] for n in range(3)]
+            by_el.setdefault(sym, []).append(pos)
+    for sym, pts in by_el.items():
+        traces.append(
+            go.Scatter3d(
+                x=[p[0] for p in pts],
+                y=[p[1] for p in pts],
+                z=[p[2] for p in pts],
+                mode="markers",
+                marker=dict(
+                    size=11,
+                    color=_atom_color(sym),
+                    line=dict(color="#333333", width=1),
+                ),
+                name=sym,
+                hovertemplate=sym + " (%{x:.2f}, %{y:.2f}, %{z:.2f}) Å<extra></extra>",
+            )
+        )
+    fig = go.Figure(data=traces)
+    axis = dict(visible=False)
+    fig.update_layout(
+        scene=dict(
+            xaxis=axis,
+            yaxis=axis,
+            zaxis=axis,
+            aspectmode="data",
+            camera=dict(eye=dict(x=1.7, y=0.9, z=0.7)),
+        ),
+        height=height,
+        margin=dict(l=0, r=0, t=10, b=0),
+        legend=dict(orientation="h", y=0.02),
+        paper_bgcolor=chrome["plot_bgcolor"],
     )
     return fig

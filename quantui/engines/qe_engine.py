@@ -48,6 +48,7 @@ _PASSTHROUGH_OPTIONS = (
     "conv_thr",
     "dos_sigma_ev",
     "timeout_s",
+    "keep_scratch",
 )
 
 
