@@ -734,8 +734,11 @@ def _hot_pink_palette() -> ThemePalette:
         accent_success="#4ade80",
         accent_success_bg="#1a3320",
         accent_success_alt="#22c55e",
-        accent_warning="#fbbf24",
-        accent_warning_light="#fcd34d",
+        # Orange, not the amber #fbbf24 of the other dark palettes: yellow
+        # warning buttons clashed with the pink (UXP2.24). 7.05:1 on bg_panel,
+        # 8.63:1 for page_bg text on it.
+        accent_warning="#fb923c",
+        accent_warning_light="#fdba74",
         accent_info="#38bdf8",
         accent_purple="#e879f9",
         accent_teal="#2dd4bf",
