@@ -19,7 +19,14 @@ from .library import CRYSTAL_LIBRARY, build_crystal, list_crystals
 from .pseudo import PseudoError, choose_pseudopotentials, find_pseudo_dir
 from .results import BandStructure, PeriodicResult
 from .structure import Crystal, CrystalError, load_crystal
-from .workflow import PERIODIC_CALC_STEPS, PwRunError, pw_command, run_qe
+from .workflow import (
+    PERIODIC_CALC_STEPS,
+    PwRunError,
+    default_mpi_procs,
+    mpi_launcher,
+    pw_command,
+    run_qe,
+)
 
 __all__ = [
     "BandGap",
@@ -42,6 +49,8 @@ __all__ = [
     "kgrid_from_spacing",
     "list_crystals",
     "load_crystal",
+    "default_mpi_procs",
+    "mpi_launcher",
     "pw_command",
     "run_qe",
 ]

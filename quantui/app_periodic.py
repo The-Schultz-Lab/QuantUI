@@ -29,6 +29,8 @@ from quantui.config import (
     PERIODIC_RESULTS_SUBDIR,
     PERIODIC_UPLOAD_ACCEPT,
 )
+from quantui.freq_ir_workers import available_cpu_count
+from quantui.periodic.workflow import default_mpi_procs
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +59,11 @@ class _LogStream:
         pass
 
 
+#: Set by a site to say where Quantum ESPRESSO is offered when this
+#: installation has no pw.x (``quantui.def`` points to ``quantui-qe.sif``).
+QE_HINT_ENV = "QUANTUI_QE_HINT"
+
+
 def qe_status() -> Tuple[bool, str]:
     """``(ready, html)``: whether pw.x and pseudopotentials were found."""
     from quantui.periodic.pseudo import PseudoError, find_pseudo_dir
@@ -66,6 +73,15 @@ def qe_status() -> Tuple[bool, str]:
         return False, "Quantum ESPRESSO is turned off on this system."
     cmd = pw_command()
     if cmd is None:
+        hint = os.environ.get(QE_HINT_ENV, "").strip()
+        if hint:
+            # A site (e.g. the NCShare molecular image, DEC-040) says where
+            # QE is offered instead; that beats a conda line that would not
+            # work inside a read-only container.
+            return False, (
+                "<b>Quantum ESPRESSO is not in this installation.</b> "
+                f"{html.escape(hint)} You can still browse the crystal library."
+            )
         return False, (
             "<b>Quantum ESPRESSO is not installed.</b> Install it with "
             "<code>conda install -c conda-forge qe sssp</code> (Linux, macOS or "
@@ -154,9 +170,11 @@ class PeriodicTab:
         self.spin_cb = widgets.Checkbox(
             value=False, description="Spin-polarized (magnetic)", indent=False
         )
-        ncpu = max(1, os.cpu_count() or 1)
+        # Start at the session's cores (Slurm allocation / CPU affinity);
+        # the user can lower it. 1 when there is no mpirun (DEC-040, QE.8d).
+        ncpu = max(1, available_cpu_count())
         self.mpi_int = widgets.BoundedIntText(
-            value=1,
+            value=min(ncpu, default_mpi_procs()) if ready else 1,
             min=1,
             max=ncpu,
             description="MPI procs",

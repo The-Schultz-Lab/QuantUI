@@ -27,6 +27,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   Fermi level, band gap and the band structure + DOS plot; runs are saved
   under `results/crystals/` and can be reopened. Shows install guidance when
   Quantum ESPRESSO is missing. Help topic "Crystals".
+- **QuantUI + Quantum ESPRESSO Apptainer image** (`apptainer/quantui-qe.def`,
+  `build-qe.sh`): a layer on `quantui.sif` that adds pw.x, Open MPI 5 and
+  SSSP in their own env. `quantui.sif` stays QE-free, and its Crystals tab
+  points to the QE image (`QUANTUI_QE_HINT`). pw.x is started with the
+  `mpirun` next to it, and the tab's MPI count starts at the session's cores.
 
 ## [0.15.1] - 2026-12-22
 

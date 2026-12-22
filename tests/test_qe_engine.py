@@ -31,6 +31,8 @@ from quantui.periodic import (  # noqa: E402
     PeriodicResult,
     PwRunError,
     build_crystal,
+    default_mpi_procs,
+    mpi_launcher,
     pw_command,
     run_qe,
 )
@@ -88,6 +90,49 @@ class TestPwCommand:
         cmd = pw_command(mpi_procs=8)  # launcher already given: not doubled
         assert cmd[:3] == ["mpirun", "-np", "2"]
         assert cmd[3].endswith("pw.x")
+
+
+class TestMpiLauncher:
+    @staticmethod
+    def _exe(path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/bin/sh\nexit 0\n")
+        path.chmod(0o755)
+        return path
+
+    def test_sibling_mpirun_beats_path(self, fake_qe, tmp_path, monkeypatch):
+        # QE image: pw.x and its own Open MPI sit off PATH in /opt/qe/bin,
+        # while another mpirun may be on PATH (DEC-040, QE.8b).
+        if sys.platform == "win32":  # pragma: no cover
+            pytest.skip("shebang scripts")
+        other = self._exe(tmp_path / "other" / "mpirun")
+        qe_bin = tmp_path / "qe" / "bin"
+        write_fake_pw(qe_bin)
+        mine = self._exe(qe_bin / "mpirun")
+        monkeypatch.setenv("PATH", str(other.parent))
+        monkeypatch.setenv("QUANTUI_PW_COMMAND", str(qe_bin / "pw.x"))
+        assert mpi_launcher(str(qe_bin / "pw.x")) == str(mine)
+        cmd = pw_command(mpi_procs=2)
+        assert cmd[0] == str(mine) and cmd[1:3] == ["-np", "2"]
+
+    def test_falls_back_to_path(self, fake_qe):
+        if sys.platform == "win32":  # pragma: no cover
+            pytest.skip("shebang scripts")
+        on_path = self._exe(fake_qe / "bin" / "mpirun")
+        assert mpi_launcher("/nowhere/pw.x") == str(on_path)
+        assert mpi_launcher(None) == str(on_path)
+
+    def test_default_procs(self, fake_qe, monkeypatch):
+        monkeypatch.setenv("SLURM_CPUS_PER_TASK", "6")
+        assert default_mpi_procs() == 1  # no mpirun: serial
+        self._exe(fake_qe / "bin" / "mpirun")
+        assert default_mpi_procs() == 6
+        assert default_mpi_procs(["srun", "pw.x"]) == 6
+
+    def test_default_procs_without_pw(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PATH", str(tmp_path))
+        monkeypatch.delenv("QUANTUI_PW_COMMAND", raising=False)
+        assert default_mpi_procs() == 1
 
 
 class TestWorkflowWithFakePw:

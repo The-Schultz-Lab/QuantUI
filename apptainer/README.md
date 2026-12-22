@@ -22,6 +22,8 @@ air-gapped or restricted-network classroom.
 | `build.sh` | Build script with clean/test/fakeroot options |
 | `quantui-gpu.def` | **GPU image** definition (CUDA 12.x + gpu4pyscf) |
 | `build-gpu.sh` | GPU build script (`--clean`, `--test`, `--fakeroot`) |
+| `quantui-qe.def` | **QuantUI + Quantum ESPRESSO** layer on `quantui.sif` (pw.x, Open MPI, SSSP) |
+| `build-qe.sh` | QE image build script (`--clean`, `--test`, `--fakeroot`); needs `quantui.sif` first |
 | `verify-gpu.sh` | Seven-step (0–6) check that a GPU image really reaches the GPU |
 | `_build_env.sh` | Shared build-scratch setup sourced by both build scripts (moves scratch off a small `/tmp`) |
 | `slurm/quantui-gpu-test.sbatch` | Batch template for verifying on a cluster |
@@ -36,6 +38,12 @@ the "run QuantUI without a cluster" image students copy to a laptop.
 every layer (CUDA base image, all-pip install, no Voilà default). Both install
 the working tree they are built from. Merging them would ship a multi-GB CUDA
 stack to students who will never have a GPU. See [GPU image](#gpu-image) below.
+
+**Plus a Quantum ESPRESSO layer.** `quantui-qe.def` builds `quantui-qe.sif`
+*on top of* `quantui.sif`, adding pw.x for the Crystals tab. `quantui.sif`
+itself has no QE: it stays the one image for the molecular engines, and its
+Crystals tab says to pick the QE image instead. See
+[Quantum ESPRESSO image](#quantum-espresso-image) below.
 
 **CPU image environment defaults** (set in `quantui.def` `%environment`):
 
@@ -392,6 +400,9 @@ git pull origin main
 
 # Rebuild (overwrites existing .sif) and verify
 bash apptainer/build.sh --clean --test
+
+# Then the QE layer, which otherwise keeps the old app code
+bash apptainer/build-qe.sh --clean --test
 ```
 
 ---
@@ -488,6 +499,52 @@ the git commit and push so the version is traceable:
 git tag v0.3.0
 git push origin v0.3.0
 ```
+
+---
+
+## Quantum ESPRESSO image
+
+`quantui-qe.sif` = `quantui.sif` + Quantum ESPRESSO 7.5 (`pw.x`), Open MPI 5
+and the SSSP 1.1.2 efficiency pseudopotentials, from conda-forge, in their own
+env at `/opt/qe` (DEC-040). Everything else, including `%runscript`, comes from
+`quantui.sif`, so it starts the same way.
+
+**Why a layer, not a QE-only image.** A site such as NCShare starts a session
+from one `.sif`, and there is no Apptainer inside a container, so the app and
+`pw.x` must be in the same image. Keeping QE out of `quantui.sif` keeps that
+image's size and its PySCF env unchanged, and a QE update only rebuilds the
+layer.
+
+```bash
+bash apptainer/build.sh            # the molecular image, if not built yet
+bash apptainer/build-qe.sh --test  # the QE layer + Si/Al pw.x tests
+```
+
+| | `quantui.sif` | `quantui-qe.sif` |
+| --- | --- | --- |
+| Engines | PySCF, xtb, PyFock … | the same + Quantum ESPRESSO |
+| Extra size | — | QE env ≈ 1 GB unpacked; ≈ 0.4 GB more in the `.sif` (estimate) |
+| Rebuild after a QuantUI change | yes | yes, after `quantui.sif` |
+| Rebuild after a QE change | no | yes (only the QE env is solved) |
+
+How QuantUI finds QE in the image (`%environment`, all overridable):
+
+| Variable | Value |
+| --- | --- |
+| `QUANTUI_PW_COMMAND` | `/opt/qe/bin/pw.x` (not on `PATH`, so QE's tools never shadow the app's) |
+| `QUANTUI_PSEUDO_DIR` | `/opt/qe/share/sssp/efficiency` |
+| `OMPI_MCA_btl_sm_single_copy_mechanism` | `none`: shared-memory copy without ptrace, which containers lack |
+| `PRTE_MCA_rmaps_default_mapping_policy` | `:oversubscribe`: Slurm may count hardware threads where Open MPI counts cores |
+
+The Crystals tab starts pw.x with the `mpirun` next to it,
+`/opt/qe/bin/mpirun -np N`, on one node. `N` starts at the session's cores
+(`SLURM_CPUS_PER_TASK`, else the CPU affinity) and can be lowered in the tab.
+In `quantui.sif`, `QUANTUI_QE_HINT` sets the message the Crystals tab shows
+in place of the install line.
+
+On NCShare: copy `quantui-qe.sif` next to `quantui.sif`
+(`/opt/apps/containers/users/`) and ask the operator to list it in the session
+launcher as "QuantUI + Quantum ESPRESSO".
 
 ---
 
