@@ -93,6 +93,11 @@ _PSI4_BASES: Tuple[str, ...] = (
 
 _CALC_TYPES = ("single_point", "geometry_opt", "frequency")
 
+# Files Psi4 writes into the working directory rather than its scratch folder
+# (the timing report, and ccenergy's (T) intermediates). Removed after a run
+# when the run created them, so they do not clutter the student's folder.
+_CWD_LITTER = ("timer.dat", "ijk.dat")
+
 # Psi4 keeps one global state per process; serialize runs.
 _RUN_LOCK = threading.Lock()
 
@@ -483,10 +488,12 @@ class _Psi4Session:
         self.density_fit = False
         self._tmpdir: Optional[tempfile.TemporaryDirectory] = None
         self._tail: Optional[_LogTail] = None
+        self._litter_before: set = set()
 
     def __enter__(self) -> _Psi4Session:
         psi4 = self.psi4
         req = self.request
+        self._litter_before = {f for f in _CWD_LITTER if os.path.exists(f)}
         self._tmpdir = tempfile.TemporaryDirectory(prefix="quantui-psi4-")
         out = os.path.join(self._tmpdir.name, "psi4.out")
         psi4.core.clean()
@@ -533,6 +540,12 @@ class _Psi4Session:
                 pass
             if self._tmpdir is not None:
                 self._tmpdir.cleanup()
+            for name in _CWD_LITTER:
+                if name not in self._litter_before:
+                    try:
+                        os.remove(name)
+                    except OSError:
+                        pass
 
     def banner(self, what: str) -> None:
         req = self.request

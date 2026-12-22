@@ -241,8 +241,8 @@ class TestReport:
 
 def _assert_case_agrees(case_id: str, engine: str = "pyscf") -> None:
     pytest.importorskip("pyscf")
-    if engine == "pyfock":
-        pytest.importorskip("pyfock")
+    if engine in ("pyfock", "psi4"):
+        pytest.importorskip(engine)
     from quantui.xcheck import run_xcheck
 
     report = run_xcheck(ids=[case_id], engine=engine)
@@ -252,9 +252,11 @@ def _assert_case_agrees(case_id: str, engine: str = "pyscf") -> None:
 
 
 @pytest.mark.xcheck
-@pytest.mark.parametrize("case_id", [c.case_id for c in cases_for("quick")])
-def test_quick_case_agrees_with_backend(case_id):
-    _assert_case_agrees(case_id)
+@pytest.mark.parametrize(
+    "case_id,engine", [(c.case_id, c.engines[0]) for c in cases_for("quick")]
+)
+def test_quick_case_agrees_with_backend(case_id, engine):
+    _assert_case_agrees(case_id, engine)
 
 
 @pytest.mark.xcheck
@@ -348,7 +350,15 @@ class TestEngineSelection:
         assert not any("pyfock" in c.engines for c in cases_for("full", engine="pyscf"))
 
     def test_quick_tier_has_no_pyfock_case(self):
-        assert all(c.engines == ("pyscf",) for c in cases_for("quick"))
+        assert not any("pyfock" in c.engines for c in cases_for("quick"))
+
+    def test_psi4_cases_are_psi4_only_and_quick(self):
+        ps = cases_for("quick", engine="psi4")
+        assert ps and all(c.engines == ("psi4",) for c in ps)
+        assert all(c.paths == ("session",) for c in ps)
+        assert not any("psi4" in c.engines for c in cases_for("quick", engine="pyscf"))
+        with pytest.raises(ValueError, match="--engine psi4"):
+            cases_for(ids=["ps-sp-h2o-rhf-631gs"], engine="pyscf")
 
     def test_case_for_another_engine_refused(self):
         with pytest.raises(ValueError, match="--engine pyfock"):

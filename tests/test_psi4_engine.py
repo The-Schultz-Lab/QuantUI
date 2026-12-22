@@ -253,6 +253,11 @@ class TestRealPsi4:
         assert np.asarray(native.mo_energy_hartree).shape[0] == 2
         assert native.spin_square == pytest.approx(0.755, abs=0.01)
 
+    def test_no_files_left_in_working_dir(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        self._run(method="CCSD(T)", basis="STO-3G")
+        assert sorted(p.name for p in tmp_path.iterdir()) == []
+
     def test_geometry_opt(self):
         res, _ = self._run(calc_type="geometry_opt")
         assert res.status == "success", res.error

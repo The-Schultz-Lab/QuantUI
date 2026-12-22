@@ -595,7 +595,7 @@ reason, never as a pass.
 | `--tier quick\|full` | `quick` (default) takes seconds; `full` takes minutes and includes `quick` |
 | `--case ID` | Run one case (repeatable); `--list` shows the ids |
 | `--path worker\|session` | Audit only the batch-worker or the app single-point path |
-| `--engine pyscf\|pyfock` | `pyfock`: single points through PyFock, compared with PySCF |
+| `--engine pyscf\|pyfock\|psi4` | `pyfock` / `psi4`: that engine's app path, compared with PySCF |
 | `--json FILE`, `--markdown FILE` | Write the full report |
 | `--quiet` | No per-case progress lines |
 
@@ -612,6 +612,12 @@ Markdown reports as artifacts.
 optimization, through the app's path) and compares them with PySCF using
 density fitting, which is what PyFock computes. It needs both PyFock and
 PySCF installed.
+
+`--engine psi4` runs the Psi4 cases (water: RHF, B3LYP, UHF doublet and
+CCSD(T) single points and an RHF optimization, through the app's path) and
+compares them with PySCF at the same conventions (exact integrals, spherical
+basis functions). They are in the quick tier; the `Psi4 integration` CI job
+runs them. It needs both Psi4 and PySCF installed.
 
 ### Examples
 
