@@ -240,7 +240,7 @@ try:
                 mf = scf.UHF(mol)
             else:
                 # DFT functional. Route through resolve_xc +
-                # maybe_apply_d3 so wB97X-D / PBE-D3 work mid-optimization.
+                # maybe_apply_d3 so wB97X-D3(BJ) / PBE-D3 work mid-optimization.
                 from .session_calc import maybe_apply_d3, resolve_xc
 
                 mf = dft.RKS(mol) if mol.spin == 0 else dft.UKS(mol)

@@ -36,8 +36,6 @@ class GaussianExportError(ValueError):
 
 
 # QuantUI method → (.gjf method keyword, kind). kind: "hf" | "dft" | "posthf".
-# wB97XD is the Chai/Head-Gordon functional with its own dispersion term,
-# the one QuantUI runs through LibXC + chg_dispersion.
 GAUSSIAN_METHODS: Dict[str, Tuple[str, str]] = {
     "RHF": ("HF", "hf"),
     "UHF": ("HF", "hf"),
@@ -45,7 +43,6 @@ GAUSSIAN_METHODS: Dict[str, Tuple[str, str]] = {
     "PBE": ("PBEPBE", "dft"),
     "PBE0": ("PBE1PBE", "dft"),
     "M06-2X": ("M062X", "dft"),
-    "wB97X-D": ("wB97XD", "dft"),
     "CAM-B3LYP": ("CAM-B3LYP", "dft"),
     "M06-L": ("M06L", "dft"),
     "HSE06": ("HSEH1PBE", "dft"),
@@ -82,6 +79,16 @@ _BASIS_NOT_BUILT_IN: Dict[str, str] = {
     "def2-SVPD": (
         "def2-SVPD has no basis keyword in a .gjf file. Export with def2-SVP or "
         "aug-cc-pVDZ, or add def2-SVPD as a Gen basis from the Basis Set Exchange."
+    ),
+}
+
+# Methods with no .gjf keyword, with what to do instead.
+_METHOD_NOT_BUILT_IN: Dict[str, str] = {
+    "wB97X-D3(BJ)": (
+        "wB97X-D3(BJ) has no method keyword in a .gjf file (Gaussian's wB97XD "
+        "is a different functional and dispersion model). Export with another "
+        "functional, e.g. B3LYP with EmpiricalDispersion=GD3BJ, or run it in "
+        "QuantUI."
     ),
 }
 
@@ -186,6 +193,9 @@ def gaussian_method_keyword(
     it is written ``ROHF``. Open-shell post-HF is written ``U`` with a note,
     since QuantUI uses an ROHF reference.
     """
+    blocked = _canonical(method, _METHOD_NOT_BUILT_IN)
+    if blocked is not None:
+        raise GaussianExportError(_METHOD_NOT_BUILT_IN[blocked])
     canon = _canonical(method, GAUSSIAN_METHODS)
     if canon is None:
         raise GaussianExportError(

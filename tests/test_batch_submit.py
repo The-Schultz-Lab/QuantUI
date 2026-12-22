@@ -172,8 +172,8 @@ class TestRequestFromXyz:
             load_request(as_json)
 
     def test_method_spelling_is_normalised(self, water):
-        req, _ = load_request(water, calc_type="single_point", method=" wb97x-d ")
-        assert req.method == "wB97X-D"
+        req, _ = load_request(water, calc_type="single_point", method=" wb97x-d3(bj) ")
+        assert req.method == "wB97X-D3(BJ)"
 
     def test_single_point_and_nmr_take_preopt(self, water):
         # The worker pre-optimizes these too since ISSUE.19 #3.

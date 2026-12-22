@@ -581,8 +581,8 @@ Compared: total energy, HOMO-LUMO gap, ⟨S²⟩, dipole, Mulliken and natural
 H, S and G, TD-DFT excitation energies, oscillator and rotatory strengths, NMR
 shieldings and the shift arithmetic, and whether an optimized geometry is a
 stationary point of the backend. Tolerances are in `quantui/xcheck/cases.py`.
-A difference QuantUI makes on purpose (for example the dispersion term it adds
-to wB97X-D) is reported as an *allowance* with its reason, never as a pass.
+A difference QuantUI makes on purpose is reported as an *allowance* with its
+reason, never as a pass.
 
 ### Flags
 

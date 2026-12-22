@@ -1195,7 +1195,7 @@ class TestExtendedDFTFunctionals:
 
     def test_wb97xd_in_dropdown(self):
         app = QuantUIApp()
-        assert "wB97X-D" in app.method_dd.options
+        assert "wB97X-D3(BJ)" in app.method_dd.options
 
     def test_cam_b3lyp_in_dropdown(self):
         app = QuantUIApp()

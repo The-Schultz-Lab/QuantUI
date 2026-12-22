@@ -432,7 +432,7 @@ def _run_tddft_calc_body(
         scf_variant = type(mf).__name__
     else:
         # Route through resolve_xc + maybe_apply_d3 so
-        # methods like wB97X-D (PySCF rejects "wb97x-d") map cleanly.
+        # methods like wB97X-D3(BJ) (an xc alias plus D3) map cleanly.
         from .session_calc import maybe_apply_d3, resolve_xc
 
         mf = dft.RKS(mol) if mol.spin == 0 else dft.UKS(mol)

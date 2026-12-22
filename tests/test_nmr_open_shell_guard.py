@@ -38,7 +38,7 @@ def _water(charge: int = 0, mult: int = 1) -> Molecule:
 
 
 class TestNmrUnsupportedReason:
-    @pytest.mark.parametrize("method", ["RHF", "UHF", "B3LYP", "PBE0", "wB97X-D"])
+    @pytest.mark.parametrize("method", ["RHF", "UHF", "B3LYP", "PBE0", "wB97X-D3(BJ)"])
     def test_closed_shell_supported(self, method):
         assert nmr_unsupported_reason(method, 1) == ""
 

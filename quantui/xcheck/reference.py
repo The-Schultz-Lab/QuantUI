@@ -21,9 +21,9 @@ import numpy as np
 
 # Method name -> PySCF/LibXC functional. Literature definitions:
 # PBE0 = PBE1PBE (25 % HF exchange); M06-2X; CAM-B3LYP (Yanai 2004);
-# wB97X-D = Chai & Head-Gordon 2008, whose LibXC entry carries only the
-# exchange-correlation part (no dispersion; see the wB97X-D allowance in
-# cases.py); HSE06 = HSE with omega = 0.11; PBE-D3 = PBE (+ D3, not applied
+# wB97X-D3(BJ) = PySCF's own 'wb97x-d3bj' (wB97X-V without VV10, plus
+# D3(BJ); needs pyscf-dispersion), an independent route to the functional
+# QuantUI assembles from parts; HSE06 = HSE with omega = 0.11; PBE-D3 = PBE (+ D3, not applied
 # here: no D3 backend is required by the reference).
 _FUNCTIONALS: Dict[str, str] = {
     "B3LYP": "b3lyp",
@@ -31,7 +31,7 @@ _FUNCTIONALS: Dict[str, str] = {
     "PBE0": "pbe0",
     "M06-2X": "m062x",
     "M06-L": "m06l",
-    "wB97X-D": "hyb_gga_xc_wb97x_d",
+    "wB97X-D3(BJ)": "wb97x-d3bj",
     "CAM-B3LYP": "camb3lyp",
     "HSE06": "hse06",
     "PBE-D3": "pbe",

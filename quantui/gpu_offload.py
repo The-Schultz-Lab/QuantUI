@@ -58,10 +58,12 @@ logger = logging.getLogger(__name__)
 #   short-circuits BEFORE the migration.
 # - Double-hybrids would belong here too, but QuantUI doesn't expose
 #   any double-hybrid methods today.
-# - wB97X-D: its dispersion term is QuantUI's own PySCF hook
-#   (quantui.chg_dispersion), which gpu4pyscf objects do not carry, so a
-#   GPU run would silently drop it.
-_GPU_UNSUPPORTED_METHODS: frozenset = frozenset({"MP2", "CCSD", "CCSD(T)", "WB97X-D"})
+# - wB97X-D3(BJ): CPU until a GPU run is checked on real hardware to keep
+#   both the D3(BJ) term and VV10 switched off (``mf.nlc = False``) after
+#   ``to_gpu()``.
+_GPU_UNSUPPORTED_METHODS: frozenset = frozenset(
+    {"MP2", "CCSD", "CCSD(T)", "WB97X-D3(BJ)"}
+)
 
 # Datacenter GPU families with usable double-precision throughput (FP64 at
 # roughly 1/2 of FP32). Everything else — GeForce, RTX/Quadro workstation, the

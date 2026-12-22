@@ -20,7 +20,7 @@ SUPPORTED_METHODS = [
     "PBE",
     "PBE0",
     "M06-2X",
-    "wB97X-D",
+    "wB97X-D3(BJ)",
     "CAM-B3LYP",
     "M06-L",
     "HSE06",
@@ -99,16 +99,17 @@ METHOD_INFO = {
         ),
         "use_for": "Organic reaction energies, conformational analysis, barrier heights.",
     },
-    "wB97X-D": {
+    "wB97X-D3(BJ)": {
         "type": "dft",
-        "label": "wB97X-D — Range-Separated Hybrid + Built-in Dispersion",
+        "label": "wB97X-D3(BJ) — Range-Separated Hybrid + D3(BJ) Dispersion",
         "description": (
-            "Range-separated hybrid functional (Chai & Head-Gordon, 2008) fitted "
-            "together with its own atom-pair dispersion correction (Grimme-2006 "
-            "C6 coefficients, Chai–Head-Gordon damping) — not Grimme D3. QuantUI "
-            "adds that term to energies, forces and frequencies. Good for "
-            "non-covalent interactions, charge-transfer excitations, and systems "
-            "where long-range exchange matters. Dispersion parameters cover H–Xe."
+            "Range-separated hybrid (the \u03c9B97X-V exchange-correlation part, "
+            "without its VV10 term) with Grimme's D3 dispersion correction and "
+            "Becke\u2013Johnson damping (Najibi & Goerigk, 2018). Dispersion "
+            "enters energies, forces and frequencies. Good for non-covalent "
+            "interactions, charge-transfer excitations, and systems where "
+            "long-range exchange matters. Needs pyscf-dispersion; without it "
+            "the run is labelled as missing its dispersion term."
         ),
         "use_for": "Non-covalent interactions, excited states, large organic molecules.",
     },
@@ -674,7 +675,6 @@ import sys
 from pathlib import Path
 from pyscf import gto, scf, dft
 import numpy as np
-{chg_dispersion_block}
 
 def _run_scf_with_rescue(mf):
     # Standalone copy of QuantUI's shared SCF-rescue helper
@@ -742,18 +742,16 @@ def main():
         method = '{method}'
         # Display name → PySCF xc string + external D3 dispersion where
         # needed. Matches quantui/session_calc.py resolve_xc + maybe_apply_d3.
-        # wB97X-D maps to its full LibXC name (the actual Chai/Head-Gordon
-        # 2008 functional) because PySCF's short-alias parser black-lists
-        # 'wb97x-d'/'wb97x_d'; its own dispersion term is added below.
-        # PBE-D3 adds zero-damping Grimme D3 through mf.disp (needs
-        # pyscf-dispersion).
+        # PBE-D3 adds zero-damping Grimme D3 and wB97X-D3(BJ) Becke-Johnson
+        # damped D3 through mf.disp (needs pyscf-dispersion).
+        # wB97X-D3(BJ) is the wB97X-V functional without its VV10 term.
         _XC_ALIAS = {{
             'M06-L': 'm06l',
-            'wB97X-D': 'hyb_gga_xc_wb97x_d',
+            'wB97X-D3(BJ)': 'wb97x-v',
             'CAM-B3LYP': 'camb3lyp',
             'PBE-D3': 'pbe',
         }}
-        _NEEDS_D3 = {{'PBE-D3'}}
+        _D3_VERSION = {{'PBE-D3': 'd3zero', 'wB97X-D3(BJ)': 'd3bj'}}
 
         if method == 'RHF':
             mf = scf.RHF(mol)
@@ -772,21 +770,17 @@ def main():
             # DFT: auto-select RKS/UKS based on spin
             mf = dft.RKS(mol) if mol.spin == 0 else dft.UKS(mol)
             mf.xc = _XC_ALIAS.get(method, method)
-            if method in _NEEDS_D3:
+            if method == 'wB97X-D3(BJ)':
+                mf.nlc = False  # no VV10: D3(BJ) replaces it
+            if method in _D3_VERSION:
                 try:
                     import pyscf.dispersion  # noqa: F401
-                    mf.disp = 'd3zero'
+                    mf.disp = _D3_VERSION[method]
                 except ImportError:
                     print(
                         "WARNING: pyscf-dispersion not installed; "
                         "running {{method}} without D3 dispersion."
                     )
-            if method == 'wB97X-D':
-                # LibXC's wb97x_d is only the XC part: add the functional's
-                # own atom-pair dispersion term (defined at the top of this
-                # script, a copy of quantui/chg_dispersion.py).
-                install()
-                mf.disp = CHG_DISP
 
 {density_fit_block}{solvent_block}
         energy = _run_scf_with_rescue(mf)

@@ -723,8 +723,7 @@ def _run_freq_calc_body(
         scf_variant = type(mf).__name__
     else:
         # Route through resolve_xc + maybe_apply_d3: display names map to
-        # LibXC (PySCF rejects "wb97x-d"), PBE-D3 gets D3, and wB97X-D gets
-        # its own dispersion term (quantui.chg_dispersion) in the Hessian.
+        # LibXC, and PBE-D3 / wB97X-D3(BJ) get their D3 term in the Hessian.
         from .session_calc import maybe_apply_d3, resolve_xc
 
         mf = dft.RKS(mol) if mol.spin == 0 else dft.UKS(mol)

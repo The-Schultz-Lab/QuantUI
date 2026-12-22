@@ -125,13 +125,6 @@ _NH3_NUDGED: Coords = (
     (-0.8124, -0.4686, -0.2712),
 )
 
-_WB97XD_REASON = (
-    "QuantUI adds the Chai-Head-Gordon atom-pair dispersion term that "
-    "completes wB97X-D (quantui.chg_dispersion, audit SCF-2); the bare "
-    "PySCF/LibXC functional has no dispersion, so the totals differ by that "
-    "term by design."
-)
-
 CASES: Tuple[XCase, ...] = (
     # ---- quick tier: seconds, runs in normal CI --------------------------
     XCase(
@@ -292,14 +285,18 @@ CASES: Tuple[XCase, ...] = (
         tier="full",
     ),
     XCase(
-        "sp-ch2o-wb97xd-631gs",
+        "sp-ch2o-wb97xd3bj-631gs",
         "single_point",
         ("C", "O", "H", "H"),
         _CH2O,
-        "wB97X-D",
+        "wB97X-D3(BJ)",
         "6-31G*",
         tier="full",
-        allowances={"energy_hartree": _WB97XD_REASON},
+        description=(
+            "QuantUI builds wB97X-D3(BJ) from wB97X-V without VV10 plus D3(BJ); "
+            "the reference uses PySCF's own 'wb97x-d3bj', so the totals, "
+            "dispersion included, must agree."
+        ),
     ),
     XCase(
         "sp-h2o-pbe-ccpvdz",
