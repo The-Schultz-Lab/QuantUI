@@ -88,9 +88,42 @@ def pw_command(
     parts[exe_index] = exe
     has_launcher = Path(parts[0]).name in _MPI_LAUNCHERS
     if mpi_procs and int(mpi_procs) > 1 and not has_launcher:
-        launcher = shutil.which("mpirun") or "mpirun"
+        launcher = mpi_launcher(exe) or "mpirun"
         parts = [launcher, "-np", str(int(mpi_procs))] + parts
     return parts
+
+
+def mpi_launcher(pw_exe: Optional[str] = None) -> Optional[str]:
+    """The ``mpirun`` to start pw.x with, or ``None`` when there is none.
+
+    Prefers the ``mpirun`` in the same folder as *pw_exe*: pw.x must be
+    started by the MPI it was built against, and in the QuantUI + QE image
+    that one lives beside pw.x, off ``PATH`` (DEC-040). Falls back to
+    ``mpirun`` on ``PATH``.
+    """
+    if pw_exe:
+        sibling = Path(pw_exe).parent / "mpirun"
+        if sibling.is_file() and os.access(sibling, os.X_OK):
+            return str(sibling)
+    return shutil.which("mpirun")
+
+
+def default_mpi_procs(cmd: Optional[Sequence[str]] = None) -> int:
+    """MPI process count to offer by default: the session's cores.
+
+    Uses the CPUs this session may use (Slurm allocation, then CPU affinity,
+    then the machine's count; see ``available_cpu_count``). Returns 1 when
+    pw.x is missing or no ``mpirun`` can be found, since pw.x then runs serially.
+    """
+    from ..freq_ir_workers import available_cpu_count
+
+    if cmd is None:
+        cmd = pw_command()
+    if not cmd:
+        return 1
+    if Path(cmd[0]).name not in _MPI_LAUNCHERS and mpi_launcher(cmd[-1]) is None:
+        return 1
+    return max(1, int(available_cpu_count()))
 
 
 def _pw_error_message(text: str) -> str:

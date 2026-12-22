@@ -65,6 +65,21 @@ class TestWithoutQE:
         # The library still works: students can browse structures.
         assert tab.crystal is not None and "Silicon" in tab.structure_html.value
 
+    def test_site_hint_replaces_conda_line(self, no_qe, monkeypatch):
+        # The NCShare molecular image points to the QE image (DEC-040).
+        monkeypatch.setenv(
+            "QUANTUI_QE_HINT", "Start a new session and pick <quantui-qe.sif>."
+        )
+        ready, text = qe_status()
+        assert not ready
+        assert "conda install" not in text
+        assert "pick &lt;quantui-qe.sif&gt;." in text  # escaped
+        assert "crystal library" in text
+
+    def test_mpi_defaults_to_one_without_qe(self, no_qe, monkeypatch):
+        monkeypatch.setenv("SLURM_CPUS_PER_TASK", "4")
+        assert _tab(QuantUIApp()).mpi_int.value == 1
+
     def test_disabled_by_env(self, no_qe, monkeypatch):
         monkeypatch.setenv("QUANTUI_DISABLE_QE", "1")
         assert qe_status()[0] is False
@@ -77,6 +92,22 @@ class TestWithoutQE:
         if ready:  # pragma: no cover - a real SSSP install under sys.prefix
             pytest.skip("SSSP is installed in this environment")
         assert "no pseudopotentials" in text
+
+
+class TestMpiDefault:
+    def test_session_cores_with_mpirun(self, fake_qe, monkeypatch):
+        mpirun = fake_qe / "bin" / "mpirun"
+        mpirun.write_text("#!/bin/sh\nexit 0\n")
+        mpirun.chmod(0o755)
+        monkeypatch.setenv("SLURM_CPUS_PER_TASK", "3")
+        tab = _tab(QuantUIApp())
+        assert tab.mpi_int.value == 3 and tab.mpi_int.max == 3
+        tab.mpi_int.value = 1  # the user can lower it
+        assert tab.build_request().options["mpi_procs"] == 1
+
+    def test_serial_without_mpirun(self, fake_qe, monkeypatch):
+        monkeypatch.setenv("SLURM_CPUS_PER_TASK", "3")
+        assert _tab(QuantUIApp()).mpi_int.value == 1
 
 
 class TestStructureInput:

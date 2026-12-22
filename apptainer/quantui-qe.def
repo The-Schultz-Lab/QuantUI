@@ -1,0 +1,75 @@
+Bootstrap: localimage
+# QuantUI + Quantum ESPRESSO (DEC-040). A thin layer on the molecular image:
+# build quantui.sif first (bash apptainer/build.sh), then this one
+# (bash apptainer/build-qe.sh). Everything in quantui.sif — the app, PySCF,
+# Voilà, %runscript — is inherited unchanged; this adds pw.x, its Open MPI and
+# the SSSP pseudopotentials.
+#
+# Why a layer and not a QE-only image the app calls out to: NCShare starts a
+# session from ONE .sif, and there is no apptainer inside a container, so the
+# app and pw.x must live in the same image.
+From: quantui.sif
+
+%help
+  QuantUI + Quantum ESPRESSO — periodic SCF, band structure and DOS for
+  crystals (the Crystals tab), on top of the full molecular QuantUI image.
+
+  Usage: as quantui.sif
+    apptainer run quantui-qe.sif app    # Voilà widget UI
+    apptainer run quantui-qe.sif        # JupyterLab
+
+  Build (repo root, after quantui.sif):
+    bash apptainer/build-qe.sh
+
+%labels
+  Purpose "QuantUI with Quantum ESPRESSO (pw.x) for crystals"
+  QuantumESPRESSO "7.5 (conda-forge qe)"
+  Pseudopotentials "SSSP 1.1.2 efficiency (conda-forge sssp)"
+
+%environment
+  # Appended to the base image's environment script, so quantui.sif's PATH,
+  # PYTHONPATH and QUANTUI_* defaults still apply.
+  #
+  # pw.x and its Open MPI stay OFF PATH: /opt/qe/bin also holds an mpirun and
+  # tools that must not shadow the app's env. QuantUI is pointed at pw.x
+  # directly and starts it with the mpirun beside it (quantui.periodic.
+  # workflow.mpi_launcher). Defaults only: a value the caller set wins.
+  export QUANTUI_PW_COMMAND="${QUANTUI_PW_COMMAND:-/opt/qe/bin/pw.x}"
+  export QUANTUI_PSEUDO_DIR="${QUANTUI_PSEUDO_DIR:-/opt/qe/share/sssp/efficiency}"
+
+  # Open MPI 5, single node, inside a container. The MPI process count
+  # defaults to the session's cores (SLURM_CPUS_PER_TASK, then CPU affinity).
+  #  - Shared-memory single-copy (CMA) needs ptrace rights a container
+  #    usually lacks; without this, runs fail with "Read -1, expected ...".
+  #  - Allow more ranks than Open MPI counts as slots: Slurm may count
+  #    hardware threads where Open MPI counts cores.
+  # Both to be confirmed on NCShare (roadmap 63, QE.8e).
+  export OMPI_MCA_btl_sm_single_copy_mechanism="${OMPI_MCA_btl_sm_single_copy_mechanism:-none}"
+  export PRTE_MCA_rmaps_default_mapping_policy="${PRTE_MCA_rmaps_default_mapping_policy:-:oversubscribe}"
+
+%post
+  export PATH="/opt/conda/bin:${PATH}"
+
+  echo "Installing Quantum ESPRESSO into its own env at /opt/qe ──────────────"
+  # Its own env, NOT the 'quantui' env: QE brings Open MPI, ScaLAPACK, ELPA
+  # and its own BLAS. Keeping them out of the quantui env's solve means a QE
+  # bump never moves PySCF's numerics, and the quantui env stays exactly as
+  # in quantui.sif. No Python is needed here.
+  mamba create -y -p /opt/qe --override-channels -c conda-forge \
+    "qe=7.5" \
+    "sssp=1.1.2" \
+    "openmpi=5"
+
+  test -x /opt/qe/bin/pw.x
+  test -x /opt/qe/bin/mpirun
+  test -d /opt/qe/share/sssp/efficiency
+
+  conda clean --all -y
+  chmod -R a+rX /opt/qe
+
+%test
+  echo "Testing QuantUI + Quantum ESPRESSO image..."
+  python -c "from quantui.app_periodic import qe_status; ok, msg = qe_status(); print(msg); assert ok" || exit 1
+  python -c "from quantui.periodic import pw_command; c = pw_command(mpi_procs=2); print(' '.join(c)); assert c[0] == '/opt/qe/bin/mpirun', c" || exit 1
+  python -c "from quantui.engines import resolve_periodic_engine; resolve_periodic_engine(); print('QE engine OK')" || exit 1
+  echo "All QE image tests passed!"

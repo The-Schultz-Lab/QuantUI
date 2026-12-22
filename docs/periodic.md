@@ -23,6 +23,19 @@ QuantUI finds `pw.x` on `PATH` and the pseudopotentials in
 | `QUANTUI_PW_COMMAND` | The pw.x command, e.g. `mpirun -np 4 pw.x` |
 | `QUANTUI_PSEUDO_DIR` | A folder of UPF pseudopotential files |
 | `QUANTUI_DISABLE_QE` | Set to `1` to hide the engine |
+| `QUANTUI_QE_HINT` | Text the Crystals tab shows when pw.x is missing, in place of the install line (set by a site) |
+
+With more than one MPI process, QuantUI starts pw.x with the `mpirun` in the
+same folder as `pw.x`, else the one on `PATH`. The tab's process count starts
+at the CPUs your session may use (`SLURM_CPUS_PER_TASK`, then the CPU
+affinity), or 1 when there is no `mpirun`.
+
+### Apptainer and NCShare
+
+The molecular image `quantui.sif` has no Quantum ESPRESSO. Use
+`quantui-qe.sif`, the same image with QE added; on NCShare, pick it when you
+start a session. Building it is described in
+[`apptainer/README.md`](https://github.com/The-Schultz-Lab/QuantUI/blob/main/apptainer/README.md#quantum-espresso-image).
 
 ## In the app
 
