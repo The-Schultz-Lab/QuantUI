@@ -158,12 +158,19 @@ def plot_bands_dos(
             col=col,
         )
     if result.fermi_ev is not None and (result.is_metal or result.band_gap is None):
-        fig.add_hline(
-            y=result.fermi_ev - e_ref,
-            line=dict(color=PLOT_DATA_COLORS["grey"], width=1, dash="dot"),
-            annotation_text="E<sub>F</sub>",
-            annotation_position="top right",
-        )
+        for c in range(1, (2 if both else 1) + 1):
+            label = (
+                dict(annotation_text="E<sub>F</sub>", annotation_position="top left")
+                if c == 1
+                else {}
+            )
+            fig.add_hline(
+                y=result.fermi_ev - e_ref,
+                line=dict(color=PLOT_DATA_COLORS["grey"], width=1, dash="dot"),
+                row=1,
+                col=c,
+                **label,
+            )
     gap = result.band_gap
     if gap is not None and not gap.is_metal and gap.cbm_ev is not None:
         fig.add_hrect(
