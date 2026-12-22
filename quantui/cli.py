@@ -364,6 +364,7 @@ def _cmd_submit(args: argparse.Namespace) -> int:
                 options=extra_options,
                 preopt=args.preopt,
                 product=Path(args.product) if args.product else None,
+                force=args.force,
             )
         except BatchInputError as exc:
             print(f"{request_path}: {exc}", file=sys.stderr)
@@ -869,6 +870,15 @@ def _build_parser() -> argparse.ArgumentParser:
         "--basis",
         default=None,
         help="Basis set (.xyz default: the app's default basis).",
+    )
+    input_group.add_argument(
+        "--force",
+        action="store_true",
+        help=(
+            "Submit anyway when the basis is not one of QuantUI's (PySCF may "
+            "still know it) or an --option is one the job does not read. "
+            "Without it, either is refused with a suggestion."
+        ),
     )
     input_group.add_argument(
         "--charge", type=int, default=None, help="Total charge (.xyz default 0)."

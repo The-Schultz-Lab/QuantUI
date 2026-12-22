@@ -171,6 +171,40 @@ class TestRequestFromXyz:
         with pytest.raises(BatchInputError, match="unknown method 'hf'"):
             load_request(as_json)
 
+    def test_unknown_method_hints(self, water):
+        with pytest.raises(BatchInputError, match="did you mean 'B3LYP'"):
+            load_request(water, calc_type="single_point", method="B3LPY")
+        # wB97X-D was replaced in 0.15.1 (DEC-038): say by what.
+        with pytest.raises(BatchInputError, match=r"replaced by wB97X-D3\(BJ\)"):
+            load_request(water, calc_type="single_point", method="wB97X-D")
+
+    def test_force_flag_reaches_the_checks(self, water, monkeypatch):
+        from quantui.backends import batch_input
+
+        seen = {}
+        real = batch_input.check_basis
+
+        def spy(request, force=False):
+            seen["force"] = force
+            return real(request, force)
+
+        monkeypatch.setattr(batch_input, "check_basis", spy)
+        args = cli._build_parser().parse_args(
+            [
+                "submit",
+                str(water),
+                "--calc",
+                "single_point",
+                "--basis",
+                "x-basis",
+                "--force",
+                "--dry-run",
+            ]
+        )
+        assert args.force is True
+        assert cli._cmd_submit(args) == 0
+        assert seen["force"] is True
+
     def test_method_spelling_is_normalised(self, water):
         req, _ = load_request(water, calc_type="single_point", method=" wb97x-d3(bj) ")
         assert req.method == "wB97X-D3(BJ)"
@@ -676,6 +710,8 @@ class TestLauncherMatchesQuantUI:
         [
             ("HF", "RHF for closed shells"),
             ("B3LPY", "unknown method 'B3LPY'"),
+            ("B3LPY", "did you mean 'B3LYP'"),
+            ("wB97X-D", r"replaced by wB97X-D3\(BJ\)"),
         ],
     )
     def test_refuses_a_method_the_worker_cannot_run(

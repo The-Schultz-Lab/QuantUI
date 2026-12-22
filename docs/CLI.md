@@ -427,7 +427,11 @@ Useful flags: `--charge`, `--mult`, `--solvent`, `--preopt`,
 A method QuantUI does not support (e.g. `HF`: use `RHF` or `UHF`), an unknown
 solvent, or a solvent on a calc type the batch worker runs gas-phase only
 (NMR, PES scan) is refused before anything is queued; for `.xyz` inputs, so is
-an impossible charge/multiplicity.
+an impossible charge/multiplicity. A basis set QuantUI does not list and an
+`--option` key the calc type does not read are refused too, with a "did you
+mean" suggestion (usually a typo). Add `--force` to submit anyway: PySCF knows
+many basis sets QuantUI does not list, and the job then fails only if PySCF
+does not know it either. `wB97X-D` was replaced by `wB97X-D3(BJ)` in 0.15.1.
 
 A real submission needs `sbatch` on PATH **and** `QUANTUI_ENABLE_SLURM` set
 (see [Environment variables](#environment-variables)); otherwise the command

@@ -346,6 +346,20 @@ def check_solvent(request: CalculationRequest) -> None:
     request.solvent = canonical
 
 
+# Methods renamed or replaced: a request that still names the old one is
+# told which to use (DEC-038).
+RETIRED_METHODS = {"WB97X-D": "wB97X-D3(BJ)"}
+
+
+def did_you_mean(given: str, choices: Sequence[str]) -> str:
+    """`` (did you mean 'X'?)`` for the closest of *choices*, or ``""``."""
+    import difflib
+
+    lower = {c.lower(): c for c in choices}
+    close = difflib.get_close_matches(given.lower(), list(lower), n=1, cutoff=0.6)
+    return f" (did you mean {lower[close[0]]!r}?)" if close else ""
+
+
 def check_method(request: CalculationRequest) -> None:
     """Normalise the method's spelling, or refuse one the worker cannot run.
 
@@ -360,11 +374,15 @@ def check_method(request: CalculationRequest) -> None:
     given = request.method.strip()
     canonical = names.get(given.upper())
     if canonical is None:
-        hint = (
-            " (Hartree-Fock is RHF for closed shells, UHF for open shells)"
-            if given.upper() == "HF"
-            else ""
-        )
+        if given.upper() == "HF":
+            hint = " (Hartree-Fock is RHF for closed shells, UHF for open shells)"
+        elif given.upper() in RETIRED_METHODS:
+            hint = (
+                f" ({given} was replaced by {RETIRED_METHODS[given.upper()]} in "
+                "QuantUI 0.15.1)"
+            )
+        else:
+            hint = did_you_mean(given, config.SUPPORTED_METHODS)
         raise BatchInputError(
             f"unknown method {given!r}{hint}; choose one of "
             f"{', '.join(config.SUPPORTED_METHODS)}."
@@ -387,12 +405,14 @@ def option_keys_for(calc_type: str) -> frozenset:
     return frozenset(keys)
 
 
-def check_options(request: CalculationRequest) -> List[str]:
-    """Normalise boolean options; return warnings for keys the job ignores.
+def check_options(request: CalculationRequest, force: bool = False) -> List[str]:
+    """Normalise boolean options; refuse keys the job does not read.
 
     ``scf_rescue=no`` arrives as the string ``"no"``, which the worker's
     ``bool()`` reads as True, so yes/no/on/off/true/false/1/0 are turned into
-    booleans and anything else is refused.
+    booleans and anything else is refused. An option key the job does not
+    read (usually a typo) is refused with a "did you mean" hint; with
+    *force* it is only a warning (DEC-038).
     """
     for key in BOOLEAN_OPTION_KEYS:
         if key not in request.options:
@@ -426,10 +446,16 @@ def check_options(request: CalculationRequest) -> List[str]:
     unknown = sorted(k for k in request.options if k not in allowed)
     if not unknown:
         return []
-    return [
+    message = (
         f"option(s) {', '.join(unknown)} are ignored by a {request.calc_type} "
-        f"job (it reads: {', '.join(sorted(allowed))})."
-    ]
+        f"job (it reads: {', '.join(sorted(allowed))})"
+    )
+    if force:
+        return [message + "."]
+    hints = "".join(did_you_mean(k, sorted(allowed)) for k in unknown)
+    raise BatchInputError(
+        f"{message}{hints}; fix the name, or pass --force to submit anyway."
+    )
 
 
 def check_scan_2d(request: CalculationRequest) -> None:
@@ -464,12 +490,13 @@ def known_basis_sets() -> List[str]:
     return [n for n in names if n]
 
 
-def check_basis(request: CalculationRequest) -> List[str]:
-    """Normalise the basis spelling; warn about one QuantUI does not list.
+def check_basis(request: CalculationRequest, force: bool = False) -> List[str]:
+    """Normalise the basis spelling; refuse one QuantUI does not list.
 
-    Same policy as ``calculator``: a basis outside the list is allowed (PySCF
-    knows many more), but the job fails if PySCF does not know it, so the
-    user is told at submit rather than after the queue wait.
+    A basis outside the list is usually a typo, and the job fails after the
+    queue wait if PySCF does not know it, so it is refused with a "did you
+    mean" hint. PySCF knows many more sets than QuantUI lists, so *force*
+    (``--force``) lets one through with a warning (DEC-038).
     """
     names = {b.lower(): b for b in known_basis_sets()}
     given = str(request.basis or "").strip()
@@ -479,10 +506,16 @@ def check_basis(request: CalculationRequest) -> List[str]:
         return []
     if not given:
         raise BatchInputError("the request has no basis set; give --basis.")
-    return [
-        f"basis {given!r} is not one of QuantUI's basis sets; the job fails "
-        "if PySCF does not know it (check the spelling)."
-    ]
+    if force:
+        return [
+            f"basis {given!r} is not one of QuantUI's basis sets; the job fails "
+            "if PySCF does not know it (check the spelling)."
+        ]
+    hint = did_you_mean(given, known_basis_sets())
+    raise BatchInputError(
+        f"basis {given!r} is not one of QuantUI's basis sets{hint}; fix the "
+        "spelling, or pass --force to use a basis PySCF knows."
+    )
 
 
 def check_json_request(request: CalculationRequest) -> None:
@@ -549,6 +582,7 @@ def load_request(
     options: Optional[Dict[str, Any]] = None,
     preopt: bool = False,
     product: Optional[Path] = None,
+    force: bool = False,
 ) -> Tuple[CalculationRequest, List[str]]:
     """Read *path* (``.xyz`` or request JSON) into a request.
 
@@ -556,6 +590,8 @@ def load_request(
     given override them. For XYZ, unset method/basis fall back to the app's
     defaults and charge/multiplicity to a neutral singlet. *product* (an
     ``.xyz``) starts a transition_state search from reactant + product.
+    *force* lets an unlisted basis or an option the job ignores through
+    with a warning instead of refusing it.
     """
     request, warnings = _load_request(
         path,
@@ -567,6 +603,7 @@ def load_request(
         solvent=solvent,
         options=options,
         preopt=preopt,
+        force=force,
     )
     if product is not None:
         mol = request.molecule
@@ -590,6 +627,7 @@ def _load_request(
     solvent: Optional[str] = None,
     options: Optional[Dict[str, Any]] = None,
     preopt: bool = False,
+    force: bool = False,
 ) -> Tuple[CalculationRequest, List[str]]:
     if path.suffix.lower() == ".xyz":
         from quantui import config
@@ -607,8 +645,8 @@ def _load_request(
         )
         check_solvent(request)
         check_method(request)
-        warnings += check_basis(request)
-        warnings += check_options(request)
+        warnings += check_basis(request, force)
+        warnings += check_options(request, force)
         check_scan_2d(request)
         return request, warnings
 
@@ -640,7 +678,7 @@ def _load_request(
     check_json_request(request)
     check_solvent(request)
     check_method(request)
-    warnings += check_basis(request)
-    warnings += check_options(request)
+    warnings += check_basis(request, force)
+    warnings += check_options(request, force)
     check_scan_2d(request)
     return request, warnings

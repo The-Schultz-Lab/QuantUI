@@ -248,16 +248,27 @@ class TestBatchInputChecks:
                 {"calc_type": "single_point", "options": {"scf_rescue": "maybe"}}
             )
 
-    def test_ignored_options_warn(self, water, launcher):
-        from quantui.backends.batch_input import load_request
+    def test_ignored_options_refused_or_warned_with_force(self, water, launcher):
+        from quantui.backends.batch_input import BatchInputError, load_request
 
+        # Refused by default, with a suggestion (DEC-038).
+        with pytest.raises(BatchInputError) as exc:
+            load_request(water, calc_type="tddft", options={"nstates": 5, "nstate": 5})
+        assert "did you mean 'nstates'?" in str(exc.value)
+        assert "--force" in str(exc.value)
+        with pytest.raises(launcher.InputError) as theirs:
+            launcher.check_options(
+                {"calc_type": "tddft", "options": {"nstates": 5, "nstate": 5}}
+            )
+        assert str(theirs.value) == str(exc.value)
+        # --force: submitted, with a warning.
         _, warnings = load_request(
-            water, calc_type="tddft", options={"nstates": 5, "nstate": 5}
+            water, calc_type="tddft", options={"nstates": 5, "nstate": 5}, force=True
         )
         assert len(warnings) == 1 and "nstate " in warnings[0] + " "
         assert "are ignored by a tddft job" in warnings[0]
         ours = launcher.check_options(
-            {"calc_type": "tddft", "options": {"nstates": 5, "nstate": 5}}
+            {"calc_type": "tddft", "options": {"nstates": 5, "nstate": 5}}, True
         )
         assert ours == warnings
 
@@ -270,7 +281,7 @@ class TestBatchInputChecks:
                 option_keys_for(calc)
             )
 
-    def test_basis_is_normalised_or_warned(self, water, launcher):
+    def test_basis_is_normalised_refused_or_forced(self, water, launcher):
         from quantui.backends.batch_input import load_request
 
         request, warnings = load_request(
@@ -281,10 +292,20 @@ class TestBatchInputChecks:
             water, calc_type="single_point", basis="6-31G(d)"
         )
         assert request.basis == "6-31G(d)" and warnings == []
-        _, warnings = load_request(water, calc_type="single_point", basis="not-a-basis")
+        from quantui.backends.batch_input import BatchInputError
+
+        with pytest.raises(BatchInputError) as exc:
+            load_request(water, calc_type="single_point", basis="def2-svpp")
+        assert "did you mean 'def2-SVP'?" in str(exc.value)
+        with pytest.raises(launcher.InputError) as theirs:
+            launcher.check_basis({"basis": "def2-svpp"})
+        assert str(theirs.value) == str(exc.value)
+        _, warnings = load_request(
+            water, calc_type="single_point", basis="not-a-basis", force=True
+        )
         assert len(warnings) == 1 and "not-a-basis" in warnings[0]
         req = {"basis": "not-a-basis"}
-        assert launcher.check_basis(req) == warnings
+        assert launcher.check_basis(req, True) == warnings
         req = {"basis": "def2-svp"}
         assert launcher.check_basis(req) == [] and req["basis"] == "def2-SVP"
 

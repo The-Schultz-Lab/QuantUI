@@ -93,6 +93,8 @@ quantui-batch: run QuantUI calculations as Slurm batch jobs.
         --email ADDR       get an email when the job ends
         --queue-rest       over the job limit? line jobs up behind yours
         --again            submit even if the same calculation already exists
+        --force            allow a basis QuantUI does not list, or an --option
+                           the job does not read (refused otherwise)
   quantui-batch submit --from JOB --calc TYPE [options]
       Start from JOB's optimized geometry (a geometry_opt, transition_state
       or frequency job, or one run with --preopt). If JOB is still running,
@@ -442,8 +444,22 @@ def normalize_symmetry_number(value):
     return int(number) or None
 
 
-def check_options(request):
-    """Port of batch_input.check_options: bool options, warn on ignored keys."""
+def did_you_mean(given, choices):
+    """Port of batch_input.did_you_mean."""
+    import difflib
+
+    lower = {c.lower(): c for c in choices}
+    close = difflib.get_close_matches(given.lower(), list(lower), n=1, cutoff=0.6)
+    return f" (did you mean {lower[close[0]]!r}?)" if close else ""
+
+
+# Port of batch_input.RETIRED_METHODS (DEC-038).
+RETIRED_METHODS = {"WB97X-D": "wB97X-D3(BJ)"}
+
+
+def check_options(request, force=False):
+    """Port of batch_input.check_options: bool options; refuse ignored keys
+    unless *force*, which only warns."""
     options = request["options"]
     for key in SITE["boolean_option_keys"]:
         if key not in options:
@@ -471,10 +487,16 @@ def check_options(request):
     unknown = sorted(k for k in options if k not in allowed)
     if not unknown:
         return []
-    return [
+    message = (
         f"option(s) {', '.join(unknown)} are ignored by a {request['calc_type']} "
-        f"job (it reads: {', '.join(allowed)})."
-    ]
+        f"job (it reads: {', '.join(allowed)})"
+    )
+    if force:
+        return [message + "."]
+    hints = "".join(did_you_mean(k, allowed) for k in unknown)
+    raise InputError(
+        f"{message}{hints}; fix the name, or pass --force to submit anyway."
+    )
 
 
 def add_product(request, product_path):
@@ -555,8 +577,9 @@ def check_ts_product(request):
         raise InputError("product: reactant and product multiplicity differ.")
 
 
-def check_basis(request):
-    """Port of batch_input.check_basis: normalise spelling, warn if unlisted."""
+def check_basis(request, force=False):
+    """Port of batch_input.check_basis: normalise spelling; refuse an unlisted
+    basis unless *force*, which only warns."""
     names = {b.lower(): b for b in SITE["known_basis_sets"]}
     given = str(request.get("basis") or "").strip()
     canonical = names.get(given.lower())
@@ -565,10 +588,16 @@ def check_basis(request):
         return []
     if not given:
         raise InputError("the request has no basis set; give --basis.")
-    return [
-        f"basis {given!r} is not one of QuantUI's basis sets; the job fails "
-        "if PySCF does not know it (check the spelling)."
-    ]
+    if force:
+        return [
+            f"basis {given!r} is not one of QuantUI's basis sets; the job fails "
+            "if PySCF does not know it (check the spelling)."
+        ]
+    hint = did_you_mean(given, SITE["known_basis_sets"])
+    raise InputError(
+        f"basis {given!r} is not one of QuantUI's basis sets{hint}; fix the "
+        "spelling, or pass --force to use a basis PySCF knows."
+    )
 
 
 def build_request(path, args, extra_options):
@@ -1434,11 +1463,15 @@ def check_method(request):
     given = request["method"].strip()
     canonical = names.get(given.upper())
     if canonical is None:
-        hint = (
-            " (Hartree-Fock is RHF for closed shells, UHF for open shells)"
-            if given.upper() == "HF"
-            else ""
-        )
+        if given.upper() == "HF":
+            hint = " (Hartree-Fock is RHF for closed shells, UHF for open shells)"
+        elif given.upper() in RETIRED_METHODS:
+            hint = (
+                f" ({given} was replaced by {RETIRED_METHODS[given.upper()]} in "
+                "QuantUI 0.15.1)"
+            )
+        else:
+            hint = did_you_mean(given, SITE["supported_methods"])
         raise InputError(
             f"unknown method {given!r}{hint}; choose one of "
             f"{', '.join(SITE['supported_methods'])}"
@@ -1502,6 +1535,7 @@ def submit_parser(prog):
     p.add_argument("--email")
     p.add_argument("--queue-rest", dest="queue_rest", action="store_true")
     p.add_argument("--again", action="store_true")
+    p.add_argument("--force", action="store_true")
     return p
 
 
@@ -1553,7 +1587,11 @@ def requests_from_args(args, extra, q):
             add_product(request, getattr(args, "product", None))
             check_solvent(request)
             check_method(request)
-            warnings = warnings + check_basis(request) + check_options(request)
+            warnings = (
+                warnings
+                + check_basis(request, args.force)
+                + check_options(request, args.force)
+            )
             out.append((f"--from {source_dir.name}", request, warnings, dep))
         except InputError as exc:
             sys.stderr.write(f"--from {source_dir.name}: {exc}\n")
@@ -1565,7 +1603,11 @@ def requests_from_args(args, extra, q):
             add_product(request, getattr(args, "product", None))
             check_solvent(request)
             check_method(request)
-            warnings = warnings + check_basis(request) + check_options(request)
+            warnings = (
+                warnings
+                + check_basis(request, args.force)
+                + check_options(request, args.force)
+            )
             out.append((name, request, warnings, None))
         except InputError as exc:
             sys.stderr.write(f"{name}: {exc}\n")
