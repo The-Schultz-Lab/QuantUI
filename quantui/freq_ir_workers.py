@@ -243,10 +243,11 @@ def run_displaced_scf(item_id: str, coords_bohr_flat) -> Any:
     # threads scf_rescue through as `rescue=scf_rescue`.
     run_scf_with_rescue(mf, dm0=dm0, rescue=bool(state.get("scf_rescue", True)))
     # An unconverged displaced SCF must never feed (or be banked for) the
-    # dipole derivative; the parent abandons IR intensities (audit SCF-8).
-    from .scf_robust import require_converged
+    # dipole derivative; after one stronger retry (DEC-038) the parent
+    # abandons IR intensities (audit SCF-8).
+    from .scf_robust import converge_displaced
 
-    require_converged(mf, item_id)
+    converge_displaced(mf, item_id, dm0=dm0)
     dipole = np.array(mf.dip_moment(verbose=0))
 
     items_dir = state.get("checkpoint_items_dir")

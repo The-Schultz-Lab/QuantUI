@@ -77,6 +77,63 @@ def require_converged(mf: Any, what: str) -> None:
         )
 
 
+# One stronger retry for a displaced SCF that the rescue could not converge
+# (DEC-038: retry once, then drop the property).
+DISPLACED_RETRY_LEVEL_SHIFT = 0.5
+DISPLACED_RETRY_MAX_CYCLE = 300
+
+
+def converge_displaced(
+    mf: Any,
+    what: str,
+    dm0: Optional[Any] = None,
+    *,
+    stream: Optional[IO[str]] = None,
+) -> None:
+    """Retry an unconverged displaced SCF once with stronger settings.
+
+    *mf* has already been through :func:`run_scf_with_rescue`. If it did not
+    converge, it is run once more from *dm0* (the reference density) with a
+    larger level shift (0.5 Eh) and up to 300 cycles, then polished without
+    the shift from that solution, so the result is the ordinary SCF solution.
+    If that also fails, :class:`DisplacedSCFNotConverged` is raised and the
+    caller drops the property (IR intensities or Raman activities).
+    """
+    if bool(getattr(mf, "converged", False)):
+        return
+    msg = (
+        f"SCF at displaced geometry {what} did not converge; retrying once "
+        f"with level shift {DISPLACED_RETRY_LEVEL_SHIFT:g} Eh and up to "
+        f"{DISPLACED_RETRY_MAX_CYCLE} cycles."
+    )
+    logger.info("[scf_rescue] %s", msg)
+    if stream is not None:
+        try:
+            stream.write(f"[scf_rescue] {msg}\n")
+        except Exception:  # noqa: BLE001 — best-effort status only
+            pass
+    mf.level_shift = DISPLACED_RETRY_LEVEL_SHIFT
+    mf.max_cycle = max(
+        int(getattr(mf, "max_cycle", 50) or 50), DISPLACED_RETRY_MAX_CYCLE
+    )
+    # Through run_scf_with_rescue (rescue off) so the attempt is the same
+    # call path every other SCF takes.
+    run_scf_with_rescue(mf, dm0=dm0, rescue=False)
+    if bool(getattr(mf, "converged", False)):
+        # A large level shift slows the last iterations, so the energy test
+        # passes with a looser density than an unshifted run's. Polish
+        # without the shift and to a tighter energy, from that solution.
+        mf.level_shift = 0.0
+        mf.conv_tol = min(float(getattr(mf, "conv_tol", 1e-9)), 1e-11)
+        run_scf_with_rescue(mf, dm0=mf.make_rdm1(), rescue=False)
+    if not bool(getattr(mf, "converged", False)):
+        raise DisplacedSCFNotConverged(
+            f"the SCF at displaced geometry {what} did not converge, also "
+            f"after one retry (level shift {DISPLACED_RETRY_LEVEL_SHIFT:g} Eh, "
+            f"{DISPLACED_RETRY_MAX_CYCLE} cycles)"
+        )
+
+
 def run_scf_with_rescue(
     mf: Any,
     dm0: Optional[Any] = None,

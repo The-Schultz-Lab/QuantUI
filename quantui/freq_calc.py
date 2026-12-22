@@ -996,7 +996,7 @@ def _run_freq_calc_body(
                 # -Δ steps so the +/-/half-loop logic stays compact.
                 from quantui.gpu_offload import try_to_gpu as _try_to_gpu_inner
 
-                from .scf_robust import DisplacedSCFNotConverged, require_converged
+                from .scf_robust import DisplacedSCFNotConverged, converge_displaced
 
                 def _displaced_scf_dipole(label: str = "") -> _np_ir.ndarray:
                     if _xc is not None:
@@ -1020,8 +1020,9 @@ def _run_freq_calc_body(
                     _mf_d, _used_gpu, _gpu_name = _try_to_gpu_inner(_mf_d, "RHF")
                     run_scf_with_rescue(_mf_d, dm0=_dm0, rescue=scf_rescue)
                     # An unconverged displaced SCF must never feed (or be
-                    # banked for) the dipole derivative (audit SCF-8).
-                    require_converged(_mf_d, label)
+                    # banked for) the dipole derivative (audit SCF-8); it gets
+                    # one stronger retry first (DEC-038).
+                    converge_displaced(_mf_d, label, dm0=_dm0, stream=stream)
                     # pyscf has no type stubs (ignore_missing_imports), so
                     # dip_moment()'s Any return defeats asarray's overload
                     # resolution too; dip_moment() genuinely returns an
