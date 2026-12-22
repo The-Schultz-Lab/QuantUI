@@ -1042,12 +1042,17 @@ def optimize_geometry(
     try:
         import numpy as _np_mo
 
+        from .session_calc import _host_array
+
         _last_mf = getattr(atoms.calc, "_last_mf", None)
         _last_atom_list = getattr(atoms.calc, "_last_atom_list", None)
         if _last_mf is not None:
-            _opt_mo_energy = _np_mo.array(_last_mf.mo_energy)
-            _opt_mo_occ = _np_mo.array(_last_mf.mo_occ)
-            _opt_mo_coeff = _np_mo.array(_last_mf.mo_coeff)
+            # On the GPU path these are CuPy arrays: numpy.array() refuses the
+            # implicit device->host copy and raised here, so a GPU Geometry
+            # Opt saved no orbitals, charges or dipole (ISSUE.20).
+            _opt_mo_energy = _np_mo.array(_host_array(_last_mf.mo_energy))
+            _opt_mo_occ = _np_mo.array(_host_array(_last_mf.mo_occ))
+            _opt_mo_coeff = _np_mo.array(_host_array(_last_mf.mo_coeff))
             _opt_mol_atom = _last_atom_list
             _opt_mol_basis = basis
             # Mulliken / dipole — mirror session_calc's host fallback for
@@ -1059,7 +1064,7 @@ def optimize_geometry(
                 ):
                     _mf_pop = _last_mf.to_cpu()
                 _, _chg = _mf_pop.mulliken_pop(verbose=0)
-                _opt_mulliken = [float(c) for c in _np_mo.asarray(_chg)]
+                _opt_mulliken = [float(c) for c in _host_array(_chg)]
             except Exception as _pop_exc:
                 logger.debug(
                     "Final-step Mulliken extraction failed in optimizer: %s",
@@ -1076,7 +1081,7 @@ def optimize_geometry(
                     "Final-step NPA / bond orders failed in optimizer: %s", _npa_exc
                 )
             try:
-                _dip = _np_mo.asarray(_last_mf.dip_moment(verbose=0))
+                _dip = _host_array(_last_mf.dip_moment(verbose=0))
                 _dip_list = [float(x) for x in _dip.reshape(-1)[:3]]
                 if len(_dip_list) == 3:
                     _opt_dipole_vec = _dip_list

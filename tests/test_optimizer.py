@@ -678,3 +678,77 @@ def test_gpu_banner_is_written_once_per_run(monkeypatch):
     )
     assert res.n_steps >= 2
     assert stream.getvalue().count("GPU offload active") == 1
+
+
+# ---------------------------------------------------------------------------
+# ISSUE.20 — GPU Geometry Opt kept no final-step MOs, charges or dipole
+# ---------------------------------------------------------------------------
+
+
+class _FakeCupyArray:
+    """Stands in for a CuPy array: NumPy refuses it, ``.get()`` copies to host."""
+
+    __module__ = "cupy._fake"
+
+    def __init__(self, arr):
+        import numpy as np
+
+        self._arr = np.asarray(arr)
+
+    def get(self):
+        return self._arr.copy()
+
+    def __array__(self, *args, **kwargs):
+        raise TypeError("Implicit conversion to a NumPy array is not allowed.")
+
+
+class _GpuLikeMf:
+    """Wraps a CPU SCF object so its arrays look like gpu4pyscf's (CuPy)."""
+
+    def __init__(self, mf):
+        self._mf = mf
+
+    def __getattr__(self, name):
+        return getattr(self._mf, name)
+
+    @property
+    def mo_energy(self):
+        return _FakeCupyArray(self._mf.mo_energy)
+
+    @property
+    def mo_occ(self):
+        return _FakeCupyArray(self._mf.mo_occ)
+
+    @property
+    def mo_coeff(self):
+        return _FakeCupyArray(self._mf.mo_coeff)
+
+    def dip_moment(self, *args, **kwargs):
+        return _FakeCupyArray(self._mf.dip_moment(*args, **kwargs))
+
+
+@pyscf_only
+def test_gpu_like_final_step_keeps_mos_and_dipole():
+    """CuPy-backed arrays from the last step are copied to the host (ISSUE.20)."""
+    import numpy as np
+
+    import quantui.optimizer as opt_mod
+
+    calc_cls = opt_mod._QuantUIPySCFCalc
+    orig = calc_cls.calculate
+
+    def _calculate(self, *args, **kwargs):
+        orig(self, *args, **kwargs)
+        if getattr(self, "_last_mf", None) is not None and not isinstance(
+            self._last_mf, _GpuLikeMf
+        ):
+            self._last_mf = _GpuLikeMf(self._last_mf)
+
+    with patch.object(calc_cls, "calculate", _calculate):
+        result = opt_mod.optimize_geometry(_water(), method="RHF", basis="STO-3G")
+
+    assert result.mo_coeff is not None
+    assert np.asarray(result.mo_energy_hartree).shape[-1] == 7
+    assert result.mo_occ is not None
+    assert result.dipole_moment_debye is not None and result.dipole_moment_debye > 0
+    assert result.mulliken_charges is not None
