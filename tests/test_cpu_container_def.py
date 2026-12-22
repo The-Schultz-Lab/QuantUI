@@ -121,3 +121,16 @@ class TestCpuImageHygiene:
         # It had drifted from the generated submit.slurm (no attempt dir,
         # --nv forced); the generated script is the reference now.
         assert not (REPO / "apptainer" / "slurm" / "quantui-batch.sbatch").exists()
+
+
+class TestCpuImagePngExport:
+    """Audit INFRA-6: kaleido >= 1 needs a Chrome; the image installs one."""
+
+    def test_chrome_is_installed_and_checked(self, cpu_def_text):
+        post = _section(cpu_def_text, "%post")
+        assert "kaleido_get_chrome" in post
+        assert "libnss3" in post and "libgbm1" in post
+        # The build fails if PNG export does not work in the image.
+        assert "to_image(format='png')" in post
+        # Chrome is fetched after kaleido is installed by the QuantUI extra.
+        assert post.index('-e ".[pyscf,ts,app]"') < post.index("kaleido_get_chrome")

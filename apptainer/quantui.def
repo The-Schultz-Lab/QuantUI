@@ -149,6 +149,26 @@ FROM: condaforge/miniforge3:26.1.1-3
   # bounds pyproject.toml sets for them.
   pip install --no-cache-dir -e ".[pyscf,ts,app]"
 
+  echo "Installing Chrome for PNG export (kaleido)..."
+  # Kaleido >= 1 renders PNGs through a Chrome it does not bundle, and the
+  # image had none, so PNG export failed in the SIF (audit INFRA-6). Ubuntu's
+  # chromium package is a snap stub that cannot run in a container, so the
+  # shared libraries Chrome needs come from apt (the list is Chrome's own
+  # deb.deps, less the desktop-only ones) and Chrome for Testing itself from
+  # kaleido_get_chrome, which stores it inside choreographer's package
+  # directory, where kaleido finds it with no configuration. About 360 MB
+  # unpacked. Package names are the pre-t64 ones: on Ubuntu 24.04 apt
+  # selects the t64 package that provides each (libasound2 -> libasound2t64).
+  apt-get update
+  apt-get install -y --no-install-recommends \
+    ca-certificates fonts-liberation libasound2 libatk-bridge2.0-0 \
+    libatk1.0-0 libatspi2.0-0 libcairo2 libcups2 libdbus-1-3 libexpat1 \
+    libgbm1 libglib2.0-0 libgtk-3-0 libnspr4 libnss3 libpango-1.0-0 \
+    libudev1 libvulkan1 libx11-6 libxcb1 libxcomposite1 libxdamage1 \
+    libxext6 libxfixes3 libxkbcommon0 libxrandr2
+  rm -rf /var/lib/apt/lists/*
+  kaleido_get_chrome
+
   # What is in the image, as quantui-gpu.def records it: the package
   # versions (pip and conda), the QuantUI version, and when it was built.
   mkdir -p /opt/build-info
@@ -180,6 +200,8 @@ FROM: condaforge/miniforge3:26.1.1-3
   python -c "from quantui import optimize_geometry; print('optimize_geometry OK')"
   python -c "from quantui import run_freq_calc, run_tddft_calc; print('freq/tddft OK')"
   python -c "from quantui.app import QuantUIApp; print('QuantUIApp OK')"
+  # PNG export end to end: kaleido must find the Chrome installed above.
+  python -c "import plotly.graph_objects as go; b = go.Figure(go.Scatter(x=[1, 2], y=[1, 2])).to_image(format='png'); assert b[:4] == b'\x89PNG', 'PNG export broken'; print('PNG export (kaleido + Chrome) OK')"
 
   echo "Cleaning up unnecessary files..."
   # Only what the BUILD itself can create. The long list that used to live here
