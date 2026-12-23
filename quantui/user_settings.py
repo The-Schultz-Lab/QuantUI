@@ -65,7 +65,7 @@ _VALID_DIPOLE_ARROWS = ("physics", "chemistry")
 
 _VALID_EXECUTION_BACKENDS = ("local", "slurm")
 
-_VALID_QUANTUM_ENGINES = ("auto", "pyscf", "pyfock", "psi4")
+_VALID_QUANTUM_ENGINES = ("auto", "pyscf", "pyfock", "psi4", "xtb")
 
 _VALID_THEME_PALETTES = (
     "Warm",

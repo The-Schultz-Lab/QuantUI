@@ -723,9 +723,11 @@ from quantui.course_preset import limit as _course_limit
 from quantui.course_preset import load_course_preset as _load_course_preset
 from quantui.course_preset import note_html as _course_note_html
 from quantui.downloads import download_link_html as _download_link_html
+from quantui.engines import SEAM_ENGINE_IDS as _SEAM_ENGINE_IDS
 from quantui.engines import is_psi4_available as _is_psi4_available
 from quantui.engines import is_pyfock_available as _is_pyfock_available
 from quantui.engines import is_pyscf_available as _is_pyscf_available
+from quantui.engines import is_xtb_available as _is_xtb_available
 from quantui.freq_ir_workers import (
     freq_parallel_env_configured,
     freq_parallel_opt_in,
@@ -843,6 +845,7 @@ _STRUCT_SOURCE_PREFIX = {
 _PYSCF_AVAILABLE = _is_pyscf_available()
 _PYFOCK_AVAILABLE = _is_pyfock_available()
 _PSI4_AVAILABLE = _is_psi4_available()
+_XTB_AVAILABLE = _is_xtb_available()
 
 try:
     # Availability probe only — the classical pre-opt is invoked via the
@@ -2696,6 +2699,7 @@ class QuantUIApp:
             pyscf_available=_PYSCF_AVAILABLE,
             pyfock_available=_PYFOCK_AVAILABLE,
             psi4_available=_PSI4_AVAILABLE,
+            xtb_available=_XTB_AVAILABLE,
             ase_available=ASE_AVAILABLE,
             pubchem_available=PUBCHEM_AVAILABLE,
             visualization_available=VISUALIZATION_AVAILABLE,
@@ -4964,8 +4968,10 @@ class QuantUIApp:
         elif calc_options:
             self.calc_type_dd.value = calc_options[0]
 
+        # Engine-only methods (GFN2-xTB …) follow QuantUI's own list.
         method_options = _course_limit(
-            [m for m in SUPPORTED_METHODS if m in caps.supported_methods],
+            [m for m in SUPPORTED_METHODS if m in caps.supported_methods]
+            + [m for m in caps.supported_methods if m not in SUPPORTED_METHODS],
             self._course_preset.methods,
         )
         current_method = self.method_dd.value
@@ -4975,8 +4981,10 @@ class QuantUIApp:
         )
 
         supported_bases = caps.supported_basis_sets or tuple(SUPPORTED_BASIS_SETS)
+        # An engine whose methods carry their own basis (xTB) lists one label.
         basis_options = _course_limit(
-            [b for b in SUPPORTED_BASIS_SETS if b in supported_bases],
+            [b for b in SUPPORTED_BASIS_SETS if b in supported_bases]
+            + [b for b in supported_bases if b not in SUPPORTED_BASIS_SETS],
             self._course_preset.basis_sets,
         )
         current_basis = self.basis_dd.value
@@ -5014,7 +5022,7 @@ class QuantUIApp:
         is_pyfock = caps.engine_id == "pyfock"
         # Engines other than PySCF run in this kernel only (the SLURM batch
         # worker is PySCF), without PCM solvent or the PySCF pre-optimizer.
-        is_alt_engine = caps.engine_id in ("pyfock", "psi4")
+        is_alt_engine = caps.engine_id in ("pyfock", "psi4", "xtb")
         self.gpu_enabled_cb.disabled = not caps.supports_gpu
         self.density_fit_enabled_cb.disabled = is_pyfock
         self.execution_backend_dd.disabled = is_alt_engine
@@ -8139,10 +8147,13 @@ class QuantUIApp:
             )
             _preopt_start = rc.calc_mol
             try:
-                if self._user_settings.compute.quantum_engine == "psi4":
+                if self._user_settings.compute.quantum_engine in _SEAM_ENGINE_IDS:
                     # Psi4 optimizes with its own optimizer (optking), whose
-                    # convergence criteria are tighter than FREQ_PREOPT_FMAX.
-                    rc.pre_opt = self._run_engine_calc(rc, "geometry_opt")
+                    # convergence criteria are tighter than FREQ_PREOPT_FMAX;
+                    # xTB takes the same force threshold as PySCF here.
+                    rc.pre_opt = self._run_engine_calc(
+                        rc, "geometry_opt", options={"fmax": FREQ_PREOPT_FMAX}
+                    )
                 else:
                     rc.pre_opt = optimize_geometry(
                         molecule=rc.calc_mol,
@@ -8202,7 +8213,7 @@ class QuantUIApp:
                 "calculation' to optimize in solvent first.\n"
             )
         self.run_status.value = "Computing frequencies (SCF + Hessian)…"
-        _psi4 = self._user_settings.compute.quantum_engine == "psi4"
+        _psi4 = self._user_settings.compute.quantum_engine in _SEAM_ENGINE_IDS
         if _psi4:
             rc.result = self._run_engine_calc(rc, "frequency")
         else:
@@ -8226,7 +8237,7 @@ class QuantUIApp:
         # off it once and redo the frequencies. Only after a pre-opt
         # that succeeded (_pre_opt is None when it failed and the
         # user's geometry, maybe a saddle on purpose, was used).
-        # The saddle retry re-optimizes with PySCF; not for Psi4 runs.
+        # The saddle retry re-optimizes with PySCF; not for Psi4 / xTB runs.
         if rc.pre_opt is not None and not _psi4:
             from quantui.freq_calc import (
                 imaginary_modes_to_follow,
@@ -8269,12 +8280,17 @@ class QuantUIApp:
         rc.save_spectra = freq_result_payload(rc.result, rc.calc_mol)["spectra"]
         rc.save_type = "frequency"
 
-    def _run_engine_calc(self, rc: _RunContext, calc_type: str) -> Any:
+    def _run_engine_calc(
+        self,
+        rc: _RunContext,
+        calc_type: str,
+        options: Optional[dict] = None,
+    ) -> Any:
         """One *calc_type* run of ``rc.calc_mol`` through the engine seam.
 
         Used where the app otherwise calls PySCF directly (Frequency and its
-        optimization first) when the chosen engine is Psi4; returns the
-        engine's native result (``FreqResult`` / ``OptimizationResult``)."""
+        optimization first) when the chosen engine is Psi4 or xTB; returns
+        the engine's native result (``FreqResult`` / ``OptimizationResult``)."""
         import uuid as _uuid
 
         from quantui.engines import EnginePreference, EngineRequest, run_calc
@@ -8291,6 +8307,7 @@ class QuantUIApp:
                     "atoms": list(rc.calc_mol.atoms),
                     "coordinates": [list(c) for c in rc.calc_mol.coordinates],
                 },
+                options=dict(options or {}),
                 progress_stream=rc.log,  # type: ignore[arg-type]
                 solvent=rc.solvent,
             ),

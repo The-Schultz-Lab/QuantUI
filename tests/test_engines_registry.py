@@ -67,6 +67,7 @@ class TestRegistryProbes:
             patch("quantui.engines.build_pyscf_engine", return_value=PyscfEngine()),
             patch("quantui.engines.build_pyfock_engine", return_value=PyfockEngine()),
             patch("quantui.engines.build_psi4_engine", return_value=None),
+            patch("quantui.engines.build_xtb_engine", return_value=None),
             patch("quantui.engines.build_qe_engine", return_value=None),
         ):
             caps = list_engines()
@@ -77,6 +78,7 @@ class TestRegistryProbes:
             patch("quantui.engines.build_pyscf_engine", return_value=None),
             patch("quantui.engines.build_pyfock_engine", return_value=PyfockEngine()),
             patch("quantui.engines.build_psi4_engine", return_value=None),
+            patch("quantui.engines.build_xtb_engine", return_value=None),
             patch("quantui.engines.build_qe_engine", return_value=None),
         ):
             caps = list_engines()
@@ -138,7 +140,7 @@ class TestSettingsIntegration:
         assert UserSettings().compute.quantum_engine == DEFAULT_ENGINE_PREFERENCE
 
     def test_valid_preferences_constant(self):
-        assert VALID_ENGINE_PREFERENCES == ("auto", "pyscf", "pyfock", "psi4")
+        assert VALID_ENGINE_PREFERENCES == ("auto", "pyscf", "pyfock", "psi4", "xtb")
 
     @pytest.mark.parametrize("engine", ["auto", "pyscf", "pyfock"])
     def test_quantum_engine_round_trips(self, tmp_path, engine):

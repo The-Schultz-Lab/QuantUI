@@ -675,6 +675,45 @@ class TestQuantumEngineGating:
         assert app._freq_preopt_cb.disabled is True
         assert "Psi4" in app.engine_capability_html.value
 
+    def test_xtb_gates_setup(self):
+        from quantui.engines import XtbEngine
+
+        app = QuantUIApp()
+        app._user_settings.compute.quantum_engine = "xtb"
+        with patch("quantui.engines.resolve_engine", return_value=XtbEngine()):
+            app._apply_quantum_engine_capabilities()
+
+        assert "Frequency" in app.calc_type_dd.options
+        assert "UV-Vis (TD-DFT)" not in app.calc_type_dd.options
+        assert tuple(app.method_dd.options) == ("GFN2-xTB", "GFN1-xTB")
+        assert app.method_dd.value == "GFN2-xTB"
+        assert tuple(app.basis_dd.options) == ("built-in",)
+        assert app.solvent_cb.disabled is True
+        assert "xTB" in app.solvent_cb.description
+        assert app.execution_backend_dd.disabled is True
+        assert app._freq_preopt_cb.disabled is True
+        assert "xTB" in app.engine_capability_html.value
+
+    def test_xtb_then_pyscf_restores_menus(self):
+        from quantui.engines import PyscfEngine, XtbEngine
+
+        app = QuantUIApp()
+        app._user_settings.compute.quantum_engine = "xtb"
+        with patch("quantui.engines.resolve_engine", return_value=XtbEngine()):
+            app._apply_quantum_engine_capabilities()
+        app._user_settings.compute.quantum_engine = "pyscf"
+        with patch("quantui.engines.resolve_engine", return_value=PyscfEngine()):
+            app._apply_quantum_engine_capabilities()
+
+        assert "GFN2-xTB" not in app.method_dd.options
+        assert "built-in" not in app.basis_dd.options
+        assert app.method_dd.value in app.method_dd.options
+        assert app.basis_dd.value in app.basis_dd.options
+
+    def test_xtb_is_a_settings_choice(self):
+        app = QuantUIApp()
+        assert "xtb" in [value for _label, value in app.quantum_engine_dd.options]
+
     def test_psi4_is_a_settings_choice(self):
         app = QuantUIApp()
         assert "psi4" in [value for _label, value in app.quantum_engine_dd.options]

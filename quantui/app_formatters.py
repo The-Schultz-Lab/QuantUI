@@ -284,7 +284,7 @@ def _result_extra_rows(get: Any) -> str:
     _engine_id = str(get("engine_id", "pyscf") or "pyscf")
     rows += _num(
         "Quantum engine",
-        {"pyfock": "PyFock", "psi4": "Psi4"}.get(_engine_id, "PySCF"),
+        {"pyfock": "PyFock", "psi4": "Psi4", "xtb": "xTB"}.get(_engine_id, "PySCF"),
     )
 
     # Post-HF correlation breakdown — energy_hartree already includes every
