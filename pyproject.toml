@@ -176,8 +176,20 @@ ase = [
 # and falls back gracefully otherwise. xtb publishes **Linux pip wheels only** —
 # on Windows/macOS install it from conda-forge (see local-setup/environment.yml).
 # Depends on ase (the optimizer driving the relaxation).
+# tblite (the maintained xTB library) also comes with [xtb]: it is the
+# GFN2/GFN1-xTB quantum engine (M-XTB), so the Linux installs that already
+# carry GFN-FF (CI, cloud, GPU image) get the engine too.
 xtb = [
     "xtb>=22.1,<23",
+    "tblite>=0.4,<1",
+    "ase>=3.22.0,<4",
+]
+
+# GFN2/GFN1-xTB semiempirical engine on its own (M-XTB). tblite publishes pip
+# wheels for Linux and macOS (Python 3.8–3.14); Windows: conda-forge
+# tblite-python. ASE drives its geometry optimizations.
+tblite = [
+    "tblite>=0.4,<1",
     "ase>=3.22.0,<4",
 ]
 

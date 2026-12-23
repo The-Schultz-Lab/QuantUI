@@ -9,6 +9,20 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **xTB engine.** GFN2-xTB and GFN1-xTB (Grimme's semiempirical tight
+  binding, through the maintained `tblite` library) are a new molecular
+  engine, chosen under System Settings → Quantum engine (Automatic never
+  picks it). Single Point, Geometry Opt (ASE BFGS on analytic xTB gradients)
+  and Frequency (central-difference Hessian of analytic gradients, with IR
+  intensities from dipole derivatives, translations and rotations projected
+  out) for elements up to radon, in seconds. The basis menu shows
+  `built-in`: the methods carry their own minimal basis. Results fill the
+  same cards and panels: energy, HOMO–LUMO gap, orbital energies, Mulliken
+  charges, dipole, Mayer bond orders, trajectory, frequencies, IR, normal
+  modes and thermochemistry. Orbital isosurfaces, solvent, GPU,
+  checkpoints and SLURM batch are off with xTB. Install with `pip install
+  tblite` (now also in the `[xtb]` extra and a new `[tblite]` extra) or
+  conda-forge `tblite-python` (in `environment.yml` and the NCShare image).
 - **Psi4 engine.** Psi4 (conda-forge) is a second full molecular engine,
   chosen under System Settings → Quantum engine (Automatic never picks it).
   Single Point, Geometry Opt (optking) and Frequency with RHF/UHF, the DFT

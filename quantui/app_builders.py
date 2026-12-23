@@ -168,6 +168,7 @@ def build_status_panel(
     pyscf_available: bool,
     pyfock_available: bool,
     psi4_available: bool = False,
+    xtb_available: bool = False,
     ase_available: bool,
     pubchem_available: bool,
     visualization_available: bool,
@@ -307,6 +308,15 @@ def build_status_panel(
                     "<code>conda install -c conda-forge psi4</code>.",
                 ),
             ),
+            (
+                "xTB (semiempirical)",
+                _optional(
+                    xtb_available,
+                    "&mdash; GFN2/GFN1-xTB, opt + freq",
+                    "xTB (tblite) runs fast semiempirical GFN2/GFN1-xTB "
+                    "calculations. Install with <code>pip install tblite</code>.",
+                ),
+            ),
             ("ASE (structure I/O, opt.)", _ok(ase_available)),
             ("PubChem search", _optional(pubchem_available)),
             ("3D viewer (py3Dmol)", _ok(visualization_available)),
@@ -415,6 +425,14 @@ def build_status_panel(
                 else "Psi4 — not installed (conda)"
             ),
             "psi4",
+        ),
+        (
+            (
+                "xTB — GFN2/GFN1 semiempirical; opt + frequencies"
+                if xtb_available
+                else "xTB — not installed (pip install tblite)"
+            ),
+            "xtb",
         ),
     ]
     engine_label = widgets.HTML(
