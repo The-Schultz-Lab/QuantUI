@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from quantui import theme
 from quantui.app import QuantUIApp
 from quantui.molecule import Molecule
 
@@ -80,7 +81,8 @@ class TestThemeToggleKeepsSingleVibViewer:
         # flag is True — the re-rendered HTML must still define it.
         assert app._vib_single_viewer_active is True
         assert "__quantuiVibSetMode" in html
-        assert "#1e293b" in html  # Dark scene background
+        # Dark scene background (the panel colour; UXP2.25 changed its value).
+        assert theme.get_palette("Dark").bg_panel in html
 
     def test_vib_cache_is_keyed_on_background(
         self, app, water_mol, fake_freq_result, tmp_path
@@ -104,8 +106,9 @@ class TestThemeToggleKeepsSingleVibViewer:
         _render_vib_mode_py3dmol(app, water_mol, mode_number=1)
         light_again = _vib_html(app)
 
-        assert "#1e293b" in dark and "#1e293b" not in light
-        assert "#1e293b" not in light_again
+        dark_bg = theme.get_palette("Dark").bg_panel
+        assert dark_bg in dark and dark_bg not in light
+        assert dark_bg not in light_again
 
 
 # ── VIZ-4 ────────────────────────────────────────────────────────────────
