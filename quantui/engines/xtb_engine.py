@@ -533,13 +533,30 @@ def _session_result(
     except Exception:  # noqa: BLE001
         pass
     try:
-        bo = np.asarray(res.get("bond-orders"), dtype=float)
-        if bo.ndim == 3:  # (n, n, spin channels)
-            bo = bo.sum(axis=2)
-        result.bond_orders = bond_order_pairs(bo)
+        result.bond_orders = bond_order_pairs(
+            _total_bond_orders(res.get("bond-orders"))
+        )
     except Exception:  # noqa: BLE001
         pass
     return result
+
+
+def _total_bond_orders(raw: Any) -> Any:
+    """The (nat, nat) Wiberg bond orders from tblite's ``bond-orders``.
+
+    tblite hands back its Fortran ``(nat, nat, nspin)`` array with C strides,
+    so ``raw[:, :, k]`` is not spin channel k: read it back in Fortran order.
+    The first channel is the total (alpha + beta) bond order, the one the
+    xtb program prints; the second, for an open shell, is the spin part.
+    Summing the mis-strided channels gave H2O+ one O-H bond order of 1.53
+    and none for the other (the engine-parity suite found it against xtb).
+    """
+    import numpy as np
+
+    bo = np.asarray(raw, dtype=float)
+    if bo.ndim == 3:
+        bo = bo.ravel(order="C").reshape(bo.shape, order="F")[:, :, 0]
+    return bo
 
 
 def _gap_ev(eps: Any, nalpha: int, nbeta: int) -> Optional[float]:

@@ -1,0 +1,158 @@
+name: Engine parity (optional)
+
+# Does QuantUI report what each engine gives when it is run on its own?
+# tests/parity runs every case twice: through QuantUI (engine layer +
+# save_result, as the app does) and through the engine's own program or API
+# from a hand-written input (tests/parity/raw/, which may not import QuantUI),
+# then compares every reported quantity. One job per engine:
+#
+#   pyscf   quantui xcheck cases (PySCF's public API as the reference)
+#   psi4    the psi4 program on a Psi4 input file
+#   pyfock  a PyFock script in a separate, isolated Python
+#   qe      pw.x and dos.x on textbook (ibrav) inputs, SSSP efficiency
+#   xtb     the xtb program (QuantUI runs tblite)
+#
+# Optional: it is not a required check. It runs weekly (full tier), on demand
+# (Actions -> Engine parity -> Run workflow, pick engines and tier), and on a
+# pull request that carries the "engine-parity" label (quick tier). A red run
+# means QuantUI and an engine disagree somewhere: open the job summary or the
+# parity-<engine> artifact for the table.
+
+on:
+  schedule:
+    # Saturdays 04:47 UTC (off the hour to dodge the scheduler's rush).
+    - cron: "47 4 * * 6"
+  workflow_dispatch:
+    inputs:
+      engines:
+        description: "Engines to run: all, or a comma-separated list of pyscf, psi4, pyfock, qe, xtb"
+        default: "all"
+        required: true
+      tier:
+        description: "quick (minutes) or full (adds bigger bases, frequencies, metals, PyFock)"
+        type: choice
+        options: [quick, full]
+        default: full
+  pull_request:
+    branches: [main]
+    types: [labeled, opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-parity-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    name: Parity ${{ matrix.engine }}
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'engine-parity')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: pyscf
+            conda: python=3.11
+            extras: pyscf,ase,dev,xtb,ts
+          - engine: psi4
+            # Psi4 is conda-only; PySCF from the same channel (thermochemistry).
+            conda: >-
+              python=3.11 psi4>=1.11,<2 dftd3-python
+              pyscf>=2.13,<3 pyscf-dispersion>=1.0,<2
+            extras: pyscf,ase,dev
+          - engine: pyfock
+            conda: python=3.11
+            extras: pyscf,pyfock,ase,dev
+          - engine: qe
+            conda: python=3.11 qe=7.5 sssp
+            extras: ase,dev
+          - engine: xtb
+            # The xtb program is the reference; QuantUI's engine uses tblite.
+            conda: python=3.11 xtb
+            extras: pyscf,ase,dev,tblite
+    defaults:
+      run:
+        # Login shell, so the micromamba environment is active in every step.
+        shell: bash -el {0}
+
+    steps:
+      - name: Decide whether ${{ matrix.engine }} runs, and the tier
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          ENGINES: ${{ github.event.inputs.engines }}
+          TIER_INPUT: ${{ github.event.inputs.tier }}
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          run=true
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            list=",$(echo "$ENGINES" | tr -d ' '),"
+            case "$list" in
+              *,all,*|*,"$ENGINE",*) run=true ;;
+              *) run=false ;;
+            esac
+            tier="$TIER_INPUT"
+          elif [ "$EVENT" = "pull_request" ]; then
+            tier=quick
+          else
+            tier=full
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "tier=$tier" >> "$GITHUB_OUTPUT"
+          echo "engine=$ENGINE run=$run tier=$tier"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.pick.outputs.run == 'true'
+
+      - name: Set up Python 3.11 with the ${{ matrix.engine }} engine (conda-forge)
+        if: steps.pick.outputs.run == 'true'
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
+        with:
+          environment-name: parity-${{ matrix.engine }}
+          create-args: ${{ matrix.conda }}
+          condarc: |
+            channels:
+              - conda-forge
+            channel_priority: strict
+          cache-environment: true
+
+      - name: Install QuantUI
+        if: steps.pick.outputs.run == 'true'
+        env:
+          EXTRAS: ${{ matrix.extras }}
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[$EXTRAS]"
+          python -c "import quantui; print('quantui', quantui.__version__)"
+
+      - name: Run the ${{ matrix.engine }} parity cases (${{ steps.pick.outputs.tier }} tier)
+        if: steps.pick.outputs.run == 'true'
+        env:
+          QUANTUI_RUN_PARITY: "1"
+          QUANTUI_PARITY_TIER: ${{ steps.pick.outputs.tier }}
+          QUANTUI_PARITY_REPORT: ${{ github.workspace }}/parity-report
+          ENGINE: ${{ matrix.engine }}
+        run: >-
+          pytest "tests/parity/test_parity_${ENGINE}.py" -n0 -rs
+          -p no:cacheprovider --no-header
+
+      - name: Show the report on the run page
+        if: always() && steps.pick.outputs.run == 'true'
+        run: |
+          if [ -f parity-report/rows.jsonl ]; then
+            python -m tests.parity.compare parity-report > /dev/null
+            cat parity-report/parity.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the report
+        if: always() && steps.pick.outputs.run == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parity-${{ matrix.engine }}
+          path: parity-report/
+          if-no-files-found: ignore

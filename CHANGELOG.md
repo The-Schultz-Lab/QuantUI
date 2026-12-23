@@ -67,6 +67,28 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   SSSP in their own env. `quantui.sif` stays QE-free, and its Crystals tab
   points to the QE image (`QUANTUI_QE_HINT`). pw.x is started with the
   `mpirun` next to it, and the tab's MPI count starts at the session's cores.
+- **Engine parity suite** (`tests/parity`, workflow `Engine parity
+  (optional)`). Every engine's results are compared with the same engine run
+  on its own, from inputs written by hand: the `psi4` program on Psi4 input
+  files, `pw.x`/`dos.x` on textbook (`ibrav`) inputs with the SSSP table
+  copied from its source, the `xtb` program (QuantUI runs tblite), a PyFock
+  script in an isolated Python, and the existing `quantui xcheck` recipes for
+  PySCF. Energies, gaps, dipoles, charges, bond orders, post-HF parts, ⟨S²⟩,
+  stationary points, frequencies, IR intensities, ZPE/H/S/G, Fermi levels,
+  magnetization, band energies along the path, band gaps, the DOS, cutoffs
+  and k-grids are checked; the recipes may not import QuantUI (a static test
+  in every CI run checks it). Off by default (`QUANTUI_RUN_PARITY=1`); the
+  workflow runs weekly, on demand per engine and tier, and on pull requests
+  labelled `engine-parity`, with a Markdown table on the run page.
+
+### Fixed
+
+- **xTB bond orders for open shells.** tblite returns its bond-order array in
+  Fortran order; reading it as C order and summing the spin channels gave
+  H2O+ one O-H bond order of 1.53 and none for the other. QuantUI now reads
+  the total (alpha + beta) Wiberg bond orders, which match the xtb program
+  (0.766 for both bonds). Closed shells were not affected. Found by the
+  engine parity suite.
 
 ## [0.15.1] - 2026-12-22
 

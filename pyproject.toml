@@ -394,6 +394,8 @@ markers = [
     "gpu_integration: marks real NVIDIA GPU integration tests (opt in with QUANTUI_RUN_GPU_INTEGRATION=1)",
     "pyfock_gpu: marks real PyFock CuPy GPU tests (opt in with QUANTUI_RUN_PYFOCK_GPU_INTEGRATION=1)",
     "qe: marks real Quantum ESPRESSO (pw.x) runs; skipped when pw.x and the SSSP pseudopotentials are not installed",
+    "parity: engine-parity cases (tests/parity): QuantUI results vs the same engine run on its own (opt in with QUANTUI_RUN_PARITY=1)",
+    "parity_full: engine-parity cases run only with QUANTUI_PARITY_TIER=full",
 ]
 
 [tool.coverage.run]
