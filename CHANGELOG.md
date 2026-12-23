@@ -9,6 +9,27 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **Psi4 engine.** Psi4 (conda-forge) is a second full molecular engine,
+  chosen under System Settings → Quantum engine (Automatic never picks it).
+  Single Point, Geometry Opt (optking) and Frequency with RHF/UHF, the DFT
+  functionals, MP2, CCSD and CCSD(T); PBE-D3 and wB97X-D3(BJ) when
+  `dftd3-python` is installed. Conventions match PySCF (C1, input frame,
+  spherical basis functions, exact integrals unless density fitting is on,
+  conventional MP2/CC), and water energies agree with PySCF to below 1 µEh
+  for every method. Results fill the same cards and panels: orbitals (MO
+  coefficients converted to PySCF's AO order), Mulliken charges, dipole,
+  ⟨S²⟩, post-HF parts, optimization trajectory, frequencies, IR intensities,
+  normal modes and thermochemistry. Solvent, GPU, checkpoints and SLURM
+  batch are off with Psi4. LANL2DZ is not offered.
+- **Psi4 in the conda env, the NCShare image and CI.** `local-setup/environment.yml`
+  and `apptainer/quantui.def` install `psi4>=1.11` and `dftd3-python` from
+  conda-forge (the 1.11 floor keeps numpy and PySCF on OpenBLAS; an open range
+  solves to psi4 1.9 and moves the env to MKL). The image `%test` checks Psi4
+  imports. A new `Psi4 integration` CI job (micromamba, Linux) runs the
+  real-Psi4 tests and `quantui xcheck --engine psi4`.
+- **`quantui xcheck --engine psi4`.** Five quick-tier cases (water RHF,
+  B3LYP, UHF doublet and CCSD(T) single points, RHF optimization) run through
+  the app's Psi4 path and are compared with PySCF.
 - **Quantum ESPRESSO engine (preview): crystals, band structures and DOS.**
   A new `quantui.periodic` package runs periodic plane-wave PBE with `pw.x`:
   SCF energy, band structure along the standard high-symmetry path, and a

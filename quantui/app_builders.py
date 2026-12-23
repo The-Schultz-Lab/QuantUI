@@ -167,6 +167,7 @@ def build_status_panel(
     load_last_calibration_label_fn: Any,
     pyscf_available: bool,
     pyfock_available: bool,
+    psi4_available: bool = False,
     ase_available: bool,
     pubchem_available: bool,
     visualization_available: bool,
@@ -297,6 +298,15 @@ def build_status_panel(
                     "<code>pip install 'quantui[pyfock]'</code>.",
                 ),
             ),
+            (
+                "Psi4 (second engine)",
+                _optional(
+                    psi4_available,
+                    "&mdash; HF/DFT/post-HF, opt + freq",
+                    "Psi4 is a second full molecular engine. Install with "
+                    "<code>conda install -c conda-forge psi4</code>.",
+                ),
+            ),
             ("ASE (structure I/O, opt.)", _ok(ase_available)),
             ("PubChem search", _optional(pubchem_available)),
             ("3D viewer (py3Dmol)", _ok(visualization_available)),
@@ -397,6 +407,14 @@ def build_status_panel(
                 else "PyFock — not installed"
             ),
             "pyfock",
+        ),
+        (
+            (
+                "Psi4 — HF, DFT, MP2, CC; opt + frequencies"
+                if psi4_available
+                else "Psi4 — not installed (conda)"
+            ),
+            "psi4",
         ),
     ]
     engine_label = widgets.HTML(

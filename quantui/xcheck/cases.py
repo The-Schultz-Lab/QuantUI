@@ -398,6 +398,65 @@ CASES: Tuple[XCase, ...] = (
         engines=("pyfock",),
         description="PyFock optimization ends at a PySCF (density-fitted) stationary point.",
     ),
+    # ---- Psi4 engine: QuantUI's Psi4 path vs PySCF (exact integrals, the
+    # same conventions; quick tier so the Psi4 CI job runs them). -----------
+    XCase(
+        "ps-sp-h2o-rhf-631gs",
+        "single_point",
+        ("O", "H", "H"),
+        _H2O,
+        "RHF",
+        "6-31G*",
+        paths=("session",),
+        engines=("psi4",),
+        description="Psi4 RHF single point vs PySCF.",
+    ),
+    XCase(
+        "ps-sp-h2o-b3lyp-631gs",
+        "single_point",
+        ("O", "H", "H"),
+        _H2O,
+        "B3LYP",
+        "6-31G*",
+        paths=("session",),
+        engines=("psi4",),
+        description="Psi4 B3LYP (VWN1RPA, as PySCF and Gaussian) vs PySCF.",
+    ),
+    XCase(
+        "ps-sp-h2op-uhf-631g",
+        "single_point",
+        ("O", "H", "H"),
+        _H2O,
+        "UHF",
+        "6-31G",
+        charge=1,
+        multiplicity=2,
+        paths=("session",),
+        engines=("psi4",),
+        description="Psi4 UHF doublet (H2O+) vs PySCF, incl. <S^2>.",
+    ),
+    XCase(
+        "ps-sp-h2o-ccsdt-ccpvdz",
+        "single_point",
+        ("O", "H", "H"),
+        _H2O,
+        "CCSD(T)",
+        "cc-pVDZ",
+        paths=("session",),
+        engines=("psi4",),
+        description="Psi4 conventional CCSD(T) vs PySCF.",
+    ),
+    XCase(
+        "ps-opt-h2o-rhf-631gs",
+        "geometry_opt",
+        ("O", "H", "H"),
+        _H2O,
+        "RHF",
+        "6-31G*",
+        paths=("session",),
+        engines=("psi4",),
+        description="Psi4 optking optimization ends at a PySCF stationary point.",
+    ),
     XCase(
         "nmrj-ch4-b3lyp-631g",
         "nmr",
@@ -421,7 +480,7 @@ def cases_for(
     """Cases for *tier* (``quick`` or ``full``; ``full`` includes quick).
 
     *ids* restricts the selection to those case ids (any tier). *engine*
-    (``pyscf`` / ``pyfock``) keeps only cases that run on that engine; an
+    (``pyscf`` / ``pyfock`` / ``psi4``) keeps only cases that run on that engine; an
     explicitly requested id for another engine is an error.
     """
     if ids:

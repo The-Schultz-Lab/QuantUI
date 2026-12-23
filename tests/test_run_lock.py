@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import time
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -42,6 +43,14 @@ def test_second_click_while_running_is_ignored(app):
     with patch.object(app, "_run_in_thread") as worker:
         app._on_run_clicked(None)
         app._on_run_clicked(None)
+        # The run starts _run_in_thread on a daemon thread, so the stub may
+        # not have been called yet when the clicks return (this raced on the
+        # Python 3.9 CI runner). Wait for the first call, then for any second
+        # one a duplicate start would make.
+        deadline = time.monotonic() + 5.0
+        while worker.call_count < 1 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        time.sleep(0.2)
     assert worker.call_count == 1
     assert app._calc_running and app.run_btn.disabled
 

@@ -723,6 +723,7 @@ from quantui.course_preset import limit as _course_limit
 from quantui.course_preset import load_course_preset as _load_course_preset
 from quantui.course_preset import note_html as _course_note_html
 from quantui.downloads import download_link_html as _download_link_html
+from quantui.engines import is_psi4_available as _is_psi4_available
 from quantui.engines import is_pyfock_available as _is_pyfock_available
 from quantui.engines import is_pyscf_available as _is_pyscf_available
 from quantui.freq_ir_workers import (
@@ -841,6 +842,7 @@ _STRUCT_SOURCE_PREFIX = {
 
 _PYSCF_AVAILABLE = _is_pyscf_available()
 _PYFOCK_AVAILABLE = _is_pyfock_available()
+_PSI4_AVAILABLE = _is_psi4_available()
 
 try:
     # Availability probe only — the classical pre-opt is invoked via the
@@ -2693,6 +2695,7 @@ class QuantUIApp:
             load_last_calibration_label_fn=_load_last_calibration_label,
             pyscf_available=_PYSCF_AVAILABLE,
             pyfock_available=_PYFOCK_AVAILABLE,
+            psi4_available=_PSI4_AVAILABLE,
             ase_available=ASE_AVAILABLE,
             pubchem_available=PUBCHEM_AVAILABLE,
             visualization_available=VISUALIZATION_AVAILABLE,
@@ -5009,15 +5012,20 @@ class QuantUIApp:
         self._engine_run_intro.value = ""
 
         is_pyfock = caps.engine_id == "pyfock"
+        # Engines other than PySCF run in this kernel only (the SLURM batch
+        # worker is PySCF), without PCM solvent or the PySCF pre-optimizer.
+        is_alt_engine = caps.engine_id in ("pyfock", "psi4")
         self.gpu_enabled_cb.disabled = not caps.supports_gpu
         self.density_fit_enabled_cb.disabled = is_pyfock
-        self.execution_backend_dd.disabled = is_pyfock
-        if is_pyfock:
+        self.execution_backend_dd.disabled = is_alt_engine
+        if is_alt_engine:
             if self.execution_backend_dd.value != "local":
                 self.execution_backend_dd.value = "local"
             self.solvent_cb.value = False
             self.solvent_cb.disabled = True
-            self.solvent_cb.description = "Implicit solvent — unavailable in PyFock"
+            self.solvent_cb.description = (
+                f"Implicit solvent — unavailable in {caps.display_name}"
+            )
             self._freq_preopt_cb.value = False
             self._freq_preopt_cb.disabled = True
             self._freq_preopt_cb.layout.display = "none"
@@ -8131,14 +8139,19 @@ class QuantUIApp:
             )
             _preopt_start = rc.calc_mol
             try:
-                rc.pre_opt = optimize_geometry(
-                    molecule=rc.calc_mol,
-                    method=rc.method,
-                    basis=rc.basis,
-                    fmax=FREQ_PREOPT_FMAX,
-                    progress_stream=rc.log,  # type: ignore[arg-type]
-                    solvent=rc.solvent,
-                )
+                if self._user_settings.compute.quantum_engine == "psi4":
+                    # Psi4 optimizes with its own optimizer (optking), whose
+                    # convergence criteria are tighter than FREQ_PREOPT_FMAX.
+                    rc.pre_opt = self._run_engine_calc(rc, "geometry_opt")
+                else:
+                    rc.pre_opt = optimize_geometry(
+                        molecule=rc.calc_mol,
+                        method=rc.method,
+                        basis=rc.basis,
+                        fmax=FREQ_PREOPT_FMAX,
+                        progress_stream=rc.log,  # type: ignore[arg-type]
+                        solvent=rc.solvent,
+                    )
                 rc.calc_mol = rc.pre_opt.molecule
                 _conv_str = (
                     "converged" if rc.pre_opt.converged else "did NOT fully converge"
@@ -8189,27 +8202,32 @@ class QuantUIApp:
                 "calculation' to optimize in solvent first.\n"
             )
         self.run_status.value = "Computing frequencies (SCF + Hessian)…"
-        rc.result = run_freq_calc(
-            molecule=rc.calc_mol,
-            method=rc.method,
-            basis=rc.basis,
-            progress_stream=rc.log,  # type: ignore[arg-type]
-            # The app opens _ckpt and resolves _resume
-            # above (used by Geometry Opt / PES Scan / Reorganization
-            # Energy), but never passed either into interactive
-            # Frequency runs, so expensive IR/Raman displacement
-            # checkpointing (which freq_calc.py supports and the
-            # batch route already uses) could never be banked or
-            # resumed here.
-            checkpoint=rc.ckpt,
-            resume=rc.resume,
-            solvent=rc.solvent,
-        )
+        _psi4 = self._user_settings.compute.quantum_engine == "psi4"
+        if _psi4:
+            rc.result = self._run_engine_calc(rc, "frequency")
+        else:
+            rc.result = run_freq_calc(
+                molecule=rc.calc_mol,
+                method=rc.method,
+                basis=rc.basis,
+                progress_stream=rc.log,  # type: ignore[arg-type]
+                # The app opens _ckpt and resolves _resume
+                # above (used by Geometry Opt / PES Scan / Reorganization
+                # Energy), but never passed either into interactive
+                # Frequency runs, so expensive IR/Raman displacement
+                # checkpointing (which freq_calc.py supports and the
+                # batch route already uses) could never be banked or
+                # resumed here.
+                checkpoint=rc.ckpt,
+                resume=rc.resume,
+                solvent=rc.solvent,
+            )
         # Our pre-opt can stop on a rotor saddle point; step
         # off it once and redo the frequencies. Only after a pre-opt
         # that succeeded (_pre_opt is None when it failed and the
         # user's geometry, maybe a saddle on purpose, was used).
-        if rc.pre_opt is not None:
+        # The saddle retry re-optimizes with PySCF; not for Psi4 runs.
+        if rc.pre_opt is not None and not _psi4:
             from quantui.freq_calc import (
                 imaginary_modes_to_follow,
                 retry_frequency_off_saddle,
@@ -8250,6 +8268,37 @@ class QuantUIApp:
 
         rc.save_spectra = freq_result_payload(rc.result, rc.calc_mol)["spectra"]
         rc.save_type = "frequency"
+
+    def _run_engine_calc(self, rc: _RunContext, calc_type: str) -> Any:
+        """One *calc_type* run of ``rc.calc_mol`` through the engine seam.
+
+        Used where the app otherwise calls PySCF directly (Frequency and its
+        optimization first) when the chosen engine is Psi4; returns the
+        engine's native result (``FreqResult`` / ``OptimizationResult``)."""
+        import uuid as _uuid
+
+        from quantui.engines import EnginePreference, EngineRequest, run_calc
+
+        return run_calc(
+            EngineRequest(
+                request_id=_uuid.uuid4().hex,
+                calc_type=calc_type,
+                method=rc.method,
+                basis=rc.basis,
+                charge=int(rc.calc_mol.charge),
+                multiplicity=int(rc.calc_mol.multiplicity),
+                molecule={
+                    "atoms": list(rc.calc_mol.atoms),
+                    "coordinates": [list(c) for c in rc.calc_mol.coordinates],
+                },
+                progress_stream=rc.log,  # type: ignore[arg-type]
+                solvent=rc.solvent,
+            ),
+            preferred=cast(
+                EnginePreference,
+                self._user_settings.compute.quantum_engine,
+            ),
+        ).to_session_result()
 
     def _run_calc_tddft(self, rc: _RunContext) -> None:
         """UV-Vis (TD-DFT) branch of :meth:`_do_run`."""

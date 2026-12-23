@@ -16,12 +16,13 @@ from .base import (
     QuantumEngine,
     UnsupportedCapabilityError,
 )
+from .psi4_engine import Psi4Engine, build_psi4_engine, is_psi4_available
 from .pyfock_engine import PyfockEngine, build_pyfock_engine, is_pyfock_available
 from .pyscf_engine import PyscfEngine, build_pyscf_engine, is_pyscf_available
 from .qe_engine import QEEngine, build_qe_engine, is_qe_available
 
-EnginePreference = Literal["auto", "pyscf", "pyfock"]
-VALID_ENGINE_PREFERENCES: tuple[str, ...] = ("auto", "pyscf", "pyfock")
+EnginePreference = Literal["auto", "pyscf", "pyfock", "psi4"]
+VALID_ENGINE_PREFERENCES: tuple[str, ...] = ("auto", "pyscf", "pyfock", "psi4")
 #: Engines that run periodic crystals rather than molecules. They are not a
 #: molecular engine preference (``auto`` never resolves to one); a crystal
 #: calculation asks for one with :func:`resolve_periodic_engine`.
@@ -37,6 +38,10 @@ def _installed_engines() -> list[QuantumEngine]:
     pyfock = build_pyfock_engine()
     if pyfock is not None:
         engines.append(pyfock)
+    # Psi4 is offered by explicit choice only; ``auto`` never picks it.
+    psi4 = build_psi4_engine()
+    if psi4 is not None:
+        engines.append(psi4)
     qe = build_qe_engine()
     if qe is not None:
         engines.append(qe)
@@ -94,9 +99,11 @@ def resolve_engine(preferred: EnginePreference | None = None) -> QuantumEngine:
     """Pick an engine by user preference or the v0.1 default policy.
 
     Resolution order:
-    1. Explicit ``preferred`` of ``pyscf`` or ``pyfock`` when that engine is installed.
+    1. Explicit ``preferred`` of ``pyscf``, ``pyfock`` or ``psi4`` when that
+       engine is installed.
     2. ``auto`` (or ``None``): PySCF when both are installed; PyFock-only on
        native Windows when PySCF is missing; otherwise the sole installed engine.
+       Psi4 is never an ``auto`` choice.
     """
     engines = _molecular(_installed_engines())
     choice = preferred or DEFAULT_ENGINE_PREFERENCE
@@ -188,6 +195,7 @@ __all__ = [
     "EngineRequest",
     "EngineResult",
     "EngineUnavailableError",
+    "Psi4Engine",
     "PyfockEngine",
     "PERIODIC_ENGINE_IDS",
     "PyscfEngine",
@@ -195,8 +203,10 @@ __all__ = [
     "QuantumEngine",
     "UnsupportedCapabilityError",
     "VALID_ENGINE_PREFERENCES",
+    "build_psi4_engine",
     "build_pyfock_engine",
     "build_pyscf_engine",
+    "is_psi4_available",
     "build_qe_engine",
     "resolve_periodic_engine",
     "is_pyfock_available",
