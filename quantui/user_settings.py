@@ -163,6 +163,19 @@ class UISettings:
 
 
 @dataclass
+class NCShareSettings:
+    """Where "Pull from NCShare" connects (History tab, ``quantui pull``).
+
+    No keys or passphrases: the user's own ssh client and agent hold those.
+    """
+
+    uid: str = ""
+    host: str = "login.ncshare.org"
+    remote_path: str = "~/.quantui/results"
+    skip_regenerable: bool = True
+
+
+@dataclass
 class UserSettings:
     """Root user settings container — section-based for additive growth."""
 
@@ -170,6 +183,7 @@ class UserSettings:
     theme: ThemeSettings = field(default_factory=ThemeSettings)
     compute: ComputeSettings = field(default_factory=ComputeSettings)
     ui: UISettings = field(default_factory=UISettings)
+    ncshare: NCShareSettings = field(default_factory=NCShareSettings)
 
     @classmethod
     def load(cls, path: Path | None = None) -> UserSettings:
@@ -418,7 +432,32 @@ class UserSettings:
                     ui.menu_bar,
                 )
 
-        return cls(viz=viz, theme=theme, compute=compute, ui=ui)
+        ncshare = NCShareSettings()
+        nc_section = data.get("ncshare", {})
+        if not isinstance(nc_section, dict):
+            _LOG.warning("Settings 'ncshare' section is not an object; using defaults")
+            nc_section = {}
+        for key in ("uid", "host", "remote_path"):
+            if key in nc_section:
+                candidate = nc_section[key]
+                if isinstance(candidate, str) and "\n" not in candidate:
+                    value = candidate.strip()
+                    if value or key == "uid":
+                        setattr(ncshare, key, value)
+                else:
+                    _LOG.warning("Invalid ncshare.%s %r; using default", key, candidate)
+        if "skip_regenerable" in nc_section:
+            candidate_sr = nc_section["skip_regenerable"]
+            if isinstance(candidate_sr, bool):
+                ncshare.skip_regenerable = candidate_sr
+            else:
+                _LOG.warning(
+                    "Invalid ncshare.skip_regenerable %r; using %r",
+                    candidate_sr,
+                    ncshare.skip_regenerable,
+                )
+
+        return cls(viz=viz, theme=theme, compute=compute, ui=ui, ncshare=ncshare)
 
     def to_dict(self) -> dict:
         """Serialize to a dict for JSON storage with the current schema version."""
@@ -428,6 +467,7 @@ class UserSettings:
             "theme": asdict(self.theme),
             "compute": asdict(self.compute),
             "ui": asdict(self.ui),
+            "ncshare": asdict(self.ncshare),
         }
 
     def save(self, path: Path | None = None) -> None:

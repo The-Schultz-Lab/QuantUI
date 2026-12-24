@@ -40,6 +40,11 @@ Currently shipped subcommands:
   ``--charge``/``--mult``/``--solvent``/``--preopt``/``--option K=V``).
   ``--prepare-only`` writes the job folder without calling ``sbatch`` and
   prints its ``submit.slurm`` path (no site gate needed).
+* ``quantui export [--new-only] [--since DATE] [--no-regenerable] [-o DIR]``
+  — zip saved results with a ``manifest.json`` (default ``~/quantui-exports``).
+* ``quantui pull ncshare [--user UID] [--since DATE] [--no-isosurfaces]`` —
+  fetch the NCShare results missing here over the user's own ``ssh`` and merge
+  them; ``quantui pull zip FILE`` merges an export zip. Never overwrites.
 * ``quantui install-launcher [DIR] [--image PATH] [--force]`` — write the
   host-side ``quantui-batch`` launcher (default ``~/bin``; one shared install
   serves every user), which writes job folders and submits them from the
@@ -577,6 +582,110 @@ def _cmd_install_launcher(args: argparse.Namespace) -> int:
     )
 
 
+def _parse_since(text: Optional[str]):
+    """``YYYY-MM-DD`` → datetime, or None. Raises ValueError on a bad date."""
+    if not text:
+        return None
+    from datetime import datetime
+
+    return datetime.strptime(text, "%Y-%m-%d")
+
+
+def _print_merge_report(report) -> None:  # noqa: ANN001 — MergeReport
+    print(report.summary())
+    for line in report.details():
+        print(f"  {line}")
+
+
+def _cmd_export(args: argparse.Namespace) -> int:
+    """Zip saved results (with a manifest) to move them to another computer."""
+    from quantui.results_merge import export_results_zip
+
+    try:
+        since = _parse_since(args.since)
+    except ValueError:
+        print("quantui export: --since takes a date as YYYY-MM-DD", file=sys.stderr)
+        return 2
+    summary = export_results_zip(
+        Path(args.results_dir).expanduser() if args.results_dir else None,
+        output_dir=Path(args.output).expanduser() if args.output else None,
+        new_only=args.new_only,
+        skip_regenerable=args.no_regenerable,
+        since=since,
+    )
+    if summary.path is None:
+        print(summary.message, file=sys.stderr if summary.names else sys.stdout)
+        return 1 if summary.names else 0
+    mb = summary.n_bytes / (1024 * 1024)
+    print(f"Exported {len(summary.names)} result(s) ({mb:.1f} MB) to {summary.path}")
+    return 0
+
+
+def _cmd_pull_zip(args: argparse.Namespace) -> int:
+    """Merge a results zip into the local History folder."""
+    import zipfile
+
+    from quantui.results_merge import import_results_zip
+
+    src = Path(args.zip).expanduser()
+    if not src.is_file():
+        print(f"quantui pull zip: {src} not found", file=sys.stderr)
+        return 2
+    try:
+        report = import_results_zip(
+            src, Path(args.results_dir).expanduser() if args.results_dir else None
+        )
+    except (zipfile.BadZipFile, ValueError, OSError) as exc:
+        print(f"quantui pull zip: could not read {src.name}: {exc}", file=sys.stderr)
+        return 1
+    _print_merge_report(report)
+    return 0
+
+
+def _cmd_pull_ncshare(args: argparse.Namespace) -> int:
+    """Fetch the NCShare results missing here over SSH and merge them."""
+    from quantui.ncshare_pull import NCShareTarget, PullError, pull_from_ncshare
+    from quantui.user_settings import UserSettings
+
+    try:
+        since = _parse_since(args.since)
+    except ValueError:
+        print("quantui pull: --since takes a date as YYYY-MM-DD", file=sys.stderr)
+        return 2
+    settings = UserSettings.load()
+    nc = settings.ncshare
+    target = NCShareTarget(
+        uid=args.user or nc.uid,
+        host=args.host or nc.host,
+        remote_path=args.remote_path or nc.remote_path,
+    )
+    skip = nc.skip_regenerable if args.no_regenerable is None else args.no_regenerable
+
+    def _progress(done: int, total: int, name: str) -> None:
+        print(f"  [{done}/{total}] {name}", flush=True)
+
+    try:
+        result = pull_from_ncshare(
+            target,
+            Path(args.results_dir).expanduser() if args.results_dir else None,
+            since=since,
+            skip_regenerable=skip,
+            progress=_progress,
+        )
+    except PullError as exc:
+        print(f"quantui pull: {exc}", file=sys.stderr)
+        if exc.hint:
+            print(f"  {exc.hint}", file=sys.stderr)
+        return 1
+    if args.user and args.user != nc.uid:
+        nc.uid = args.user
+        settings.save()
+    print(result.summary())
+    for line in result.report.details():
+        print(f"  {line}")
+    return 0
+
+
 def _cmd_xcheck(args: argparse.Namespace) -> int:
     """Cross-check QuantUI's results against the backend run on its own.
 
@@ -984,6 +1093,97 @@ def _build_parser() -> argparse.ArgumentParser:
         "--running", action="store_true", help="Only jobs not finished yet."
     )
     jobs_parser.set_defaults(func=_cmd_jobs)
+
+    export_parser = sub.add_parser(
+        "export",
+        help=(
+            "Zip saved results (with a manifest) to move them to another "
+            "computer, e.g. from NCShare to your laptop."
+        ),
+    )
+    export_parser.add_argument(
+        "--new-only",
+        action="store_true",
+        help="Leave out results included in an earlier export.",
+    )
+    export_parser.add_argument(
+        "--since",
+        metavar="YYYY-MM-DD",
+        help="Only results saved on or after this date.",
+    )
+    export_parser.add_argument(
+        "--no-regenerable",
+        action="store_true",
+        help="Leave out isosurfaces/ and vib_frames/ (rebuilt on demand).",
+    )
+    export_parser.add_argument(
+        "-o",
+        "--output",
+        metavar="DIR",
+        help="Where to write (default ~/quantui-exports).",
+    )
+    export_parser.add_argument(
+        "--results-dir",
+        metavar="DIR",
+        help="Results folder to export (default: $QUANTUI_RESULTS_DIR or ./results).",
+    )
+    export_parser.set_defaults(func=_cmd_export)
+
+    pull_parser = sub.add_parser(
+        "pull",
+        help="Bring results from NCShare (or a results zip) into your History.",
+    )
+    pull_sub = pull_parser.add_subparsers(dest="pull_command", required=True)
+    pull_nc = pull_sub.add_parser(
+        "ncshare",
+        help=(
+            "Fetch the NCShare results missing here over SSH (your own key; "
+            "nothing stored) and merge them. Never overwrites."
+        ),
+    )
+    pull_nc.add_argument("--user", metavar="UID", help="NCShare user ID (saved).")
+    pull_nc.add_argument("--host", help="Login host (default login.ncshare.org).")
+    pull_nc.add_argument(
+        "--remote-path",
+        metavar="PATH",
+        help="Results folder on NCShare (default ~/.quantui/results).",
+    )
+    pull_nc.add_argument(
+        "--since",
+        metavar="YYYY-MM-DD",
+        help="Only results saved on or after this date.",
+    )
+    regen = pull_nc.add_mutually_exclusive_group()
+    regen.add_argument(
+        "--no-isosurfaces",
+        "--no-regenerable",
+        dest="no_regenerable",
+        action="store_true",
+        default=None,
+        help="Leave out isosurfaces/ and vib_frames/ (faster).",
+    )
+    regen.add_argument(
+        "--with-isosurfaces",
+        dest="no_regenerable",
+        action="store_false",
+        help="Fetch isosurfaces/ and vib_frames/ too.",
+    )
+    pull_nc.add_argument(
+        "--results-dir",
+        metavar="DIR",
+        help="Local results folder (default: $QUANTUI_RESULTS_DIR or ./results).",
+    )
+    pull_nc.set_defaults(func=_cmd_pull_ncshare)
+    pull_zip = pull_sub.add_parser(
+        "zip", help="Merge a results zip (from `quantui export`) into your History."
+    )
+    pull_zip.add_argument("zip", help="Path to the .zip file.")
+    pull_zip.add_argument(
+        "--results-dir",
+        metavar="DIR",
+        help="Local results folder (default: $QUANTUI_RESULTS_DIR or ./results).",
+    )
+    pull_zip.set_defaults(func=_cmd_pull_zip)
 
     xcheck_parser = sub.add_parser(
         "xcheck",
