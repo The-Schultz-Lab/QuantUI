@@ -81,6 +81,19 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   workflow runs weekly, on demand per engine and tier, and on pull requests
   labelled `engine-parity`, with a Markdown table on the run page.
 
+### Changed
+
+- **Smaller Viewer installers and browser build.** The desktop installers
+  leave out matplotlib (with Pillow, fonts, ICU, glib and cairo), jedi,
+  parso, debugpy and tk, none of which the viewer imports: the Linux
+  installer goes from 216 to 161 MB and installs in 601 MB instead of
+  868 MB; Windows and macOS lose a similar share. The browser build now
+  copies in only the two JupyterLab extensions it uses and no source maps:
+  the published site (with its demo results) shrinks from 116 to 46 MB,
+  and the first page load fetches about 13 MB less (of about 60 MB). A self-hosted Pyodide build (`build.sh` with a Pyodide
+  tarball) is pruned to the packages the viewer loads, 532 MB down to
+  76 MB, and still works offline.
+
 ### Fixed
 
 - **xTB bond orders for open shells.** tblite returns its bond-order array in

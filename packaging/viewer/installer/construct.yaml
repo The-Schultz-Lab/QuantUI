@@ -25,7 +25,12 @@ specs:
   # does no heavy linear algebra. Measured with a conda-forge solve
   # (2026-11-08): Windows download 284 -> 170 MB from this line alone.
   - libblas=*=*openblas
-  - matplotlib-base
+  # No matplotlib (VW.8, 2026-12-24): the viewer draws with Plotly and
+  # py3Dmol. matplotlib is only a fallback (orbital diagram when Plotly
+  # fails; PNG export metadata through Pillow), and every use is a guarded
+  # local import, as in the browser build. Its tree (Pillow, fonts,
+  # freetype, harfbuzz, ICU, glib, cairo, X11 libs) was ~47 MB compressed on
+  # linux-64 and win-64, ~54 MB on osx-arm64 (conda-forge solve 2026-12-24).
   - plotly
   - py3dmol
   - requests
@@ -35,9 +40,20 @@ specs:
 # not in this environment (only jupyterlab_server). The installer smoke test
 # (smoke_launch.py, viewer-builds.yml) launches and renders the viewer, so a
 # missing runtime dependency fails CI rather than a student's install.
+#
+# Also never imported by the viewer, measured with the viewer started and
+# served from a linux-64 env without them (2026-12-24; ~70 MB installed):
+# jedi + parso (IPython tab completion; IPython runs without them), debugpy
+# (ipykernel's debugger; ipykernel runs without it) and tk (Python's tkinter).
+# babel looks just as optional but is NOT: jupyterlab_server imports it at
+# startup, and Voila fails without it.
 exclude:
   - pandoc
   - nbconvert-pandoc
+  - jedi
+  - parso
+  - debugpy
+  - tk
 extra_files:
   - quantui-{{ environ["QUANTUI_VERSION"] }}-py3-none-any.whl
   - create_shortcuts.ps1  # [win]

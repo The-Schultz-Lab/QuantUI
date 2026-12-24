@@ -29,7 +29,7 @@ Where students get them:
 | User gets | `.exe` / `.pkg` / `.sh` plus a "QuantUI Viewer" shortcut | A web page, nothing installed |
 | Results folder | Any folder on disk (type the path, **Open**) | Upload a `.zip` of it (**Upload .zip**) |
 | Offline | Yes | Only if Pyodide is self-hosted (see below) |
-| Size | Installer download ~185–225 MB (CI build 2026-11-08: Windows 208, Linux 223, macOS 185 MB; was 338 / 247 / 213 MB in v0.11.1) | ~20–60 MB first load from CDN; ~550 MB site if self-hosted |
+| Size | Linux installer 161 MB download, ~600 MB installed (local build 2026-12-24; v0.15.1 was Linux 216, Windows 203, macOS 176 MB) | ~45 MB first load; 46 MB site with CDN Pyodide, 76 MB self-hosted (pruned) |
 | Isosurfaces | HOMO/LUMO saved with the result (QuantUI 0.11.0+); others need PySCF | Same as the installer |
 | Signing | **Unsigned** — see below | None needed |
 
@@ -77,9 +77,27 @@ python -m http.server -d site 8000    # then open http://localhost:8000/voici/re
 
 Serve it over HTTP (GitHub Pages works); `file://` cannot run it. Without a
 Pyodide tarball the site loads Pyodide from the jsDelivr CDN; pass the tarball
-from the [Pyodide releases](https://github.com/pyodide/pyodide/releases) to
-self-host it (offline-capable after the first visit, but the full distribution
-is ~550 MB unpruned).
+from the [Pyodide releases](https://github.com/pyodide/pyodide/releases) (the
+version `jupyterlite-pyodide-kernel` 0.7.0 expects is 0.29.0) to self-host it,
+offline-capable after the first visit. `prune_pyodide.py` then deletes every
+Pyodide package outside the dependency closure of what the viewer loads
+(`ROOTS` in that file), so the site is ~76 MB instead of ~530 MB. If a new
+viewer import needs another Pyodide package, add it to `ROOTS`: a pruned
+build fails offline with "The following error occurred while loading X".
+
+What keeps the site small (VW.8):
+
+- `build.sh` copies in only the widgets-manager and Pyodide-kernel lab
+  extensions (`--ignore-sys-prefix`). Otherwise every extension in the build
+  environment lands in the site and is fetched on each page load: Voici's own
+  xeus extension (6 MB), and, in CI, QuantUI's `jupyterlab-plotly` (4.6 MB)
+  and Notebook's (which fails to load in Voici anyway).
+- No source maps (`--no-sourcemaps`, 43 MB): browsers fetch them only for
+  devtools.
+- No `widgetsnbextension` wheel: the Pyodide kernel ships its own.
+- matplotlib still loads in the browser (~9 MB of the first load): Pyodide's
+  IPython depends on `matplotlib-inline`, which depends on matplotlib, so the
+  kernel pulls it in whatever the notebook asks for.
 
 Browser differences, all handled in code:
 
