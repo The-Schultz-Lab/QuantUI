@@ -9,6 +9,17 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **Bring results from NCShare to your computer.** History → *Move results
+  between computers (NCShare)*: *Export results (.zip)* on NCShare (all, or
+  only those not exported before; optionally without isosurfaces and the
+  animation cache, with a manifest), *Import results (.zip)* locally, or
+  *Pull from NCShare*, which fetches only the missing results over your own
+  SSH key (OpenSSH, `BatchMode`, nothing secret stored). Every route merges
+  without overwriting: results already here are skipped, a different one
+  with the same name is kept as a second copy, and unreadable results are
+  listed. CLI: `quantui export`, `quantui pull zip FILE`,
+  `quantui pull ncshare`. The Viewer stays read-only.
+
 - **Crystal runs in History, Analysis and Compare.** Quantum ESPRESSO runs
   from the Crystals tab are listed in History (a **Crystal** filter chip;
   badges such as `Crystal · Bands+DOS`). View Results shows the crystal
