@@ -619,6 +619,12 @@ compares them with PySCF at the same conventions (exact integrals, spherical
 basis functions). They are in the quick tier; the `Psi4 integration` CI job
 runs them. It needs both Psi4 and PySCF installed.
 
+The cross-check compares QuantUI with PySCF. To compare every engine with
+*itself* run without QuantUI (Psi4's own program, pw.x and dos.x, the xtb
+program, a PyFock script), see the engine parity suite in
+[`tests/parity`](https://github.com/The-Schultz-Lab/QuantUI/tree/main/tests/parity)
+and its `Engine parity (optional)` workflow.
+
 ### Examples
 
 ```bash

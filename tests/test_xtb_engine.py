@@ -177,6 +177,16 @@ class TestRealTblite:
         }
         assert 10 < result.homo_lumo_gap_ev < 20
 
+    def test_open_shell_bond_orders_are_the_total(self):
+        # H2O+ (doublet): both O-H bonds the same, the value the xtb program
+        # prints in its wbo file (0.7656), not twice it on one bond only.
+        result = run_calc(
+            _request(charge=1, multiplicity=2, molecule=WATER), preferred="xtb"
+        )
+        bo = {(b["i"], b["j"]): b["mayer"] for b in result.native_result.bond_orders}
+        assert bo[(0, 1)] == pytest.approx(bo[(0, 2)], abs=1e-4)
+        assert bo[(0, 1)] == pytest.approx(0.766, abs=0.01)
+
     def test_gfn1_differs(self):
         e1 = run_calc(_request(method="GFN1-xTB"), preferred="xtb").energy_hartree
         assert e1 == pytest.approx(-5.76864887, abs=1e-6)

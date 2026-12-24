@@ -338,7 +338,8 @@ def run_session_case(case: XCase, workdir: Path, engine: str) -> Dict[str, Any]:
         progress_stream=io.StringIO(),
         warm_start=False,
     )
-    pref: Any = engine if engine in ("pyscf", "pyfock", "psi4") else "auto"
+    # The engine by name (the parity suite also runs xTB through here).
+    pref: Any = engine
     result = run_calc(req, pref).to_session_result()
     if case.calc_type == "geometry_opt":
         # The app runs a required single point at the optimized geometry and
