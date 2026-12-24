@@ -54,6 +54,7 @@ from quantui.app_analysis import (
 from quantui.app_analysis import (
     on_reorg_view_changed as _ana_on_reorg_view_changed,
 )
+from quantui.app_analysis import pop_bands_dos as _ana_pop_bands_dos
 from quantui.app_analysis import (
     pop_ecd as _ana_pop_ecd,
 )
@@ -75,9 +76,7 @@ from quantui.app_analysis import (
 from quantui.app_analysis import (
     pop_mulliken as _ana_pop_mulliken,
 )
-from quantui.app_analysis import (
-    pop_nmr_shielding as _ana_pop_nmr_shielding,
-)
+from quantui.app_analysis import pop_nmr_shielding as _ana_pop_nmr_shielding
 from quantui.app_analysis import (
     pop_pes_plot as _ana_pop_pes_plot,
 )
@@ -2885,6 +2884,7 @@ class QuantUIApp:
         ("UV-Vis", "_tddft_accordion", "UV-Vis (TD-DFT)"),
         ("ECD", "_ecd_accordion", "UV-Vis (TD-DFT)"),
         ("NMR", "_nmr_accordion", "NMR Shielding"),
+        ("Bands & DOS", "_bands_accordion", "Crystal run (Crystals tab)"),
     ]
 
     _PANEL_REGISTRY: ClassVar[dict] = {
@@ -2978,6 +2978,11 @@ class QuantUIApp:
             ("PES Scan", "_pop_pes_plot", True),
             ("Trajectory", "_pop_pes_trajectory", False),
         ],
+        # Crystal runs (Quantum ESPRESSO, QE.7b): History lists them with
+        # calc_type "crystal" whatever their periodic step was.
+        "crystal": [
+            ("Bands & DOS", "_pop_bands_dos", True),
+        ],
     }
 
     def _apply_analysis_context(self, ctx: _AnalysisContext) -> None:
@@ -3015,6 +3020,9 @@ class QuantUIApp:
 
     def _pop_ecd(self, ctx: _AnalysisContext) -> bool:
         return _ana_pop_ecd(self, ctx)
+
+    def _pop_bands_dos(self, ctx: _AnalysisContext) -> bool:
+        return _ana_pop_bands_dos(self, ctx)
 
     def _pop_nmr_shielding(self, ctx: _AnalysisContext) -> bool:
         return _ana_pop_nmr_shielding(self, ctx)

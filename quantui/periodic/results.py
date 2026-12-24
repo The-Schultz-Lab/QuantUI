@@ -81,6 +81,10 @@ class PeriodicResult:
     wall_time_s: float = 0.0
     warnings: List[str] = field(default_factory=list)
     engine_id: str = "qe"
+    #: When the run started, ``YYYY-MM-DD_HH-MM-SS-ffffff`` like molecular
+    #: results (History sorts and labels by it). Empty on results saved
+    #: before QE.7b; :mod:`quantui.periodic.history` falls back to the folder.
+    timestamp: str = ""
 
     # ── Convenience ───────────────────────────────────────────────────────
 
@@ -162,6 +166,7 @@ class PeriodicResult:
             "pw_version": self.pw_version,
             "wall_time_s": self.wall_time_s,
             "warnings": list(self.warnings),
+            "timestamp": self.timestamp,
         }
 
     @classmethod
@@ -204,6 +209,7 @@ class PeriodicResult:
             wall_time_s=float(data.get("wall_time_s") or 0.0),
             warnings=list(data.get("warnings") or []),
             engine_id=str(data.get("engine_id") or "qe"),
+            timestamp=str(data.get("timestamp") or ""),
         )
 
     def save_json(self, path: Union[str, Path]) -> Path:

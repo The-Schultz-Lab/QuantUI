@@ -4,8 +4,10 @@ A self-contained tab controller. It owns its widgets and talks to the app only
 through ``app._queue_main_thread_callback`` (widget updates from the run
 thread), ``app._get_results_dir()`` and ``app._safe_cb``. Runs go through the
 ``qe`` engine (:func:`quantui.engines.run_calc`) and are saved under
-``<results>/crystals/<timestamp>_<formula>_<calc_type>/``, which History does
-not list yet; the tab's own "Previous runs" list reloads them.
+``<results>/crystals/<timestamp>_<formula>_<calc_type>/``; History, Compare
+and the Analysis tab's Bands & DOS panel list them too (QE.7b,
+:mod:`quantui.periodic.history`), and the tab's own "Previous runs" list
+reloads them.
 """
 
 from __future__ import annotations
@@ -523,6 +525,34 @@ class PeriodicTab:
         self.run_status.value = _p("Done.", muted=False)
         self.show_result(result)
         self.refresh_previous()
+        self._publish(result)
+
+    def _publish(self, result: Any) -> None:
+        """Put a finished run into History, Compare and the Analysis tab.
+
+        Best effort: a stub app (tests) or a broken panel must not turn a
+        finished run into an error.
+        """
+        app = self.app
+        for name in ("_refresh_results_browser", "_populate_compare_list"):
+            fn = getattr(app, name, None)
+            if callable(fn):
+                try:
+                    fn()
+                except Exception:  # noqa: BLE001
+                    logger.debug("%s after crystal run failed", name, exc_info=True)
+        build = getattr(app, "_build_history_context", None)
+        apply = getattr(app, "_apply_analysis_context", None)
+        if not (callable(build) and callable(apply) and result.workdir):
+            return
+        try:
+            ctx = build(Path(result.workdir))
+            if ctx is not None:
+                ctx.live_result = result
+                ctx.source = "live"
+                apply(ctx)
+        except Exception:  # noqa: BLE001
+            logger.debug("Analysis update after crystal run failed", exc_info=True)
 
     # ── Results ──────────────────────────────────────────────────────────
 
