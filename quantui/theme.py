@@ -253,6 +253,36 @@ def _accent_button_css() -> str:
     )
 
 
+def outlined_warning_button_css() -> str:
+    """Warning buttons are outlined, not filled (UXP2.25).
+
+    Every ``button_style="warning"`` button is a secondary action: Stop,
+    Cancel, Cancel job, Clear, Revert, Reject, the basis-switch suggestion
+    and "Go to Results" after a run with warnings. Filled, Stop sat next to
+    Run as a second solid button, and under deuteranopia Run's green and the
+    warning orange look alike. Outlined: warning-coloured text and edge on
+    the panel (accent_warning clears 4.5:1 on every surface,
+    tests/test_theme_contrast.py), filled on hover. ``html body`` outranks
+    the filled rule in app._APP_CSS; :func:`disabled_button_css` (one more
+    class) still wins for disabled buttons.
+    """
+    sel = "html body .jupyter-button.mod-warning, html body button.jupyter-button.mod-warning"
+    hover = (
+        "html body .jupyter-button.mod-warning:hover:not(:disabled), "
+        "html body button.jupyter-button.mod-warning:hover:not(:disabled)"
+    )
+    return (
+        f"{sel} "
+        "{ background-color: transparent !important; "
+        "color: var(--q-accent-warning) !important; "
+        "border: 1px solid var(--q-accent-warning) !important; "
+        "font-weight: 600 !important; }\n"
+        f"{hover} "
+        "{ background-color: var(--q-accent-warning) !important; "
+        "color: var(--q-page-bg) !important; }\n"
+    )
+
+
 _ACCENT_MODS: Tuple[str, ...] = (
     "mod-primary",
     "mod-info",
@@ -626,6 +656,7 @@ def _widget_chrome_css() -> str:
         f"{sunken_field_css()}"
         f"{_neutral_button_css()}"
         f"{_accent_button_css()}"
+        f"{outlined_warning_button_css()}"
         f"{focus_ring_css()}"
         f"{slider_chrome_css()}"
         f"{scrollbar_css()}"
@@ -1138,6 +1169,101 @@ def plot_chrome(palette_id: str = DEFAULT_PALETTE_ID) -> dict:
     return plotly_colors(palette_id)
 
 
+# ── Status cues by shape and word, not colour alone (UXP2.25) ───────────────
+# Under deuteranopia success green and error red are nearly the same colour
+# on every dark palette (ΔE 9), and on Warm warning and error are ΔE 4
+# (2026-12-23 audit). So every status mark has its own shape, and a status
+# line says its state in words for screen readers.
+
+SR_ONLY_CLASS = "quantui-sr-only"  # same class as app_a11y.SR_ONLY_CLASS
+
+STATUS_KINDS: Tuple[str, ...] = (
+    "success",
+    "warning",
+    "error",
+    "info",
+    "running",
+    "idle",
+)
+
+_STATUS_COLOR: Dict[str, str] = {
+    "success": "var(--q-accent-success)",
+    "warning": "var(--q-accent-warning)",
+    "error": "var(--q-accent-error)",
+    "info": "var(--q-accent-info)",
+    "running": "var(--q-accent-warning)",
+    "idle": "var(--q-text-subtle)",
+}
+
+STATUS_WORDS: Dict[str, str] = {
+    "success": "Success",
+    "warning": "Warning",
+    "error": "Error",
+    "info": "Note",
+    "running": "Running",
+    "idle": "Idle",
+}
+
+# (filled shape, glyph drawn over it in the page colour); 16 x 16 box.
+_STATUS_SHAPES: Dict[str, Tuple[str, str]] = {
+    # disc + tick
+    "success": ("M8 1a7 7 0 100 14A7 7 0 008 1z", "M4.6 8.3l2.2 2.2 4.6-4.8"),
+    # triangle + exclamation mark
+    "warning": ("M8 1.2l7.2 13.1H.8z", "M8 5.8v3.9M8 11.7v.5"),
+    # octagon + cross
+    "error": ("M5 1h6l4 4v6l-4 4H5l-4-4V5z", "M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8"),
+    # disc + "i"
+    "info": ("M8 1a7 7 0 100 14A7 7 0 008 1z", "M8 7.2v4.6M8 4.6v.4"),
+    # ring with a filled quarter: in progress
+    "running": (
+        "M8 1a7 7 0 100 14A7 7 0 008 1zm0 2a5 5 0 110 10A5 5 0 018 3z"
+        "M8 3a5 5 0 015 5H8z",
+        "",
+    ),
+    # hollow ring: nothing happening
+    "idle": ("M8 1a7 7 0 100 14A7 7 0 008 1zm0 2a5 5 0 110 10A5 5 0 018 3z", ""),
+}
+
+
+def status_icon_svg(kind: str) -> str:
+    """A 1 em status mark whose shape says the state (UXP2.25).
+
+    Filled in ``currentColor`` (set ``color`` on a parent), glyph in the page
+    colour; decorative to screen readers (``aria-hidden``), so pair it with
+    words, as :func:`status_html` does.
+    """
+    shape, glyph = _STATUS_SHAPES.get(kind, _STATUS_SHAPES["info"])
+    stroke = (
+        f'<path d="{glyph}" fill="none" stroke="var(--q-page-bg)" '
+        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+        if glyph
+        else ""
+    )
+    return (
+        '<svg class="quantui-status-icon" width="1em" height="1em" '
+        'viewBox="0 0 16 16" aria-hidden="true" focusable="false" '
+        'style="flex:none;vertical-align:-0.125em">'
+        f'<path d="{shape}" fill="currentColor" fill-rule="evenodd"/>{stroke}</svg>'
+    )
+
+
+def status_html(kind: str, text_html: str, *, font_size: str = "") -> str:
+    """A status line: shape icon, a hidden "Error:"-style word, then the text.
+
+    *text_html* must already be escaped. Sighted users get the shape as well
+    as the colour; screen readers hear the state word first.
+    """
+    color = _STATUS_COLOR.get(kind, _STATUS_COLOR["info"])
+    size = f"font-size:{font_size};" if font_size else ""
+    word = STATUS_WORDS.get(kind, "Note")
+    return (
+        f'<span class="quantui-status quantui-status-{kind}" '
+        f'style="color:{color};{size}display:inline-flex;align-items:baseline;'
+        f'gap:5px">{status_icon_svg(kind)}'
+        f'<span><span class="{SR_ONLY_CLASS}">{word}: </span>{text_html}</span></span>'
+    )
+
+
 _ALERT_TOKENS: Dict[str, Tuple[str, str]] = {
     "error": ("surface-error-bg", "accent-error"),
     "warning": ("surface-warning-bg", "accent-warning"),
@@ -1257,6 +1383,11 @@ __all__ = [
     "disabled_button_css",
     "focus_ring_css",
     "nested_box_css",
+    "outlined_warning_button_css",
+    "STATUS_KINDS",
+    "STATUS_WORDS",
+    "status_html",
+    "status_icon_svg",
     "sunken_field_css",
     "tab_bar_css",
     "scrollbar_css",

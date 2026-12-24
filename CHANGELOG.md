@@ -68,6 +68,32 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   points to the QE image (`QUANTUI_QE_HINT`). pw.x is started with the
   `mpirun` next to it, and the tab's MPI count starts at the session's cores.
 
+### Changed
+
+- **Layered theme surfaces (accessibility).** Themes no longer paint every
+  widget the same panel colour. The page sits behind the app, tab panels
+  and accordions are a raised panel, fields and the run log sit a step
+  below it, and the root tab bar is a tinted band in the palette's own hue.
+  The current tab joins its panel and is marked in the palette colour. On
+  the dark palettes the panel is less saturated. Hot Pink and Dark Maroon
+  also get calmer borders and muted text, so an error no longer blends into
+  the chrome around it. Midnight stays pure black. Every layer is held to
+  WCAG AA by tests.
+- **Status by shape, not colour alone.** The header status chip and the
+  status bar now show a different mark for each state: a ring when idle, a
+  part-filled ring while running, a tick when done, a triangle for
+  warnings and an octagon for failures. Error and warning lines in exports,
+  uploads, calibration, the Crystals run and issue reporting carry the same
+  marks, plus a screen-reader word ("Error:", "Warning:"). With
+  red-green colour blindness, success and error were nearly the same colour
+  on every dark palette.
+- **Outlined warning buttons.** Stop, Cancel, Cancel job, Clear, Revert,
+  Reject and similar secondary actions are now outlined in the warning
+  colour instead of filled, and fill on hover. Run stays the one solid
+  button.
+- **Dark Maroon warnings are orange,** the same `#fb923c` that Hot Pink got
+  in 0.15.1. The amber clashed with the red-toned chrome.
+
 ## [0.15.1] - 2026-12-22
 
 ### Changed

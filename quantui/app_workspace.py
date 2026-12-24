@@ -472,6 +472,18 @@ _JOB_COLORS = {
 }
 
 
+# Job state → status mark shape (UXP2.25): the dot was the same for every
+# state, so only its colour told done from failed.
+_JOB_KINDS = {
+    "idle": "idle",
+    "starting": "running",
+    "running": "running",
+    "done": "success",
+    "warn": "warning",
+    "failed": "error",
+}
+
+
 def job_state(app: Any) -> tuple[str, str]:
     """(key, label) for the current job: idle / starting / running / done / warn / failed.
 
@@ -512,7 +524,10 @@ _CHIP_TOOLTIPS = {
 
 
 def status_chip_html(key: str, label: str) -> str:
-    """The header status chip: a coloured dot and the job state (UX-4).
+    """The header status chip: a status mark and the job state (UX-4).
+
+    The mark's shape differs per state (UXP2.25), so the chip does not rely
+    on colour.
 
     HTML, not a button: it is not a Tab stop and does not look clickable.
     """
@@ -523,7 +538,8 @@ def status_chip_html(key: str, label: str) -> str:
         "gap:6px;padding:3px 12px;border-radius:14px;white-space:nowrap;"
         f"border:1px solid {_theme.css.BORDER};font-size:13px;"
         f'color:{_theme.css.TEXT_BODY}">'
-        f'<span style="color:{color}" aria-hidden="true">&#9679;</span>'
+        f'<span style="color:{color};display:inline-flex">'
+        f"{_theme.status_icon_svg(_JOB_KINDS.get(key, 'idle'))}</span>"
         f"{_html.escape(label)}</span>"
     )
 
@@ -541,8 +557,10 @@ def footer_html(app: Any) -> str:
     key, label = job_state(app)
     color = _JOB_COLORS.get(key, _theme.css.TEXT_SUBTLE)
     parts = [
-        f'<span style="color:{color};font-weight:600" title="Job status">'
-        f"&#9679; {_html.escape(label)}</span>"
+        f'<span style="color:{color};font-weight:600;display:inline-flex;'
+        f'align-items:center;gap:5px" title="Job status">'
+        f"{_theme.status_icon_svg(_JOB_KINDS.get(key, 'idle'))}"
+        f"{_html.escape(label)}</span>"
     ]
     mol = _viewed_molecule(app)
     if mol is not None:

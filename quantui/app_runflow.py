@@ -2671,9 +2671,10 @@ def on_issue_submit(app: Any, *, issue_tracker_mod: Any) -> None:
     """
     text = app._issue_textarea.value.strip()
     if not text:
-        app._issue_status_html.value = (
-            f'<span style="color:{_theme.css.ACCENT_ERROR};font-size:12px">'
-            "Please describe the issue before submitting.</span>"
+        app._issue_status_html.value = _theme.status_html(
+            "error",
+            "Please describe the issue before submitting.",
+            font_size="12px",
         )
         return
     app._issue_submit_btn.disabled = True
@@ -2717,7 +2718,9 @@ def on_issue_submit(app: Any, *, issue_tracker_mod: Any) -> None:
         app._issue_textarea.value = ""
         app._issue_cancel_btn.description = "Close"
     except Exception as exc:
-        app._issue_status_html.value = f'<span style="color:{_theme.css.ACCENT_ERROR};font-size:12px">Save failed: {html.escape(str(exc))}</span>'
+        app._issue_status_html.value = _theme.status_html(
+            "error", f"Save failed: {html.escape(str(exc))}", font_size="12px"
+        )
     finally:
         app._issue_submit_btn.disabled = False
 
@@ -3160,8 +3163,8 @@ def do_calibration(app: Any, *, pyscf_available: bool) -> None:
             '<br><span style="font-size:12px;color:transparent">.</span>'
             if result.n_completed > 0
             else (
-                f'<span style="font-size:12px;color:{_theme.css.ACCENT_ERROR}">No steps completed.</span>'
-                '<br><span style="font-size:12px;color:transparent">.</span>'
+                _theme.status_html("error", "No steps completed.", font_size="12px")
+                + '<br><span style="font-size:12px;color:transparent">.</span>'
             )
         )
     except Exception as exc:  # noqa: BLE001 — shown in the panel

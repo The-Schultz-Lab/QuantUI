@@ -214,7 +214,8 @@ class TestWidgetHtmlEscaping:
             mult_si=SimpleNamespace(value=1),
         )
         on_structure_upload(app)
-        assert "⚠" in app.upload_msg.value
+        # Marked as an error by shape and word (UXP2.25), not the old ⚠.
+        assert "quantui-status-error" in app.upload_msg.value
         assert "<img" not in app.upload_msg.value
 
     def test_files_tab_structure_preview_cannot_close_its_script(
