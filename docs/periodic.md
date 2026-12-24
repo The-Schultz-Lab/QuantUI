@@ -51,7 +51,51 @@ Open the **Crystals** tab (after Calculate):
 The results show the energy, Fermi level and band gap with the band structure
 and DOS plot. Each run is saved under `results/crystals/` (inputs, outputs,
 XML and `result.json`; the large wavefunction files are deleted) and can be
-reopened from **Previous runs**. Crystal runs are not in History yet.
+reopened from **Previous runs**.
+
+Crystal runs are also listed in **History** (badge `Crystal · Bands+DOS` and so
+on; the **Crystal** chip shows only crystals). **View Results** shows the
+result card with the band structure and DOS; **View Analysis** opens the
+**Band Structure & DOS** panel and draws the unit cell in the structure view.
+In **Compare**, ticked crystal runs get their own table (energy per atom,
+Fermi level, gap, lattice constant, magnetization) and an overlay of their DOS
+per atom, each aligned at its valence band maximum (or Fermi level for a
+metal). Crystal and molecular results are never compared with each other.
+
+## Batch jobs (SLURM)
+
+Where SLURM submission is set up, the Crystals tab has a **Submit to SLURM**
+button, and `quantui submit` takes crystals as well as molecules:
+
+```bash
+# A library crystal
+quantui submit library:Si --calc bands_dos --kpoints Standard
+
+# A structure file (CIF, POSCAR/CONTCAR, .vasp, .xsf, .extxyz, .pwi/.in)
+quantui submit my-perovskite.cif --calc dos --kpoints Quick
+
+# Magnetic: spin-polarized run
+quantui submit Fe.cif --calc bands_dos --spin
+
+# Explicit settings
+quantui submit library:GaAs --calc band_structure --option kgrid=[8,8,8]
+```
+
+Crystal `--calc` values are `single_point` (SCF), `band_structure`, `dos` and
+`bands_dos`. The method is PBE and the pseudopotentials SSSP efficiency, so
+`--method` and `--basis` can be left out. The `--option` keys a crystal job
+reads are `kspacing`, `dos_kspacing`, `kgrid`, `dos_kgrid`, `band_npoints`,
+`ecutwfc`, `ecutrho`, `occupations`, `degauss_ry`, `spin_polarized`,
+`conv_thr`, `dos_sigma_ev`, `mpi_procs` and `timeout_s`. A request JSON whose
+`molecule` has a `cell` (`Crystal.to_dict()`) is a crystal request too.
+
+The job runs in the Quantum ESPRESSO image: `QUANTUI_QE_BATCH_IMAGE` (default
+`~/quantui-qe.sif`), not `QUANTUI_BATCH_IMAGE`. `pw.x` gets one MPI process
+per allocated core (`SLURM_CPUS_PER_TASK`). The attempt folder keeps the pw.x
+files under `qe/`; when the job finishes, the app saves it to History like a
+Crystals-tab run. `quantui-batch` on the login node stays molecular (it would
+need a CIF reader without QuantUI); use `quantui submit` from inside the image
+for crystals.
 
 ## From Python
 
@@ -96,7 +140,10 @@ Every step's `pw.x` input, output and XML stay in the work folder
 | Spin | Polarized when the structure has initial magnetic moments (`spin_polarized=`) |
 
 The band gap is found by counting electrons, not from where smearing put the
-Fermi level, so an insulator is never mistaken for a metal. Like every GGA,
+Fermi level, so an insulator is never mistaken for a metal. A gap is called
+direct when the smallest direct gap is within 0.02 eV of the fundamental one
+(LiF's valence band maximum sits 1 meV off Γ, which is no real
+indirectness). Like every GGA,
 PBE underestimates gaps: silicon comes out near 0.6 eV against 1.17 eV
 measured.
 
@@ -107,8 +154,34 @@ Fe, as primitive cells at experimental lattice constants
 (`quantui.periodic.list_crystals()`). Structure files: CIF, POSCAR/CONTCAR,
 XSF, extended XYZ with a lattice, and pw.x input.
 
+## Teaching notebook
+
+[Tutorial 6](https://github.com/The-Schultz-Lab/QuantUI/blob/main/notebooks/tutorials/06_crystals_band_structures.ipynb) walks
+through the silicon band structure and DOS, the gaps of diamond, silicon and
+germanium, aluminium against the free-electron DOS, spin-polarized iron, and
+a silicon lattice constant from an equation-of-state fit. Each step takes a
+few minutes on a laptop with the Quick k-point preset.
+
+## Weekly benchmark
+
+`python -m quantui.periodic.benchmark` runs every library crystal (Fe
+aside), fits a Birch–Murnaghan equation of state to seven strained cells and
+checks:
+
+- the lattice constant against the all-electron PBE value of
+  [Haas, Tran and Blaha (2009)](https://doi.org/10.1103/PhysRevB.79.085104),
+  within 1 %;
+- the PBE band gap against QuantUI's own SSSP baseline, within 0.1 eV, and
+  whether it is direct, indirect or metallic.
+
+Measured gaps and literature PBE gaps
+([Matsushita *et al.* 2011](https://doi.org/10.1103/PhysRevB.84.075205)) are
+printed for context only. `--json` and `--markdown` write reports; the exit
+code is 1 when a check fails. The `qe-benchmark` GitHub workflow runs it every
+Sunday and on demand.
+
 ## Limits of this preview
 
-Neutral cells, PBE only, no geometry or cell relaxation, no projected DOS,
-no spin–orbit coupling; crystal runs are not in History, Compare or batch
-jobs yet.
+Neutral cells, PBE only, no geometry or cell relaxation (the benchmark's equation-of-state fit
+aside), no projected DOS,
+no spin–orbit coupling.

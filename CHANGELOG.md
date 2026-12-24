@@ -9,6 +9,32 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **Crystal runs in History, Analysis and Compare.** Quantum ESPRESSO runs
+  from the Crystals tab are listed in History (a **Crystal** filter chip;
+  badges such as `Crystal · Bands+DOS`). View Results shows the crystal
+  result card with the band structure and DOS; View Analysis opens a new
+  **Band Structure & DOS** panel and draws the unit cell. In Compare, ticked
+  crystal runs get a table (energy per atom, Fermi level, gap, lattice
+  constant, magnetization) and an overlay of their DOS per atom, each
+  aligned at its valence band maximum or Fermi level.
+- **Crystal batch jobs.** `quantui submit` takes crystals: a CIF,
+  POSCAR/CONTCAR, `.vasp`, `.xsf`, `.extxyz` or pw.x input file, or
+  `library:<name>`, with `--calc single_point|band_structure|dos|bands_dos`,
+  `--kpoints Quick|Standard|Fine` and `--spin`; request JSON whose molecule
+  has a `cell` works too. The job runs in the Quantum ESPRESSO image
+  (`QUANTUI_QE_BATCH_IMAGE`, default `~/quantui-qe.sif`) with one MPI process
+  per allocated core, and the app saves it to History like a Crystals-tab
+  run. Where SLURM is set up, the Crystals tab has a **Submit to SLURM**
+  button.
+- **Crystals tutorial.** Tutorial 6 (`notebooks/tutorials/06_crystals_band_structures.ipynb`)
+  teaches band structures, densities of states, band gaps, metals, magnetism
+  and lattice constants with Quantum ESPRESSO.
+- **Weekly PBE benchmark for crystals.** `python -m quantui.periodic.benchmark`
+  fits the lattice constant of each library crystal and finds its band gap,
+  then checks them against all-electron PBE lattice constants (within 1 %)
+  and a stored gap baseline (within 0.1 eV). The new `qe-benchmark` workflow
+  runs it weekly and on demand.
+
 - **xTB engine.** GFN2-xTB and GFN1-xTB (Grimme's semiempirical tight
   binding, through the maintained `tblite` library) are a new molecular
   engine, chosen under System Settings → Quantum engine (Automatic never
@@ -87,12 +113,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   leave out matplotlib (with Pillow, fonts, ICU, glib and cairo), jedi,
   parso, debugpy and tk, none of which the viewer imports. Downloads:
   Windows 203 → 144 MB, macOS 176 → 125 MB, Linux 216 → 160 MB (installed
-  on Linux: 868 → 601 MB). The browser build now
-  copies in only the two JupyterLab extensions it uses and no source maps:
-  the published site (with its demo results) shrinks from 116 to 46 MB,
-  and the first page load fetches about 13 MB less (of about 60 MB). A self-hosted Pyodide build (`build.sh` with a Pyodide
-  tarball) is pruned to the packages the viewer loads, 532 MB down to
+  on Linux: 868 → 601 MB). The browser build now copies in only the two
+  JupyterLab extensions it uses and no source maps: the published site
+  (with its demo results) shrinks from 116 to 46 MB, and the first page load
+  fetches about 13 MB less (of about 60 MB). A self-hosted Pyodide build
+  (`build.sh` with a Pyodide tarball) is pruned to the packages the viewer loads, 532 MB down to
   76 MB, and still works offline.
+- **Crystal band gaps:** a gap is now called direct when the smallest direct
+  gap is within 0.02 eV of the fundamental gap (`band_gap(direct_tol_ev=)`).
+  LiF, whose valence band maximum sits 1 meV off Γ, now reads as direct.
 
 ### Fixed
 

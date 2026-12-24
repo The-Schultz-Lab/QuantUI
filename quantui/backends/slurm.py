@@ -23,7 +23,12 @@ from quantui import config
 from quantui.security import SecurityError
 
 from . import cluster_config as cfg
-from .base import CALC_TYPES, BackendCapabilities, CalculationRequest
+from .base import (
+    CALC_TYPES,
+    BackendCapabilities,
+    CalculationRequest,
+    is_periodic_request,
+)
 from .cluster_security import (
     check_concurrent_job_limit,
     check_submit_cooldown,
@@ -84,11 +89,14 @@ class SlurmBackend:
         partition: str | None = None,
         use_apptainer: bool = True,
         apptainer_image: str | None = None,
+        qe_apptainer_image: str | None = None,
     ) -> None:
         self.registry = registry or JobRegistry()
         self.partition = partition or cfg.DEFAULT_PARTITION
         self.use_apptainer = use_apptainer
         self.apptainer_image = apptainer_image or cfg.APPTAINER_BATCH_IMAGE
+        # Crystal jobs need pw.x, which only the QE image has (DEC-040, QE.9).
+        self.qe_apptainer_image = qe_apptainer_image or cfg.APPTAINER_QE_BATCH_IMAGE
         self._status_cache: Dict[str, Tuple[str, float]] = {}
         # True when the last squeue call itself failed (not installed, timed
         # out): its UNKNOWNs then say nothing about the jobs.
@@ -278,6 +286,11 @@ class SlurmBackend:
             job_dir / "submit.slurm",
             job_name=job_dir.name[:SLURM_JOB_NAME_MAX_LEN],
             request_path=request_path,
+            image=(
+                self.qe_apptainer_image
+                if is_periodic_request(request)
+                else self.apptainer_image
+            ),
             job_dir=job_dir,
             resources=resources,
             depends_on=dependency_job_id,
@@ -353,7 +366,9 @@ class SlurmBackend:
         self.registry.record_slurm_submit()
         return slurm_job_id
 
-    def _worker_command(self, request_path: Path, job_dir: Path) -> str:
+    def _worker_command(
+        self, request_path: Path, job_dir: Path, image: str | None = None
+    ) -> str:
         # Every path here is inserted into shell text (this
         # string is embedded verbatim into the generated sbatch script),
         # not passed as an argv list, so an unquoted path containing a
@@ -379,7 +394,7 @@ class SlurmBackend:
             '--attempt-dir "$ATTEMPT_DIR"'
         )
         if self.use_apptainer:
-            image = shlex.quote(self.apptainer_image)
+            image = shlex.quote(image or self.apptainer_image)
             binds = '--bind "$HOME:$HOME"'
             # A job root outside $HOME (e.g. scratch) must be bound too, or
             # the container cannot see request.json or the attempt dir.
@@ -398,6 +413,7 @@ class SlurmBackend:
         request_path: Path,
         job_dir: Path,
         resources: Dict[str, int | str],
+        image: str | None = None,
         depends_on: str | None,
         email: str | None,
         mail_events: list[str],
@@ -412,7 +428,7 @@ class SlurmBackend:
             extra.append(f"#SBATCH --mail-type={events_str}")
 
         optional = "\n" + "\n".join(extra) if extra else ""
-        worker_command = self._worker_command(request_path, job_dir)
+        worker_command = self._worker_command(request_path, job_dir, image)
         content = cfg.SLURM_SCRIPT_TEMPLATE.format(
             job_name=job_name,
             partition=self.partition,

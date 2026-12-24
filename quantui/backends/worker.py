@@ -34,7 +34,12 @@ import traceback
 from pathlib import Path
 from typing import Any, Callable
 
-from .base import CALC_TYPES, CalculationRequest, CalculationResult
+from .base import (
+    CALC_TYPES,
+    CalculationRequest,
+    CalculationResult,
+    is_periodic_request,
+)
 from .batch_input import SOLVENT_CALC_TYPES
 from .registry import JobRegistry, parse_attempt_dir_name
 from .worker_payload import (
@@ -1522,6 +1527,93 @@ def _build_payload(
     raise ValueError(f"unsupported calc_type {calc_type!r}")
 
 
+def _run_periodic_request(
+    request: CalculationRequest, staging_dir: Path
+) -> CalculationResult:
+    """Run a crystal request with Quantum ESPRESSO (QE.9).
+
+    pw.x runs in ``<attempt>/qe`` with one MPI process per allocated core
+    (``SLURM_CPUS_PER_TASK``) unless the request sets ``mpi_procs``; its
+    scratch (wavefunctions, charge density) is deleted at the end. The
+    attempt's ``result.json`` is the ``quantui.periodic/1`` payload, plus
+    ``basis`` (the pseudopotential family) and the worker's own fields, so
+    ``quantui results`` and the app's ingest read it like any job.
+    """
+    from quantui.backends.periodic_batch import PERIODIC_OPTION_KEYS
+    from quantui.engines import EngineRequest
+    from quantui.engines.qe_engine import QEEngine
+    from quantui.periodic.workflow import default_mpi_procs
+
+    calc_type = request.calc_type
+    options = {k: v for k, v in request.options.items() if k in PERIODIC_OPTION_KEYS}
+    options["workdir"] = str(staging_dir / "qe")
+    options["keep_scratch"] = False
+    options.setdefault("mpi_procs", default_mpi_procs())
+    _append_log(
+        staging_dir,
+        f"Quantum ESPRESSO: {calc_type}, {options['mpi_procs']} MPI process(es)",
+    )
+    t0 = time.perf_counter()
+    try:
+        with open(staging_dir / "live.log", "a", encoding="utf-8") as log_stream:
+            engine_request = EngineRequest(
+                request_id=request.request_id,
+                calc_type=calc_type,
+                method=request.method,
+                basis=request.basis,
+                charge=request.charge,
+                multiplicity=request.multiplicity,
+                molecule=request.molecule,
+                options=options,
+                progress_stream=log_stream,
+            )
+            result: Any = QEEngine().run(engine_request).native_result
+            if result is None:  # pragma: no cover - the engine always sets it
+                raise RuntimeError("Quantum ESPRESSO returned no result")
+    except Exception as exc:  # noqa: BLE001 — worker boundary
+        elapsed = time.perf_counter() - t0
+        msg = getattr(exc, "user_message", "") or str(exc) or type(exc).__name__
+        _append_log(staging_dir, traceback.format_exc().rstrip())
+        _append_log(staging_dir, msg)
+        unavailable = getattr(exc, "code", "") == "ENGINE_UNAVAILABLE"
+        return _error_result(
+            request,
+            staging_dir,
+            code="ENGINE_UNAVAILABLE" if unavailable else "EXECUTION_FAILED",
+            message=msg,
+            retryable=not unavailable,
+            save_type=calc_type,
+            elapsed=elapsed,
+        )
+    elapsed = time.perf_counter() - t0
+    payload = result.to_dict()
+    payload["basis"] = result.pseudo_family
+    payload["homo_lumo_gap_ev"] = result.gap_ev
+    payload["elapsed_s"] = round(elapsed, 3)
+    warnings = list(result.warnings)
+    if not result.converged:
+        warnings.append("Calculation did not fully converge")
+    payload["warnings"] = warnings
+    write_worker_result(staging_dir, payload)
+    _update_tracked_record(request, "success", result_dir=str(staging_dir))
+    _write_progress(staging_dir, "finalizing", "Calculation complete", 100.0)
+    return CalculationResult(
+        request_id=request.request_id,
+        backend_id="cluster_slurm",
+        status="success",
+        save_type=calc_type,
+        result_payload=payload,
+        artifacts={
+            "live_log": str(staging_dir / "live.log"),
+            "result_json": str(staging_dir / "result.json"),
+            "qe_dir": str(staging_dir / "qe"),
+        },
+        metrics={"elapsed_s": round(elapsed, 3)},
+        warnings=warnings,
+        error=None,
+    )
+
+
 def run_worker_request(
     request_path: Path, attempt_dir: Path | None = None
 ) -> CalculationResult:
@@ -1537,6 +1629,10 @@ def run_worker_request(
 
     _append_log(staging_dir, f"Worker starting for {request.request_id} ({calc_type})")
     _write_progress(staging_dir, "running", "Starting calculation", 5.0)
+
+    if is_periodic_request(request):
+        # A crystal: Quantum ESPRESSO, not PySCF (QE.9).
+        return _run_periodic_request(request, staging_dir)
 
     # quantui-batch --from: take the starting geometry from another job's
     # result now, at run time; that job may still have been queued when this

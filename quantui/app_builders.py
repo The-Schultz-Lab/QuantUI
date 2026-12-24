@@ -3775,6 +3775,31 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
     # Legacy alias — older code/tests referenced a single HTML sink.
     app._nmr_output = app._nmr_summary
 
+    # Bands & DOS — crystal runs (Quantum ESPRESSO, QE.7b): summary, band
+    # structure + DOS figure and the unit cell, filled by _pop_bands_dos.
+    app._bands_summary = widgets.HTML(value="", layout=layout_fn(width="100%"))
+    app._bands_fig = widgets.HTML(value="", layout=layout_fn(width="100%"))
+    app._bands_cell = widgets.HTML(value="", layout=layout_fn(width="100%"))
+    app._bands_accordion = widgets.Accordion(
+        children=[
+            widgets.VBox(
+                [
+                    app._bands_summary,
+                    app._bands_fig,
+                    widgets.HTML(
+                        '<div style="font-weight:600;margin:10px 0 4px">'
+                        "Unit cell</div>"
+                    ),
+                    app._bands_cell,
+                ],
+                layout=layout_fn(padding="8px"),
+            )
+        ],
+        layout=layout_fn(display="none", margin="8px 0"),
+    )
+    app._bands_accordion.set_title(0, "Band Structure & DOS (crystal)")
+    app._bands_accordion.selected_index = None
+
     # Mulliken Populations — table + Plotly bar chart + 3D overlay toggles
     # (always-mounted; content swapped when activated).
     app._mulliken_summary = widgets.HTML(value="", layout=layout_fn(width="100%"))
@@ -4233,6 +4258,7 @@ def build_results_section(app: Any, *, layout_fn: Any) -> None:
             app._tddft_accordion,
             app._ecd_accordion,
             app._nmr_accordion,
+            app._bands_accordion,
         ]
     )
     app.analysis_tab_panel = widgets.VBox(

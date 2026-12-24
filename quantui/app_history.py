@@ -37,6 +37,7 @@ HISTORY_CALC_TYPE_FACETS = [
     ("NMR", "nmr"),
     ("PES", "pes_scan"),
     ("Reorg", "reorganization_energy"),
+    ("Crystal", "crystal"),
 ]
 
 # Status facet chips: (label, key).
@@ -351,9 +352,11 @@ def on_past_dd_changed(app: Any, change: dict[str, Any], *, layout_fn: Any) -> N
                 if getattr(app, "_viewer_mode", False)
                 else [btn_results, btn_analysis]
             )
+            # A crystal has no molecular geometry to write a Gaussian input for.
+            extra_btns = [] if _is_periodic(data) else [btn_gjf]
             display(
                 widgets.HBox(
-                    nav_btns + [btn_gjf],
+                    nav_btns + extra_btns,
                     layout=layout_fn(gap="8px", margin="6px 0 0", flex_wrap="wrap"),
                 )
             )
@@ -390,6 +393,9 @@ def on_view_log(app: Any, btn: Any) -> None:
     log_path = result_dir / "pyscf.log"
     if log_path.exists():
         text = log_path.read_text(encoding="utf-8", errors="replace")
+        label = result_dir.name
+    elif (result_dir / "scf.out").exists():  # a crystal run (pw.x)
+        text = _crystal_log_text(result_dir)
         label = result_dir.name
     else:
         text = "(No pyscf.log found for this result.)"
@@ -536,6 +542,95 @@ def _end_history_load(app: Any, source_btns: tuple) -> None:
             pass
 
 
+def _is_periodic(data: Any) -> bool:
+    """True for a crystal run's ``result.json`` (QE.7b)."""
+    return isinstance(data, dict) and str(data.get("schema") or "").startswith(
+        "quantui.periodic/"
+    )
+
+
+def _crystal_log_text(result_dir: Path) -> str:
+    """The pw.x outputs of a crystal run, in step order, for the log panel."""
+    parts = []
+    for step in ("scf", "nscf", "bands"):
+        f = result_dir / f"{step}.out"
+        if f.is_file():
+            parts.append(
+                f"──── {f.name} ────\n"
+                + f.read_text(encoding="utf-8", errors="replace")
+            )
+    return "\n".join(parts) or "(No pw.x output files found for this result.)"
+
+
+def _show_crystal_cell(app: Any, output: Any, data: dict[str, Any]) -> None:
+    """Draw the crystal's unit cell into *output* (a structure viewer slot)."""
+    output.clear_output()
+    try:
+        from quantui.periodic import Crystal
+        from quantui.periodic.plots import plot_crystal
+        from quantui.plotly_embed import figure_html
+
+        fig = plot_crystal(Crystal.from_dict(data["structure"]), height=360)
+        with output:
+            display(HTML(figure_html(fig, config={"displaylogo": False})))
+    except Exception:  # noqa: BLE001 — the view is optional
+        logger.debug("crystal cell view failed", exc_info=True)
+
+
+def history_load_crystal(
+    app: Any,
+    data: dict[str, Any],
+    result_dir: Path,
+    *,
+    target: str = "results",
+    source_btns: tuple = (),
+) -> None:
+    """Load a crystal run from History into Results (card + bands/DOS) or
+    Analysis (the Bands & DOS panel), and show its unit cell (QE.7b)."""
+    _begin_history_load(app, "Loading crystal result…", source_btns)
+    try:
+        app._last_result_dir = result_dir
+        try:
+            app._export_bundle_btn.disabled = False
+        except AttributeError:
+            pass
+        text = _crystal_log_text(result_dir)
+        app._update_log_panel(text, result_dir.name)
+        if target == "results":
+            app.result_output.clear_output()
+            with app.result_output:
+                display(HTML(app._format_past_result(data, result_dir=result_dir)))
+                try:
+                    from quantui.periodic import PeriodicResult
+                    from quantui.periodic.plots import plot_bands_dos
+                    from quantui.plotly_embed import figure_html
+
+                    res = PeriodicResult.from_dict(data)
+                    if res.bands is not None or res.dos is not None:
+                        display(
+                            HTML(
+                                figure_html(
+                                    plot_bands_dos(res), config={"displaylogo": False}
+                                )
+                            )
+                        )
+                except Exception:  # noqa: BLE001 — the card is already shown
+                    logger.debug("crystal figure failed", exc_info=True)
+            app._result_dir_label.layout.display = "none"
+            _empty = getattr(app, "_results_empty_box", None)
+            if _empty is not None:
+                _empty.layout.display = "none"
+        else:
+            app._show_result_log(result_dir, text)
+        ctx = app._build_history_context(result_dir)
+        _show_crystal_cell(app, app._analysis_mol_output, data)
+        if ctx is not None:
+            app._apply_analysis_context(ctx)
+        app.root_tab.selected_index = app._tab_index(target)
+    finally:
+        _end_history_load(app, source_btns)
+
+
 def history_load_results(
     app: Any,
     data: dict[str, Any],
@@ -552,6 +647,11 @@ def history_load_results(
     Stage timings are emitted as a single ``history_load_timing`` event on
     completion (drives latency-optimization decisions).
     """
+    if _is_periodic(data):
+        history_load_crystal(
+            app, data, result_dir, target="results", source_btns=source_btns
+        )
+        return
     _begin_history_load(app, "Loading history result…", source_btns)
     timer = _LoadTimer("history_load_results", result_dir)
     status = "ok"
@@ -623,6 +723,18 @@ def history_load_analysis(
     the four expected hotspots: pyscf.log read, context build, molecule
     reconstruction, 3D viewer render, and the analysis-context registry walk.
     """
+    try:
+        from quantui import load_result
+
+        _data = load_result(result_dir)
+    except Exception:  # noqa: BLE001 — the molecular path reports it
+        _data = None
+    if _is_periodic(_data):
+        assert _data is not None
+        history_load_crystal(
+            app, _data, result_dir, target="analysis", source_btns=source_btns
+        )
+        return
     _begin_history_load(app, "Loading analysis from history…", source_btns)
     timer = _LoadTimer("history_load_analysis", result_dir)
     status = "ok"
@@ -693,6 +805,21 @@ def build_history_context(result_dir: Path, *, context_cls: Any) -> Optional[Any
             "Could not load %s for analysis", result_dir / "result.json", exc_info=True
         )
         return None
+    if _is_periodic(data):
+        from quantui.periodic.history import history_view
+
+        view = history_view(data, result_dir)
+        return context_cls(
+            calc_type=view["calc_type"],
+            formula=view["formula"],
+            method=view["method"],
+            basis=view["basis"],
+            result_dir=result_dir,
+            spectra_data={},
+            timestamp=view["timestamp"],
+            source="history",
+            molecule=None,
+        )
     molecule = mol_from_result_dir(result_dir, data)
     return context_cls(
         calc_type=data.get("calc_type", ""),

@@ -1,0 +1,87 @@
+name: Quantum ESPRESSO PBE benchmark (weekly)
+
+# M-QE, QE.11. Runs QuantUI's own Quantum ESPRESSO path on the crystal
+# library: an equation of state per crystal (PBE lattice constant, checked
+# against all-electron PBE values, Haas, Tran & Blaha, PRB 79, 085104 (2009))
+# and a band structure (gap checked against QuantUI's baseline, kind, metal vs
+# insulator). Then it executes the crystals tutorial notebook. About 20-30
+# minutes on a GitHub runner, so weekly and on demand, never on pull requests.
+# A red run means pseudopotentials, cutoffs, k-points or the gap analysis
+# changed: open the report on the run page.
+
+on:
+  schedule:
+    # Sundays 06:41 UTC (off the hour, after the backend cross-check).
+    - cron: "41 6 * * 0"
+  workflow_dispatch:
+    inputs:
+      crystals:
+        description: "Library crystals to run (space-separated), or all"
+        required: false
+        default: "all"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: PBE lattice constants and gaps (QE 7.5, SSSP efficiency)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    defaults:
+      run:
+        # Login shell, so the micromamba environment is active in every step.
+        shell: bash -el {0}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.11 with Quantum ESPRESSO (conda-forge)
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
+        with:
+          environment-name: qe-benchmark
+          create-args: python=3.11 qe=7.5 sssp
+          condarc: |
+            channels:
+              - conda-forge
+            channel_priority: strict
+          cache-environment: true
+
+      - name: Install QuantUI
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[pyscf,ase,dev]"
+          python -c "from quantui.app_periodic import qe_status; print(qe_status())"
+
+      - name: Run the benchmark
+        env:
+          CRYSTALS: ${{ github.event.inputs.crystals || 'all' }}
+        run: |
+          args=()
+          if [ "$CRYSTALS" != "all" ]; then args=(--crystals $CRYSTALS); fi
+          python -m quantui.periodic.benchmark "${args[@]}" \
+            --mpi-procs "$(nproc)" \
+            --json qe-benchmark.json --markdown qe-benchmark.md
+
+      - name: Run the crystals tutorial notebook
+        if: always()
+        env:
+          QUANTUI_RUN_QE_BENCHMARK: "1"
+        run: >-
+          pytest tests/test_qe_benchmark.py -m weekly -n0 -rs
+          -k tutorial_notebook -p no:cacheprovider --no-header
+
+      - name: Show the report on the run page
+        if: always()
+        run: |
+          if [ -f qe-benchmark.md ]; then cat qe-benchmark.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qe-benchmark
+          path: |
+            qe-benchmark.json
+            qe-benchmark.md
+          if-no-files-found: ignore

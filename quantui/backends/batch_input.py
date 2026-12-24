@@ -629,6 +629,25 @@ def _load_request(
     preopt: bool = False,
     force: bool = False,
 ) -> Tuple[CalculationRequest, List[str]]:
+    from .periodic_batch import is_crystal_input
+
+    if is_crystal_input(path):
+        # A crystal (structure file or library:<key>) → a Quantum ESPRESSO
+        # job (QE.9); the molecular checks below do not apply.
+        from .periodic_batch import request_from_crystal
+
+        if preopt:
+            raise BatchInputError("--preopt does not apply to crystals.")
+        return request_from_crystal(
+            path,
+            calc_type=calc_type,
+            method=method,
+            basis=basis,
+            charge=charge,
+            solvent=solvent,
+            options=options,
+            force=force,
+        )
     if path.suffix.lower() == ".xyz":
         from quantui import config
 
@@ -653,6 +672,18 @@ def _load_request(
     data = json.loads(path.read_text())
     request = CalculationRequest.from_dict(data)
     warnings = []  # same List[str] as the .xyz branch above
+    if "cell" in (request.molecule or {}):
+        return _load_periodic_json(
+            request,
+            calc_type=calc_type,
+            method=method,
+            basis=basis,
+            charge=charge,
+            solvent=solvent,
+            options=options,
+            preopt=preopt,
+            force=force,
+        )
     if calc_type is not None:
         if calc_type not in CALC_TYPES:
             raise BatchInputError(
@@ -682,3 +713,45 @@ def _load_request(
     warnings += check_options(request, force)
     check_scan_2d(request)
     return request, warnings
+
+
+def _load_periodic_json(
+    request: CalculationRequest,
+    *,
+    calc_type: Optional[str],
+    method: Optional[str],
+    basis: Optional[str],
+    charge: Optional[int],
+    solvent: Optional[str],
+    options: Optional[Dict[str, Any]],
+    preopt: bool,
+    force: bool,
+) -> Tuple[CalculationRequest, List[str]]:
+    """Request JSON for a crystal (``molecule.cell``): flags override, then
+    the periodic checks (QE.9)."""
+    from .periodic_batch import check_periodic_request
+
+    rid = request.request_id
+    if rid and (
+        not isinstance(rid, str) or not REQUEST_ID_RE.match(rid) or ".." in rid
+    ):
+        raise BatchInputError(
+            f"request_id {rid!r} may only use letters, digits and _ . - "
+            "(at most 64 characters)."
+        )
+    if preopt:
+        raise BatchInputError("--preopt does not apply to crystals.")
+    if calc_type is not None:
+        request.calc_type = calc_type
+    if method is not None:
+        request.method = method
+    if basis is not None:
+        request.basis = basis
+    if charge is not None:
+        request.charge = charge
+        request.molecule["charge"] = charge
+    if solvent is not None:
+        request.solvent = solvent
+    if options:
+        request.options.update(options)
+    return request, check_periodic_request(request, force)
