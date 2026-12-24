@@ -474,9 +474,18 @@ class TestHotPinkWarningColour:
         assert p.accent_warning == "#fb923c"
         assert p.accent_warning != theme.get_palette("Dark").accent_warning
 
-    def test_warning_stays_distinct_from_error(self):
+    def test_dark_maroon_shares_the_orange(self):
+        # UXP2.24 question 3 (instructor, 2026-12-24): the other red-toned
+        # dark palette gets the same orange.
+        dm = theme.get_palette("Dark Maroon")
+        hp = theme.get_palette("Hot Pink")
+        assert dm.accent_warning == hp.accent_warning == "#fb923c"
+        assert dm.accent_warning_light == hp.accent_warning_light
+
+    @pytest.mark.parametrize("palette_id", ("Hot Pink", "Dark Maroon"))
+    def test_warning_stays_distinct_from_error(self, palette_id):
         # Warning buttons (Stop, Cancel, Clear) must not read as danger.
-        p = theme.get_palette("Hot Pink")
+        p = theme.get_palette(palette_id)
         assert p.accent_warning.lower() != p.accent_error.lower()
         r, g, _ = _hex_rgb(p.accent_warning)
         er, eg, _ = _hex_rgb(p.accent_error)

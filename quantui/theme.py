@@ -912,8 +912,11 @@ def _dark_maroon_palette() -> ThemePalette:
         accent_success="#4ade80",
         accent_success_bg="#1a3320",
         accent_success_alt="#22c55e",
-        accent_warning="#fbbf24",
-        accent_warning_light="#fcd34d",
+        # The Hot Pink orange (UXP2.24 question 3, instructor 2026-12-24):
+        # the amber clashed with the red-toned chrome too. 7.68:1 on
+        # bg_panel, 8.48:1 for page_bg text on it.
+        accent_warning="#fb923c",
+        accent_warning_light="#fdba74",
         accent_info="#93c5fd",
         accent_purple="#c4b5fd",
         accent_teal="#5eead4",
