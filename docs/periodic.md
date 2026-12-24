@@ -51,7 +51,51 @@ Open the **Crystals** tab (after Calculate):
 The results show the energy, Fermi level and band gap with the band structure
 and DOS plot. Each run is saved under `results/crystals/` (inputs, outputs,
 XML and `result.json`; the large wavefunction files are deleted) and can be
-reopened from **Previous runs**. Crystal runs are not in History yet.
+reopened from **Previous runs**.
+
+Crystal runs are also listed in **History** (badge `Crystal · Bands+DOS` and so
+on; the **Crystal** chip shows only crystals). **View Results** shows the
+result card with the band structure and DOS; **View Analysis** opens the
+**Band Structure & DOS** panel and draws the unit cell in the structure view.
+In **Compare**, ticked crystal runs get their own table (energy per atom,
+Fermi level, gap, lattice constant, magnetization) and an overlay of their DOS
+per atom, each aligned at its valence band maximum (or Fermi level for a
+metal). Crystal and molecular results are never compared with each other.
+
+## Batch jobs (SLURM)
+
+Where SLURM submission is set up, the Crystals tab has a **Submit to SLURM**
+button, and `quantui submit` takes crystals as well as molecules:
+
+```bash
+# A library crystal
+quantui submit library:Si --calc bands_dos --kpoints Standard
+
+# A structure file (CIF, POSCAR/CONTCAR, .vasp, .xsf, .extxyz, .pwi/.in)
+quantui submit my-perovskite.cif --calc dos --kpoints Quick
+
+# Magnetic: spin-polarized run
+quantui submit Fe.cif --calc bands_dos --spin
+
+# Explicit settings
+quantui submit library:GaAs --calc band_structure --option kgrid=[8,8,8]
+```
+
+Crystal `--calc` values are `single_point` (SCF), `band_structure`, `dos` and
+`bands_dos`. The method is PBE and the pseudopotentials SSSP efficiency, so
+`--method` and `--basis` can be left out. The `--option` keys a crystal job
+reads are `kspacing`, `dos_kspacing`, `kgrid`, `dos_kgrid`, `band_npoints`,
+`ecutwfc`, `ecutrho`, `occupations`, `degauss_ry`, `spin_polarized`,
+`conv_thr`, `dos_sigma_ev`, `mpi_procs` and `timeout_s`. A request JSON whose
+`molecule` has a `cell` (`Crystal.to_dict()`) is a crystal request too.
+
+The job runs in the Quantum ESPRESSO image: `QUANTUI_QE_BATCH_IMAGE` (default
+`~/quantui-qe.sif`), not `QUANTUI_BATCH_IMAGE`. `pw.x` gets one MPI process
+per allocated core (`SLURM_CPUS_PER_TASK`). The attempt folder keeps the pw.x
+files under `qe/`; when the job finishes, the app saves it to History like a
+Crystals-tab run. `quantui-batch` on the login node stays molecular (it would
+need a CIF reader without QuantUI); use `quantui submit` from inside the image
+for crystals.
 
 ## From Python
 
@@ -110,5 +154,4 @@ XSF, extended XYZ with a lattice, and pw.x input.
 ## Limits of this preview
 
 Neutral cells, PBE only, no geometry or cell relaxation, no projected DOS,
-no spin–orbit coupling; crystal runs are not in History, Compare or batch
-jobs yet.
+no spin–orbit coupling.

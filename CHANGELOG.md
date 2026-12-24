@@ -9,6 +9,24 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **Crystal runs in History, Analysis and Compare.** Quantum ESPRESSO runs
+  from the Crystals tab are listed in History (a **Crystal** filter chip;
+  badges such as `Crystal · Bands+DOS`). View Results shows the crystal
+  result card with the band structure and DOS; View Analysis opens a new
+  **Band Structure & DOS** panel and draws the unit cell. In Compare, ticked
+  crystal runs get a table (energy per atom, Fermi level, gap, lattice
+  constant, magnetization) and an overlay of their DOS per atom, each
+  aligned at its valence band maximum or Fermi level.
+- **Crystal batch jobs.** `quantui submit` takes crystals: a CIF,
+  POSCAR/CONTCAR, `.vasp`, `.xsf`, `.extxyz` or pw.x input file, or
+  `library:<name>`, with `--calc single_point|band_structure|dos|bands_dos`,
+  `--kpoints Quick|Standard|Fine` and `--spin`; request JSON whose molecule
+  has a `cell` works too. The job runs in the Quantum ESPRESSO image
+  (`QUANTUI_QE_BATCH_IMAGE`, default `~/quantui-qe.sif`) with one MPI process
+  per allocated core, and the app saves it to History like a Crystals-tab
+  run. Where SLURM is set up, the Crystals tab has a **Submit to SLURM**
+  button.
+
 - **xTB engine.** GFN2-xTB and GFN1-xTB (Grimme's semiempirical tight
   binding, through the maintained `tblite` library) are a new molecular
   engine, chosen under System Settings → Quantum engine (Automatic never

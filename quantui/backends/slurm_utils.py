@@ -32,6 +32,10 @@ _CALC_TYPE_TAGS = {
     "nmr": "nmr",
     "pes_scan": "scan",
     "reorganization_energy": "reorg",
+    # Crystal (Quantum ESPRESSO) steps; a crystal SCF is "sp" like a molecule.
+    "band_structure": "bands",
+    "dos": "dos",
+    "bands_dos": "bandsdos",
 }
 
 _JOB_NAME_MAX_LEN = 80
@@ -230,6 +234,12 @@ def estimate_slurm_resources(request: CalculationRequest) -> Dict[str, Any]:
     with coarse calc-type multipliers. NCShare operators should tune defaults
     against measured ``sacct`` usage.
     """
+    from .base import is_periodic_request
+
+    if is_periodic_request(request):
+        from .periodic_batch import estimate_periodic_resources
+
+        return estimate_periodic_resources(request)
     mol = request.molecule
     atoms = mol.get("atoms") or []
     num_atoms = len(atoms)

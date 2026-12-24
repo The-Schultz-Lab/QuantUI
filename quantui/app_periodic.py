@@ -199,6 +199,16 @@ class PeriodicTab:
             disabled=True,
             layout=layout_fn(width="100px"),
         )
+        # Batch (QE.9): shown only where SLURM submission is set up.
+        self.submit_btn = widgets.Button(
+            description="Submit to SLURM",
+            icon="server",
+            tooltip=(
+                "Run this crystal as a batch job in the Quantum ESPRESSO image; "
+                "it is saved to History when it finishes"
+            ),
+            layout=layout_fn(width="160px", display="none"),
+        )
         self.run_status = widgets.HTML()
         self.log = widgets.Textarea(
             value="",
@@ -260,7 +270,7 @@ class PeriodicTab:
                 self.mpi_int,
                 self.setup_note,
                 widgets.HBox(
-                    [self.run_btn, self.stop_btn, self.run_status],
+                    [self.run_btn, self.stop_btn, self.submit_btn, self.run_status],
                     layout=L(align_items="center", gap="8px", margin="8px 0"),
                 ),
                 self.log,
@@ -302,6 +312,14 @@ class PeriodicTab:
         self.run_btn.on_click(lambda _b: self.start_run())
         self.stop_btn.on_click(lambda _b: self.stop_run())
         self.load_btn.on_click(lambda _b: self.load_selected())
+        self.submit_btn.on_click(lambda _b: self.submit_batch())
+        try:
+            from quantui.backends.dispatch import is_slurm_available
+
+            if is_slurm_available():
+                self.submit_btn.layout.display = ""
+        except Exception:  # noqa: BLE001 — no batch support here
+            pass
 
     # ── Structure ────────────────────────────────────────────────────────
 
@@ -502,6 +520,62 @@ class PeriodicTab:
         thread.start()
         if wait:
             thread.join()
+
+    def batch_request(self) -> Any:
+        """The SLURM :class:`CalculationRequest` for the current setup (QE.9)."""
+        from quantui.backends.base import CalculationRequest
+        from quantui.backends.periodic_batch import check_periodic_request
+
+        req = self.build_request()
+        options = {
+            k: v
+            for k, v in req.options.items()
+            if k not in ("mpi_procs", "keep_scratch", "workdir")
+        }
+        molecule = dict(req.molecule)
+        molecule["label"] = self.crystal.label or self.crystal.get_reduced_formula()
+        request = CalculationRequest(
+            request_id="",
+            calc_type=req.calc_type,
+            method=req.method,
+            basis=req.basis,
+            charge=0,
+            multiplicity=1,
+            molecule=molecule,
+            options=options,
+            run_context={"source": "crystals_tab"},
+        )
+        check_periodic_request(request)
+        return request
+
+    def submit_batch(self) -> Optional[str]:
+        """Submit the current crystal as a SLURM job; return its request id."""
+        if self.crystal is None:
+            return None
+        try:
+            from quantui.backends.dispatch import slurm_backend_for_app
+
+            request = self.batch_request()
+            request_id = slurm_backend_for_app(self.app).dispatch(request)
+        except Exception as exc:  # noqa: BLE001 — shown to the user
+            logger.warning("crystal batch submit failed", exc_info=True)
+            self.run_status.value = (
+                f'<span style="color:{_theme.css.ACCENT_ERROR}">Could not submit: '
+                f"{html.escape(str(exc))}</span>"
+            )
+            return None
+        self.run_status.value = _p(
+            f"Submitted batch job <code>{html.escape(str(request_id))}</code>. "
+            "Follow it in Cluster Jobs; it is saved to History when it finishes.",
+            muted=False,
+        )
+        try:
+            from quantui.app_slurm import refresh_slurm_jobs_tab_in_background
+
+            refresh_slurm_jobs_tab_in_background(self.app)
+        except Exception:  # noqa: BLE001 — the job is submitted either way
+            logger.debug("Cluster Jobs refresh failed", exc_info=True)
+        return str(request_id)
 
     def _append_log(self, text: str) -> None:
         def apply() -> None:

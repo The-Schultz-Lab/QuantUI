@@ -284,6 +284,13 @@ def ingest_staging_success(
     payload = json.loads(result_path.read_text(encoding="utf-8"))
     calc_type = payload.get("calc_type") or record.calc_type
 
+    if str(payload.get("schema") or "").startswith("quantui.periodic/"):
+        # A crystal job (QE.9): saved under <results>/crystals/ with its
+        # pw.x inputs, outputs and XML, like a Crystals-tab run.
+        from quantui.periodic.history import save_periodic_result
+
+        return save_periodic_result(payload, staging / "qe", extras=extras)
+
     from quantui.results_storage import save_result
 
     if calc_type in ("frequency", "transition_state"):
@@ -374,7 +381,30 @@ def ingest_attempt(
     return saved_dir
 
 
+def _periodic_summary_html(payload: dict[str, Any]) -> str:
+    """Completion note for a crystal job (QE.9)."""
+    from quantui.periodic.history import PERIODIC_CALC_LABELS
+
+    pct = str(payload.get("calc_type") or "single_point")
+    title = PERIODIC_CALC_LABELS.get(pct, ("", pct))[1]
+    lines = [f"<b>SLURM calculation complete</b> ({html.escape(title)})<br>"]
+    energy = payload.get("energy_hartree")
+    if isinstance(energy, (int, float)) and math.isfinite(energy):
+        lines.append(f"Energy: {energy:.6f} Ha per cell<br>")
+    gap = payload.get("band_gap") or {}
+    if gap:
+        lines.append(
+            "Band gap: none (metal)<br>"
+            if gap.get("is_metal")
+            else f"Band gap: {float(gap.get('gap_ev') or 0.0):.3f} eV<br>"
+        )
+    lines.append("Saved to History (Crystal).")
+    return "".join(lines)
+
+
 def completion_summary_html(saved_dir: Path, payload: dict[str, Any]) -> str:
+    if str(payload.get("schema") or "").startswith("quantui.periodic/"):
+        return _periodic_summary_html(payload)
     calc_type = payload.get("calc_type", "single_point")
     energy = float(payload.get("energy_hartree", float("nan")))
     label = calc_type.replace("_", " ")
