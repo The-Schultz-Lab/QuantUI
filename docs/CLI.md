@@ -41,6 +41,8 @@ Reach for the CLI when you want to:
 | [`quantui submit`](#quantui-submit) | Submit `.xyz` or request-JSON files as SLURM batch jobs |
 | [`quantui results`](#quantui-results) | Summarize a batch job folder's newest finished result |
 | [`quantui jobs`](#quantui-jobs) | List your batch jobs and where each one is |
+| [`quantui export`](#quantui-export) | Zip saved results to move them to another computer |
+| [`quantui pull`](#quantui-pull) | Merge results from NCShare (SSH) or an export zip into your History |
 | [`quantui install-launcher`](#quantui-install-launcher) | Write the `quantui-batch` launcher for submitting from a login node |
 | [`quantui xcheck`](#quantui-xcheck) | Check QuantUI's saved results against PySCF run on its own |
 
@@ -651,3 +653,42 @@ Tests live in [`tests/test_cli.py`](https://github.com/The-Schultz-Lab/QuantUI/b
 subcommand should cover its happy path, its empty/missing-data path,
 and any flag-specific behavior (e.g. `--open` was tested against both
 a successful `webbrowser.open` and a failed one).
+
+---
+
+## `quantui export`
+
+Zip saved results, with a `manifest.json`, to move them to another computer
+(usually from NCShare to your laptop). Writes `~/quantui-exports/quantui-results_<time>.zip`,
+which the JupyterLab file browser shows.
+
+| Flag | Meaning |
+| --- | --- |
+| `--new-only` | Leave out results included in an earlier export (remembered in `~/.quantui/last_export.json`) |
+| `--since YYYY-MM-DD` | Only results saved on or after this date |
+| `--no-regenerable` | Leave out `isosurfaces/` and `vib_frames/` (rebuilt on demand; often most of the size) |
+| `-o DIR` | Write the zip here instead |
+| `--results-dir DIR` | Export this results folder (default `$QUANTUI_RESULTS_DIR` or `./results`) |
+
+---
+
+## `quantui pull`
+
+Merge results into your History folder. Never overwrites: a result already
+here is skipped, and a different one with the same name is kept as
+`<name>_ncshare` (SSH) or `<name>_imported` (zip).
+
+```bash
+quantui pull zip quantui-results_2026-12-24_10-00-00.zip
+quantui pull ncshare --user ab123            # user ID is remembered
+quantui pull ncshare --since 2026-12-01 --no-isosurfaces
+```
+
+`quantui pull ncshare` uses your own OpenSSH client and key (nothing is
+stored but the user ID, host and remote path, in `~/.quantui/settings.json`),
+lists `~/.quantui/results` on `login.ncshare.org`, and fetches only the
+folders missing here. It runs with `BatchMode=yes`, so a key that needs a
+passphrase must be loaded with `ssh-add` first; a refused key, an unknown
+host key or a timeout is reported with what to do next. Flags: `--host`,
+`--remote-path`, `--since`, `--no-isosurfaces` / `--with-isosurfaces`,
+`--results-dir`.

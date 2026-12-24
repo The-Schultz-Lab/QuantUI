@@ -997,6 +997,14 @@ def build_history_section(
 
     app.past_dd.observe(app._safe_cb(_sync_recent), names="options")
 
+    # Zip export/import + "Pull from NCShare" (M-NCPULL). The Viewer stays
+    # read-only, so it never gets them.
+    transfer: list[Any] = []
+    if not getattr(app, "_viewer_mode", False):
+        from quantui.app_transfer import build_transfer_section
+
+        transfer.append(build_transfer_section(app, layout_fn=layout_fn))
+
     # The History tab is now purely the result-browser. Performance stats
     # + Calibrate accordions moved to the System Settings tab — see below —
     # so the user finds benchmarking + system state in one logical place.
@@ -1021,6 +1029,7 @@ def build_history_section(
             app.results_path_lbl,
             app._batch_jobs_html,
             app.past_output,
+            *transfer,
         ]
     )
 

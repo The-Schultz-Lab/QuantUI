@@ -1316,6 +1316,37 @@ HELP_TOPICS: Dict[str, Dict[str, str]] = {
             "instructor where it is installed.</p>"
         ),
     },
+    "moving_results": {
+        "title": "Bringing results from NCShare to your computer",
+        "body": (
+            "<p>Results you run on NCShare stay in NCShare's History. To see "
+            "them in QuantUI on your own computer, open <b>History → Move "
+            "results between computers (NCShare)</b>. Nothing is ever "
+            "overwritten: a result you already have is skipped, and a different "
+            "one with the same name is kept as a second copy.</p>"
+            "<p><b>With a zip (no setup):</b></p>"
+            "<ol>"
+            "<li>In QuantUI <i>on NCShare</i>, click <b>Export results (.zip)</b>. "
+            "Tick <b>Only results not exported before</b> to send just the new "
+            "ones. Save the zip with the download link (or find it in "
+            "<code>quantui-exports</code> in the JupyterLab file browser).</li>"
+            "<li>In QuantUI <i>on your computer</i>, click <b>Import results "
+            "(.zip)</b> and pick that file.</li>"
+            "</ol>"
+            "<p><b>Straight from NCShare (SSH key):</b> enter your NCShare user ID "
+            "and click <b>Pull from NCShare</b>. Only results you don't have yet "
+            "are fetched. This needs an SSH key whose public half is on your "
+            "NCShare profile (see NCShare's user guide); QuantUI never asks for "
+            "or stores a password. If it says your key was refused, load the key "
+            "with <code>ssh-add</code> and try <code>ssh &lt;ID&gt;@login.ncshare.org"
+            "</code> in a terminal first.</p>"
+            "<p>Leaving out isosurfaces and the animation cache makes transfers "
+            "much smaller; QuantUI rebuilds them when you open a result. From a "
+            "terminal: <code>quantui export</code> on NCShare, then "
+            "<code>quantui pull zip FILE</code> or <code>quantui pull ncshare</code> "
+            "locally.</p>"
+        ),
+    },
     "citing_pyscf": {
         "title": "How to cite PySCF",
         "body": (
