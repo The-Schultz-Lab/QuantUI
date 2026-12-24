@@ -3658,6 +3658,8 @@ class TestAnaSwitcher:
             # SPC2.3 — ECD from the same TD-DFT states, right after UV-Vis.
             "ECD",
             "NMR",
+            # QE.7b — crystal runs (Quantum ESPRESSO).
+            "Bands & DOS",
         ]
 
     def test_no_panels_available_initially(self):

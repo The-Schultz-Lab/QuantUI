@@ -393,7 +393,11 @@ successfully; only the auto-open is best-effort.
 
 Submit calculations to the SLURM batch backend without the app. Each input is
 an `.xyz` file (with `--calc`) or a CalculationRequest JSON file; flags given
-on the command line override a JSON file's values.
+on the command line override a JSON file's values. A crystal (CIF,
+POSCAR/CONTCAR, `.vasp`, `.xsf`, `.extxyz`, pw.x input, or `library:<name>`)
+runs with Quantum ESPRESSO: `--calc single_point|band_structure|dos|bands_dos`,
+`--kpoints Quick|Standard|Fine`, `--spin` (see
+[Crystals → Batch jobs](periodic.md#batch-jobs-slurm)).
 
 ```bash
 # A frequency job from an XYZ file

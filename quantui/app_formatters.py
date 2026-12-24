@@ -1757,6 +1757,11 @@ def _slurm_provenance_row(data: dict[str, Any]) -> str:
 
 def format_past_result(data: dict[str, Any], result_dir: Optional[Path] = None) -> str:
     """Format a saved result.json payload as an HTML result card."""
+    if str(data.get("schema") or "").startswith("quantui.periodic/"):
+        # A crystal run (QE.7b) has its own schema and card.
+        from quantui.periodic.history import periodic_card_html
+
+        return periodic_card_html(data, result_dir)
 
     _ct_labels = {
         "single_point": (

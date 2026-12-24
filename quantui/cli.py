@@ -340,6 +340,12 @@ def _cmd_submit(args: argparse.Namespace) -> int:
     except BatchInputError as exc:
         print(f"quantui submit: {exc}", file=sys.stderr)
         return 2
+    # Crystal flags (QE.9) travel as options; the periodic checks turn the
+    # preset into k-point spacings and refuse them on a molecule.
+    if getattr(args, "kpoints", None):
+        extra_options["kpoints"] = args.kpoints
+    if getattr(args, "spin", False):
+        extra_options["spin_polarized"] = True
 
     backend = None
     if not args.dry_run:
@@ -884,7 +890,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "request",
         nargs="+",
         metavar="REQUEST_JSON",
-        help="Path(s) to a CalculationRequest JSON file.",
+        help=(
+            "Path(s) to a CalculationRequest JSON file, an .xyz molecule, or a "
+            "crystal: a CIF/POSCAR/XSF/.extxyz/pw.x input file or "
+            "library:<name> (e.g. library:Si), run with Quantum ESPRESSO."
+        ),
     )
     submit_parser.add_argument(
         "--dry-run",
@@ -967,8 +977,23 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="TYPE",
         help=(
             "Calculation type: single_point, geometry_opt, transition_state, irc, "
-            "frequency, tddft, nmr, pes_scan, reorganization_energy."
+            "frequency, tddft, nmr, pes_scan, reorganization_energy. Crystals: "
+            "single_point (SCF), band_structure, dos, bands_dos."
         ),
+    )
+    input_group.add_argument(
+        "--kpoints",
+        default=None,
+        metavar="PRESET",
+        help=(
+            "Crystals only: k-point quality, Quick, Standard (default) or Fine "
+            "(the Crystals tab's presets)."
+        ),
+    )
+    input_group.add_argument(
+        "--spin",
+        action="store_true",
+        help="Crystals only: spin-polarized (magnetic) run.",
     )
     input_group.add_argument(
         "--method",

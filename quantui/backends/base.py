@@ -19,6 +19,16 @@ CALC_TYPES = (
     "reorganization_energy",
 )
 
+#: Calc types of a periodic (crystal) request: the molecule dict carries a
+#: ``cell`` and the worker runs Quantum ESPRESSO (M-QE, QE.9). The names are
+#: quantui.periodic's steps, so ``single_point`` means an SCF of the cell.
+PERIODIC_CALC_TYPES = ("single_point", "band_structure", "dos", "bands_dos")
+
+
+def is_periodic_request(request: CalculationRequest) -> bool:
+    """True when *request* is a crystal (its molecule dict has a ``cell``)."""
+    return isinstance(request.molecule, dict) and "cell" in request.molecule
+
 
 @dataclass
 class CalculationRequest:

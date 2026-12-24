@@ -669,9 +669,9 @@ PERIODIC_KPOINT_PRESETS: Dict[str, Tuple[float, float]] = {
     "Fine": (0.15, 0.07),
 }
 PERIODIC_DEFAULT_KPOINT_PRESET = "Standard"
-#: Sub-folder of the results folder for crystal runs. History lists only the
-#: results folder's direct children with a molecular result.json, so these
-#: stay out of it until periodic results join History.
+#: Sub-folder of the results folder for crystal runs. ``list_results`` lists
+#: only molecular results; History and Compare add these through
+#: ``quantui.periodic.history.list_periodic_results`` (QE.7b).
 PERIODIC_RESULTS_SUBDIR = "crystals"
 #: File types the Crystals tab accepts for upload.
 PERIODIC_UPLOAD_ACCEPT = ".cif,.vasp,.poscar,.xsf,.in,.pwi,.extxyz,.xyz,POSCAR,CONTCAR"

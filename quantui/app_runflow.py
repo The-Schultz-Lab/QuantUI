@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 import logging
 import threading
 import time
@@ -31,6 +32,7 @@ def _calc_type_badge(calc_type: str) -> str:
         "nmr": "NMR",
         "pes_scan": "PES",
         "reorganization_energy": "Reorg",
+        "crystal": "Crystal",
     }.get(calc_type, calc_type or "Unknown")
 
 
@@ -2442,11 +2444,16 @@ def on_compare(app: Any, btn: Any, *, layout_fn: Any) -> None:
     summaries = []
     valid_dirs: list[Any] = []
     datas: list[dict] = []
+    crystal_dirs: list[Any] = []
     for path_str in selected:
         if not path_str:
             continue
         try:
             data = load_result(Path(path_str))
+            if str(data.get("schema") or "").startswith("quantui.periodic/"):
+                # Crystal runs get their own table and DOS overlay (QE.7b).
+                crystal_dirs.append(Path(path_str))
+                continue
             summaries.append(summary_from_saved_result(data))
             valid_dirs.append(Path(path_str))
             datas.append(data)
@@ -2459,6 +2466,13 @@ def on_compare(app: Any, btn: Any, *, layout_fn: Any) -> None:
                         f"{html.escape(str(exc))}</p>"
                     )
                 )
+    if crystal_dirs:
+        app._compare_last_selection = tuple(selected)
+        with app.compare_output:
+            display(
+                HTML(_crystal_comparison_html(app, crystal_dirs, mixed=bool(summaries)))
+            )
+            _crystal_analyse_buttons(app, crystal_dirs, layout_fn=layout_fn)
     if not summaries:
         return
     # Repeats of the same calculation get their date (and a counter) added.
@@ -2509,6 +2523,90 @@ def on_compare(app: Any, btn: Any, *, layout_fn: Any) -> None:
                 )
             )
             display(widgets.VBox(btns, layout=layout_fn(gap="4px")))
+
+
+def _crystal_comparison_html(app: Any, dirs: list, *, mixed: bool = False) -> str:
+    """Comparison table + DOS overlay for the ticked crystal runs (QE.7b)."""
+    from quantui.periodic.history import (
+        comparison_table_html,
+        load_periodic,
+        plot_dos_overlay,
+    )
+
+    results, errors = [], []
+    for d in dirs:
+        try:
+            results.append(load_periodic(Path(d)))
+        except Exception as exc:  # noqa: BLE001 — shown below
+            errors.append(f"{Path(d).name}: {exc}")
+    parts = [
+        f'<h4 style="margin:10px 0 4px">Crystal runs ({len(results)})</h4>',
+    ]
+    if mixed:
+        parts.append(
+            f'<p style="color:{_theme.css.TEXT_SECONDARY};font-size:13px">'
+            "Crystal and molecular results are compared separately: a "
+            "periodic energy per cell is not on the same scale as a "
+            "molecule's.</p>"
+        )
+    if results:
+        labels = []
+        seen: Dict[str, int] = {}
+        for r in results:
+            base = r.label or r.formula
+            seen[base] = seen.get(base, 0) + 1
+            labels.append(base if seen[base] == 1 else f"{base} ({seen[base]})")
+        parts.append(comparison_table_html(results, labels))
+        if any(r.dos is not None for r in results):
+            try:
+                from quantui.app_compare_tools import series_colors
+                from quantui.plotly_embed import figure_html
+
+                palette_id = str(
+                    getattr(getattr(app, "theme_btn", None), "value", "") or "Dark"
+                )
+                fig = plot_dos_overlay(
+                    results, labels, colors=series_colors(palette_id)
+                )
+                parts.append(
+                    '<div style="max-width:900px;margin:10px 0" '
+                    'aria-label="DOS overlay">'
+                    + figure_html(fig, config={"displaylogo": False})
+                    + "</div>"
+                )
+            except Exception as exc:  # noqa: BLE001 — the table is shown
+                logger.warning("crystal DOS overlay failed: %s", exc)
+        else:
+            parts.append(
+                f'<p style="color:{_theme.css.TEXT_SECONDARY};font-size:13px">'
+                "None of these runs computed a DOS; run “Density of states” "
+                "or “Band structure + DOS” to overlay them.</p>"
+            )
+    for err in errors:
+        parts.append(
+            f'<p style="color:{_theme.css.ACCENT_ERROR}">Error loading result: '
+            f"{html.escape(err)}</p>"
+        )
+    return "".join(parts)
+
+
+def _crystal_analyse_buttons(app: Any, dirs: list, *, layout_fn: Any) -> None:
+    btns = []
+    for d in dirs:
+        name = Path(d).name
+        button = widgets.Button(
+            description=f"→ Analyse  {name[27:] or name}"[:48],
+            button_style="info",
+            layout=layout_fn(width="auto", max_width="340px"),
+            tooltip=f"Load {name} into the Analysis tab",
+        )
+        button.on_click(
+            lambda _, rd=Path(d), b=button: app._history_load_analysis(
+                rd, source_btns=(b,)
+            )
+        )
+        btns.append(button)
+    display(widgets.VBox(btns, layout=layout_fn(gap="4px")))
 
 
 def rerender_compare_for_theme(app: Any) -> None:
@@ -3683,6 +3781,53 @@ def _resume_detail(ckpt: Any, state: dict) -> str:
     return ""
 
 
+def _crystal_history_entries() -> list[dict[str, Any]]:
+    """History entries for the crystal runs in ``<results>/crystals`` (QE.7b).
+
+    Same keys as the molecular entries built in ``refresh_results_browser``;
+    ``calc_type`` is ``"crystal"`` so the facet chip and the Analysis
+    registry can tell them apart.
+    """
+    from quantui.app_formatters import formula_unicode, friendly_timestamp
+    from quantui.app_history import entry_date
+
+    try:
+        from quantui.periodic.history import history_view, list_periodic_results
+    except Exception:  # noqa: BLE001 — History must work without the QE code
+        return []
+    out: list[dict[str, Any]] = []
+    for d in list_periodic_results():
+        try:
+            data = json.loads((d / "result.json").read_text(encoding="utf-8"))
+            view = history_view(data, d)
+        except Exception:  # noqa: BLE001 — one bad folder must not hide the rest
+            logger.debug("skip crystal result %s", d, exc_info=True)
+            continue
+        ts = view["timestamp"]
+        slurm = "[SLURM] " if data.get("execution_backend") == "slurm" else ""
+        name = f" ({view['name']})" if view["name"] else ""
+        label = (
+            f"{friendly_timestamp(ts)}  ·  [{view['badge']}]  {slurm}"
+            f"{formula_unicode(view['formula'])}{name}  "
+            f"{view['method']}/{view['basis']}"
+        )
+        out.append(
+            {
+                "path": str(d),
+                "label": label,
+                "calc_type": view["calc_type"],
+                "formula": view["formula"],
+                "name": view["name"],
+                "method": view["method"],
+                "basis": view["basis"],
+                "timestamp": ts,
+                "date": entry_date(ts),
+                "converged": view["converged"],
+            }
+        )
+    return out
+
+
 def refresh_results_browser(app: Any) -> None:
     """Refresh the History dropdown with saved result directories.
 
@@ -3724,7 +3869,8 @@ def refresh_results_browser(app: Any) -> None:
         f"{path_html(app._get_results_dir())}</span>"
     )
     dirs = list_results()
-    if not dirs:
+    crystal_entries = _crystal_history_entries()
+    if not dirs and not crystal_entries:
         app._history_entries = []
         app.past_dd.options = [("(no saved results)", "")]
         return
@@ -3768,6 +3914,10 @@ def refresh_results_browser(app: Any) -> None:
             )
         except Exception:
             pass
+    # Crystal runs (QE.7b) live in <results>/crystals/; merge them in date order.
+    if crystal_entries:
+        entries.extend(crystal_entries)
+        entries.sort(key=lambda e: str(e.get("timestamp") or ""), reverse=True)
     # If every load_result call was silently swallowed above, fall back to the
     # empty-list message.
     if not entries:
@@ -3845,7 +3995,8 @@ def populate_compare_list(app: Any) -> None:
     from quantui.results_storage import list_results, load_result
 
     dirs = list_results()
-    if not dirs:
+    crystal_entries = _crystal_history_entries()
+    if not dirs and not crystal_entries:
         app.compare_select.options = []
         app.compare_btn.disabled = True
         sync_compare_controls(app)
@@ -3864,6 +4015,13 @@ def populate_compare_list(app: Any) -> None:
             options.append((label, str(d)))
         except Exception:
             options.append((d.name, str(d)))
+    if crystal_entries:
+        # Crystal runs (QE.7b) are merged in by date: the option labels start
+        # with the same friendly timestamp, so sort on the folder timestamps.
+        stamped = [(Path(opt[1]).name[:26], opt) for opt in options]
+        stamped += [(e["timestamp"], (e["label"], e["path"])) for e in crystal_entries]
+        stamped.sort(key=lambda t: t[0], reverse=True)
+        options = [opt for _ts, opt in stamped]
     app.compare_select.options = options
     app.compare_btn.disabled = False
     sync_compare_controls(app)

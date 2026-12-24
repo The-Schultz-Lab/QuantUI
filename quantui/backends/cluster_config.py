@@ -273,6 +273,13 @@ APPTAINER_BATCH_IMAGE = os.environ.get(
     os.path.expanduser("~/quantui-gpu.sif"),
 )
 
+# Apptainer image for crystal (Quantum ESPRESSO) batch jobs (QE.9): the
+# QuantUI + QE image built by apptainer/build-qe.sh (DEC-040).
+APPTAINER_QE_BATCH_IMAGE = os.environ.get(
+    "QUANTUI_QE_BATCH_IMAGE",
+    os.path.expanduser("~/quantui-qe.sif"),
+)
+
 # Shell block that gives every run of submit.slurm its own attempt dir.
 # Numbering is max(existing NN) + 1 under a lock, and ``mkdir``
 # without ``-p`` makes the script fail rather than write into an existing
