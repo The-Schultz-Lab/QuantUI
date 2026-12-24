@@ -66,6 +66,19 @@ SURFACE_MUTED_BG = "#e0e7ef"
 # app.py (UX-32).
 SURFACE_ERROR_BG = "#fef2f2"
 
+# Layered surfaces (M-UX2 UXP2.25, "layered tint"). The palette colour used
+# to cover every surface evenly, so cards, inputs and the page were one tone.
+# Now: page_bg behind everything, bg_panel for raised panels (tab panels,
+# accordions), surface_sunken for fields and logs, surface_header for the
+# root tab bar, border_subtle for decorative panel edges (control edges keep
+# ``border``, >= 3:1), surface_selected + chrome_accent for the current tab
+# and the selected toggle.
+SURFACE_SUNKEN = "#ffffff"
+SURFACE_HEADER = "#e0e9fc"
+BORDER_SUBTLE = "#d3dae1"
+SURFACE_SELECTED = "#cedcf9"
+CHROME_ACCENT = "#2563eb"
+
 _TOKEN_FIELDS: Tuple[str, ...] = (
     "page_bg",
     "border",
@@ -101,6 +114,11 @@ _TOKEN_FIELDS: Tuple[str, ...] = (
     "surface_orange_bg",
     "surface_muted_bg",
     "surface_error_bg",
+    "surface_sunken",
+    "surface_header",
+    "border_subtle",
+    "surface_selected",
+    "chrome_accent",
 )
 
 
@@ -145,6 +163,11 @@ class ThemePalette:
     surface_orange_bg: str
     surface_muted_bg: str
     surface_error_bg: str
+    surface_sunken: str
+    surface_header: str
+    border_subtle: str
+    surface_selected: str
+    chrome_accent: str
 
     def css_variables(self) -> Dict[str, str]:
         """Map ``--q-*`` custom-property names to hex values."""
@@ -178,10 +201,10 @@ class ThemePalette:
             "--jp-border-color0": p.border,
             "--jp-border-color1": p.border,
             "--jp-border-color2": p.border_strong,
-            "--jp-input-background": surface,
+            "--jp-input-background": p.surface_sunken,
             "--jp-input-border-color": p.border,
-            "--jp-input-active-background": surface,
-            "--jp-input-hover-background": surface,
+            "--jp-input-active-background": p.surface_sunken,
+            "--jp-input-hover-background": p.surface_sunken,
             "--jp-cell-editor-background": surface,
             "--jp-cell-editor-active-background": surface,
             "--jp-toolbar-background": surface,
@@ -227,6 +250,36 @@ def _accent_button_css() -> str:
         "color: var(--q-page-bg) !important; "
         "border-color: var(--q-accent-error) !important; }\n"
         f"{disabled_button_css()}"
+    )
+
+
+def outlined_warning_button_css() -> str:
+    """Warning buttons are outlined, not filled (UXP2.25).
+
+    Every ``button_style="warning"`` button is a secondary action: Stop,
+    Cancel, Cancel job, Clear, Revert, Reject, the basis-switch suggestion
+    and "Go to Results" after a run with warnings. Filled, Stop sat next to
+    Run as a second solid button, and under deuteranopia Run's green and the
+    warning orange look alike. Outlined: warning-coloured text and edge on
+    the panel (accent_warning clears 4.5:1 on every surface,
+    tests/test_theme_contrast.py), filled on hover. ``html body`` outranks
+    the filled rule in app._APP_CSS; :func:`disabled_button_css` (one more
+    class) still wins for disabled buttons.
+    """
+    sel = "html body .jupyter-button.mod-warning, html body button.jupyter-button.mod-warning"
+    hover = (
+        "html body .jupyter-button.mod-warning:hover:not(:disabled), "
+        "html body button.jupyter-button.mod-warning:hover:not(:disabled)"
+    )
+    return (
+        f"{sel} "
+        "{ background-color: transparent !important; "
+        "color: var(--q-accent-warning) !important; "
+        "border: 1px solid var(--q-accent-warning) !important; "
+        "font-weight: 600 !important; }\n"
+        f"{hover} "
+        "{ background-color: var(--q-accent-warning) !important; "
+        "color: var(--q-page-bg) !important; }\n"
     )
 
 
@@ -357,6 +410,96 @@ def nested_box_css() -> str:
     )
 
 
+# Root tab bar first, then the same parts inside a tab panel, which outrank
+# them (one more class) and drop the header tint.
+_TAB_BAR_PARTS: Tuple[str, ...] = (
+    ".lm-TabBar",
+    ".p-TabBar",
+    ".lm-TabBar-content",
+    ".p-TabBar-content",
+)
+
+
+def tab_bar_css() -> str:
+    """The root tab bar is the app's header band (UXP2.25, layered tint).
+
+    The bar takes ``surface_header`` (the palette hue, toned toward the
+    page); the current tab takes the raised panel colour, so it joins the
+    panel below it. Its marker is ipywidgets' own top bar (a ``::before``
+    painted ``--jp-brand-color1``, i.e. accent_info), repainted in
+    ``chrome_accent`` (>= 3:1 on the header and the panel,
+    tests/test_theme_contrast.py). Tab sets inside a tab panel stay flat:
+    no tint, same marker.
+    """
+    bar = ", ".join(_TAB_BAR_PARTS)
+    nested_bar = ", ".join(f".widget-tab-contents {s}" for s in _TAB_BAR_PARTS)
+    return (
+        f"{bar} "
+        "{ background: var(--q-surface-header) !important; "
+        "border-color: var(--q-border-subtle) !important; }\n"
+        ".lm-TabBar-tab, .p-TabBar-tab "
+        "{ background: transparent !important; "
+        "color: var(--q-text-body) !important; "
+        "border-color: transparent !important; }\n"
+        ".lm-TabBar-tab.lm-mod-current, .p-TabBar-tab.p-mod-current "
+        "{ background: var(--q-bg-panel) !important; "
+        "color: var(--q-text-strong) !important; "
+        "border-color: var(--q-border-subtle) !important; "
+        "border-bottom-color: var(--q-bg-panel) !important; "
+        "font-weight: 600 !important; }\n"
+        ".lm-TabBar-tab.lm-mod-current::before, "
+        ".p-TabBar-tab.p-mod-current::before "
+        "{ background: var(--q-chrome-accent) !important; }\n"
+        f"{nested_bar} "
+        "{ background: transparent !important; }\n"
+        ".widget-tab-contents .lm-TabBar-tab.lm-mod-current, "
+        ".widget-tab-contents .p-TabBar-tab.p-mod-current "
+        "{ background: transparent !important; "
+        "border-color: transparent !important; }\n"
+    )
+
+
+# Fields and logs sit a step below the panel. ``html body`` puts these
+# above app._APP_CSS's single-class field rules, which load later and also
+# use !important.
+_FIELD_SELECTORS: Tuple[str, ...] = (
+    ".jupyter-widgets select",
+    ".jupyter-widgets input",
+    ".jupyter-widgets textarea",
+    ".widget-text input",
+    ".widget-textarea textarea",
+    ".widget-dropdown select",
+    ".widget-combobox select",
+    ".widget-select select",
+    ".widget-int input",
+    ".widget-float input",
+)
+
+
+def sunken_field_css() -> str:
+    """Inputs and the run log take ``surface_sunken`` (UXP2.25).
+
+    Field edges keep ``border`` (>= 3:1 on the sunken fill, WCAG 1.4.11).
+    Range sliders are left to :func:`slider_chrome_css`.
+    """
+    sel = (
+        ", ".join(f"html body {s}" for s in _FIELD_SELECTORS if "input" not in s)
+        + ", "
+        + ", ".join(
+            f"html body {s}:not([type=range])" for s in _FIELD_SELECTORS if "input" in s
+        )
+    )
+    return (
+        f"{sel} "
+        "{ background-color: var(--q-surface-sunken) !important; "
+        "color: var(--q-text-body) !important; "
+        "border-color: var(--q-border) !important; }\n"
+        '.quantui-run-output, [class*="quantui-live-log"] '
+        "{ background-color: var(--q-surface-sunken) !important; "
+        "border-radius: 6px; }\n"
+    )
+
+
 def _neutral_button_css() -> str:
     """Default/neutral buttons blend with unified chrome surfaces."""
     return (
@@ -375,10 +518,10 @@ def _neutral_button_css() -> str:
         ":not(.mod-warning):not(.mod-danger):not(.mod-primary), "
         "button.jupyter-button.mod-active:not(.mod-info):not(.mod-success)"
         ":not(.mod-warning):not(.mod-danger):not(.mod-primary) "
-        "{ background-color: var(--q-surface-info-bg) !important; "
+        "{ background-color: var(--q-surface-selected) !important; "
         "color: var(--q-text-strong) !important; "
-        "border-color: var(--q-accent-info) !important; "
-        "box-shadow: inset 0 -2px 0 var(--q-accent-info) !important; "
+        "border-color: var(--q-chrome-accent) !important; "
+        "box-shadow: inset 0 -2px 0 var(--q-chrome-accent) !important; "
         "font-weight: 600 !important; }\n"
     )
 
@@ -480,10 +623,18 @@ def _widget_chrome_css() -> str:
         "html, body, .voila-app, #voila-app-main "
         "{ background-color: var(--q-page-bg) !important; "
         "color: var(--q-text-body) !important; }\n"
+        # Layered surfaces (UXP2.25): widgets are see-through, so the page
+        # shows behind the app and only the containers below paint a raised
+        # panel. Painting every widget bg_panel made the whole screen one
+        # tone (2026-12-23 accessibility mock-ups).
         ".jp-OutputArea-output, .widget-html-content, .jp-RenderedHTMLCommon, "
-        ".jupyter-widgets, .lm-Widget, .widget-tab-contents "
-        f"{{ background-color: {surface} !important; "
+        ".jupyter-widgets, .lm-Widget "
+        "{ background-color: transparent !important; "
         "color: var(--q-text-body) !important; }\n"
+        ".widget-tab-contents "
+        f"{{ background-color: {surface} !important; "
+        "color: var(--q-text-body) !important; "
+        "border-color: var(--q-border-subtle) !important; }\n"
         # JupyterLab zebra-stripes tables shown through an Output with its
         # light-theme row colour (#f5f5f5): near-white rows under light text
         # on dark palettes (viewer audit VA.3, UV-Vis state table).
@@ -496,29 +647,16 @@ def _widget_chrome_css() -> str:
         # spilled past their panel. 3Dmol sizes its canvas from the
         # container, so capping the container is enough (viewer audit VA.8).
         'div[id^="3dmolviewer_"] { max-width: 100% !important; }\n'
-        ".lm-TabBar, .p-TabBar, .lm-TabBar-content, .p-TabBar-content "
-        f"{{ background: {surface} !important; "
-        "border-color: var(--q-border) !important; }\n"
-        ".lm-TabBar-tab, .p-TabBar-tab "
-        f"{{ background: {surface} !important; "
-        "color: var(--q-text-body) !important; "
-        "border-color: var(--q-border) !important; }\n"
-        ".lm-TabBar-tab.lm-mod-current, .p-TabBar-tab.p-mod-current "
-        f"{{ background: {surface} !important; "
-        "color: var(--q-text-strong) !important; "
-        "border-bottom: 2px solid var(--q-accent-info) !important; }\n"
+        f"{tab_bar_css()}"
         ".lm-AccordionPanel-title, .lm-AccordionPanel-child, "
         ".p-Collapse-header, .p-Collapse-contents "
         f"{{ background: {surface} !important; "
         "color: var(--q-text-body) !important; "
-        "border-color: var(--q-border) !important; }\n"
-        ".jupyter-widgets select, .jupyter-widgets input, "
-        ".jupyter-widgets textarea "
-        f"{{ background-color: {surface} !important; "
-        "color: var(--q-text-body) !important; "
-        "border-color: var(--q-border) !important; }\n"
+        "border-color: var(--q-border-subtle) !important; }\n"
+        f"{sunken_field_css()}"
         f"{_neutral_button_css()}"
         f"{_accent_button_css()}"
+        f"{outlined_warning_button_css()}"
         f"{focus_ring_css()}"
         f"{slider_chrome_css()}"
         f"{scrollbar_css()}"
@@ -575,6 +713,11 @@ def _light_palette() -> ThemePalette:
         surface_orange_bg=SURFACE_ORANGE_BG,
         surface_muted_bg=SURFACE_MUTED_BG,
         surface_error_bg=SURFACE_ERROR_BG,
+        surface_sunken=SURFACE_SUNKEN,
+        surface_header=SURFACE_HEADER,
+        border_subtle=BORDER_SUBTLE,
+        surface_selected=SURFACE_SELECTED,
+        chrome_accent=CHROME_ACCENT,
     )
 
 
@@ -587,7 +730,7 @@ def _dark_palette() -> ThemePalette:
         border="#64748b",
         border_strong="#94a3b8",
         border_legacy="#475569",
-        bg_panel="#1e293b",
+        bg_panel="#222832",
         text_heading="#f8fafc",
         text_label="#e2e8f0",
         text_secondary="#cbd5e1",
@@ -618,6 +761,11 @@ def _dark_palette() -> ThemePalette:
         surface_orange_bg="#431407",
         surface_muted_bg="#334155",
         surface_error_bg="#450a0a",
+        surface_sunken="#141b2c",
+        surface_header="#2e4d79",
+        border_subtle="#363f4d",
+        surface_selected="#2e415a",
+        chrome_accent="#60a5fa",
     )
 
 
@@ -661,6 +809,11 @@ def _midnight_palette() -> ThemePalette:
         surface_orange_bg="#000000",
         surface_muted_bg="#111111",
         surface_error_bg="#1a0000",
+        surface_sunken="#000000",
+        surface_header="#000000",
+        border_subtle="#1e232a",
+        surface_selected="#132132",
+        chrome_accent="#60a5fa",
     )
 
 
@@ -673,7 +826,7 @@ def _dark_blue_palette() -> ThemePalette:
         border="#7a9fcc",
         border_strong="#8fb0d9",
         border_legacy="#3d5a80",
-        bg_panel="#0f2847",
+        bg_panel="#182637",
         text_heading="#e8f0ff",
         text_label="#c5d9f2",
         text_secondary="#a8c4e8",
@@ -704,6 +857,11 @@ def _dark_blue_palette() -> ThemePalette:
         surface_orange_bg="#3d1a0a",
         surface_muted_bg="#1a3352",
         surface_error_bg="#2a1530",
+        surface_sunken="#0e1a2c",
+        surface_header="#36537a",
+        border_subtle="#354a64",
+        surface_selected="#2c435f",
+        chrome_accent="#7eb6ff",
     )
 
 
@@ -713,30 +871,30 @@ def _hot_pink_palette() -> ThemePalette:
         display_name="Hot Pink",
         is_dark=True,
         page_bg="#1a0514",
-        border="#ec4899",
+        border="#ca89ab",
         border_strong="#f472b6",
         border_legacy="#db2777",
-        bg_panel="#3b0d3f",
+        bg_panel="#2f1631",
         text_heading="#fff0f6",
-        text_label="#fbcfe8",
-        text_secondary="#f9a8d4",
-        text_muted="#f472b6",
-        text_muted_light="#ec4899",
+        text_label="#f3d4e5",
+        text_secondary="#dabacb",
+        text_muted="#c28ea9",
+        text_muted_light="#b27492",
         # >= 4.5:1 on bg_panel (#db2777 was 3.47:1; UX-24).
-        text_faint="#e879b0",
-        text_subtle="#e879b0",
+        text_faint="#bd91a7",
+        text_subtle="#bd91a7",
         text_body="#fce7f3",
         text_strong="#fff5f8",
-        text_slate="#f472b6",
-        text_slate_dark="#f9a8d4",
+        text_slate="#c28ea9",
+        text_slate_dark="#dabacb",
         accent_error="#f87171",
         accent_error_alt="#ef4444",
         accent_success="#4ade80",
         accent_success_bg="#1a3320",
         accent_success_alt="#22c55e",
         # Orange, not the amber #fbbf24 of the other dark palettes: yellow
-        # warning buttons clashed with the pink (UXP2.24). 7.05:1 on bg_panel,
-        # 8.63:1 for page_bg text on it.
+        # warning buttons clashed with the pink (UXP2.24). 7.25:1 on bg_panel
+        # (7.05:1 on the pre-UXP2.25 panel), 8.63:1 for page_bg text on it.
         accent_warning="#fb923c",
         accent_warning_light="#fdba74",
         accent_info="#38bdf8",
@@ -750,6 +908,11 @@ def _hot_pink_palette() -> ThemePalette:
         surface_orange_bg="#3d2010",
         surface_muted_bg="#4a1548",
         surface_error_bg="#4a0d2a",
+        surface_sunken="#1f091b",
+        surface_header="#6a1e47",
+        border_subtle="#682550",
+        surface_selected="#552046",
+        chrome_accent="#ec4899",
     )
 
 
@@ -759,29 +922,32 @@ def _dark_maroon_palette() -> ThemePalette:
         display_name="Dark Maroon",
         is_dark=True,
         page_bg="#1a0a0f",
-        border="#8b5a6b",
+        border="#8e747d",
         border_strong="#a06b7d",
         border_legacy="#6b4554",
-        bg_panel="#2d1219",
+        bg_panel="#25161a",
         text_heading="#fce8ef",
-        text_label="#e8c4d0",
-        text_secondary="#d4a8b8",
-        text_muted="#b88898",
-        text_muted_light="#a87888",
+        text_label="#e1c8d0",
+        text_secondary="#c3b1b7",
+        text_muted="#a59298",
+        text_muted_light="#958288",
         # >= 4.5:1 on bg_panel (#986878 was 3.78:1; UX-24).
-        text_faint="#b0899a",
-        text_subtle="#b0899a",
+        text_faint="#a19198",
+        text_subtle="#a19198",
         text_body="#f0d8e0",
         text_strong="#fff5f8",
-        text_slate="#b88898",
-        text_slate_dark="#d4a8b8",
+        text_slate="#a59298",
+        text_slate_dark="#c3b1b7",
         accent_error="#f87171",
         accent_error_alt="#ef4444",
         accent_success="#4ade80",
         accent_success_bg="#1a3320",
         accent_success_alt="#22c55e",
-        accent_warning="#fbbf24",
-        accent_warning_light="#fcd34d",
+        # The Hot Pink orange (UXP2.24 question 3, instructor 2026-12-24):
+        # the amber clashed with the red-toned chrome too. 7.68:1 on
+        # bg_panel, 8.48:1 for page_bg text on it.
+        accent_warning="#fb923c",
+        accent_warning_light="#fdba74",
         accent_info="#93c5fd",
         accent_purple="#c4b5fd",
         accent_teal="#5eead4",
@@ -793,6 +959,11 @@ def _dark_maroon_palette() -> ThemePalette:
         surface_orange_bg="#3d2010",
         surface_muted_bg="#3d2430",
         surface_error_bg="#3d1015",
+        surface_sunken="#1d0d12",
+        surface_header="#5a3541",
+        border_subtle="#442a32",
+        surface_selected="#442a32",
+        chrome_accent="#c27a92",
     )
 
 
@@ -841,6 +1012,11 @@ def _warm_palette() -> ThemePalette:
         surface_orange_bg="#fcecdc",
         surface_muted_bg="#efe6d6",
         surface_error_bg="#f9e3dc",
+        surface_sunken="#fffaf0",
+        surface_header="#ddeaea",
+        border_subtle="#d9d0c0",
+        surface_selected="#cbd8ce",
+        chrome_accent="#0d6a6c",
     )
 
 
@@ -993,6 +1169,101 @@ def plot_chrome(palette_id: str = DEFAULT_PALETTE_ID) -> dict:
     return plotly_colors(palette_id)
 
 
+# ── Status cues by shape and word, not colour alone (UXP2.25) ───────────────
+# Under deuteranopia success green and error red are nearly the same colour
+# on every dark palette (ΔE 9), and on Warm warning and error are ΔE 4
+# (2026-12-23 audit). So every status mark has its own shape, and a status
+# line says its state in words for screen readers.
+
+SR_ONLY_CLASS = "quantui-sr-only"  # same class as app_a11y.SR_ONLY_CLASS
+
+STATUS_KINDS: Tuple[str, ...] = (
+    "success",
+    "warning",
+    "error",
+    "info",
+    "running",
+    "idle",
+)
+
+_STATUS_COLOR: Dict[str, str] = {
+    "success": "var(--q-accent-success)",
+    "warning": "var(--q-accent-warning)",
+    "error": "var(--q-accent-error)",
+    "info": "var(--q-accent-info)",
+    "running": "var(--q-accent-warning)",
+    "idle": "var(--q-text-subtle)",
+}
+
+STATUS_WORDS: Dict[str, str] = {
+    "success": "Success",
+    "warning": "Warning",
+    "error": "Error",
+    "info": "Note",
+    "running": "Running",
+    "idle": "Idle",
+}
+
+# (filled shape, glyph drawn over it in the page colour); 16 x 16 box.
+_STATUS_SHAPES: Dict[str, Tuple[str, str]] = {
+    # disc + tick
+    "success": ("M8 1a7 7 0 100 14A7 7 0 008 1z", "M4.6 8.3l2.2 2.2 4.6-4.8"),
+    # triangle + exclamation mark
+    "warning": ("M8 1.2l7.2 13.1H.8z", "M8 5.8v3.9M8 11.7v.5"),
+    # octagon + cross
+    "error": ("M5 1h6l4 4v6l-4 4H5l-4-4V5z", "M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8"),
+    # disc + "i"
+    "info": ("M8 1a7 7 0 100 14A7 7 0 008 1z", "M8 7.2v4.6M8 4.6v.4"),
+    # ring with a filled quarter: in progress
+    "running": (
+        "M8 1a7 7 0 100 14A7 7 0 008 1zm0 2a5 5 0 110 10A5 5 0 018 3z"
+        "M8 3a5 5 0 015 5H8z",
+        "",
+    ),
+    # hollow ring: nothing happening
+    "idle": ("M8 1a7 7 0 100 14A7 7 0 008 1zm0 2a5 5 0 110 10A5 5 0 018 3z", ""),
+}
+
+
+def status_icon_svg(kind: str) -> str:
+    """A 1 em status mark whose shape says the state (UXP2.25).
+
+    Filled in ``currentColor`` (set ``color`` on a parent), glyph in the page
+    colour; decorative to screen readers (``aria-hidden``), so pair it with
+    words, as :func:`status_html` does.
+    """
+    shape, glyph = _STATUS_SHAPES.get(kind, _STATUS_SHAPES["info"])
+    stroke = (
+        f'<path d="{glyph}" fill="none" stroke="var(--q-page-bg)" '
+        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+        if glyph
+        else ""
+    )
+    return (
+        '<svg class="quantui-status-icon" width="1em" height="1em" '
+        'viewBox="0 0 16 16" aria-hidden="true" focusable="false" '
+        'style="flex:none;vertical-align:-0.125em">'
+        f'<path d="{shape}" fill="currentColor" fill-rule="evenodd"/>{stroke}</svg>'
+    )
+
+
+def status_html(kind: str, text_html: str, *, font_size: str = "") -> str:
+    """A status line: shape icon, a hidden "Error:"-style word, then the text.
+
+    *text_html* must already be escaped. Sighted users get the shape as well
+    as the colour; screen readers hear the state word first.
+    """
+    color = _STATUS_COLOR.get(kind, _STATUS_COLOR["info"])
+    size = f"font-size:{font_size};" if font_size else ""
+    word = STATUS_WORDS.get(kind, "Note")
+    return (
+        f'<span class="quantui-status quantui-status-{kind}" '
+        f'style="color:{color};{size}display:inline-flex;align-items:baseline;'
+        f'gap:5px">{status_icon_svg(kind)}'
+        f'<span><span class="{SR_ONLY_CLASS}">{word}: </span>{text_html}</span></span>'
+    )
+
+
 _ALERT_TOKENS: Dict[str, Tuple[str, str]] = {
     "error": ("surface-error-bg", "accent-error"),
     "warning": ("surface-warning-bg", "accent-warning"),
@@ -1052,6 +1323,11 @@ class _CssVarRefs:
     SURFACE_ORANGE_BG = "var(--q-surface-orange-bg)"
     SURFACE_MUTED_BG = "var(--q-surface-muted-bg)"
     SURFACE_ERROR_BG = "var(--q-surface-error-bg)"
+    SURFACE_SUNKEN = "var(--q-surface-sunken)"
+    SURFACE_HEADER = "var(--q-surface-header)"
+    BORDER_SUBTLE = "var(--q-border-subtle)"
+    SURFACE_SELECTED = "var(--q-surface-selected)"
+    CHROME_ACCENT = "var(--q-chrome-accent)"
 
 
 css = _CssVarRefs()
@@ -1107,6 +1383,13 @@ __all__ = [
     "disabled_button_css",
     "focus_ring_css",
     "nested_box_css",
+    "outlined_warning_button_css",
+    "STATUS_KINDS",
+    "STATUS_WORDS",
+    "status_html",
+    "status_icon_svg",
+    "sunken_field_css",
+    "tab_bar_css",
     "scrollbar_css",
     "selection_css",
     "frame_viewer_html",

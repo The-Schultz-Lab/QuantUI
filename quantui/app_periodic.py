@@ -594,7 +594,7 @@ class PeriodicTab:
         self.stop_btn.disabled = True
         self._update_setup_note()
         if error is not None:
-            self.run_status.value = f'<span style="color:{_theme.css.ACCENT_ERROR}">{html.escape(error)}</span>'
+            self.run_status.value = _theme.status_html("error", html.escape(error))
             return
         self.run_status.value = _p("Done.", muted=False)
         self.show_result(result)

@@ -80,7 +80,8 @@ class TestPaletteRegistry:
         assert bridge["--jp-layout-color0"] == palette.page_bg
         assert bridge["--jp-layout-color1"] == palette.bg_panel
         assert bridge["--jp-layout-color2"] == palette.bg_panel
-        assert bridge["--jp-input-background"] == palette.bg_panel
+        # Fields sit a step below the panel (UXP2.25, layered tint).
+        assert bridge["--jp-input-background"] == palette.surface_sunken
         assert bridge["--jp-ui-font-color1"] == palette.text_body
 
     @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
@@ -196,9 +197,13 @@ class TestTokensAreActuallyUsed:
         assert palette.is_dark is True
 
     def test_hot_pink_uses_pink_tinted_surfaces(self):
+        # UXP2.25 (layered tint): the panel is the old #3b0d3f with its
+        # saturation cut, still plum; the header band carries the pink.
         palette = theme.get_palette("Hot Pink")
         assert palette.page_bg == "#1a0514"
-        assert palette.bg_panel == "#3b0d3f"
+        assert palette.bg_panel == "#2f1631"
+        assert palette.surface_header == "#6a1e47"
+        assert palette.chrome_accent == "#ec4899"
         assert palette.is_dark is True
 
     def test_no_viewer_border_is_drawn_from_a_css_class(self):
@@ -469,9 +474,18 @@ class TestHotPinkWarningColour:
         assert p.accent_warning == "#fb923c"
         assert p.accent_warning != theme.get_palette("Dark").accent_warning
 
-    def test_warning_stays_distinct_from_error(self):
+    def test_dark_maroon_shares_the_orange(self):
+        # UXP2.24 question 3 (instructor, 2026-12-24): the other red-toned
+        # dark palette gets the same orange.
+        dm = theme.get_palette("Dark Maroon")
+        hp = theme.get_palette("Hot Pink")
+        assert dm.accent_warning == hp.accent_warning == "#fb923c"
+        assert dm.accent_warning_light == hp.accent_warning_light
+
+    @pytest.mark.parametrize("palette_id", ("Hot Pink", "Dark Maroon"))
+    def test_warning_stays_distinct_from_error(self, palette_id):
         # Warning buttons (Stop, Cancel, Clear) must not read as danger.
-        p = theme.get_palette("Hot Pink")
+        p = theme.get_palette(palette_id)
         assert p.accent_warning.lower() != p.accent_error.lower()
         r, g, _ = _hex_rgb(p.accent_warning)
         er, eg, _ = _hex_rgb(p.accent_error)
@@ -588,3 +602,109 @@ def test_slider_rules_do_not_mix_engine_pseudo_elements():
         assert not ("::-webkit-" in selector and "::-moz-" in selector), selector
     assert "input.quantui-range[type=range]::-webkit-slider-runnable-track" in css
     assert ".widget-slider input[type=range]::-webkit-slider-thumb" in css
+
+
+# ── UXP2.25: layered tint ────────────────────────────────────────────────────
+# Every palette now has four surfaces instead of one: page_bg, bg_panel
+# (raised panels), surface_sunken (fields, logs) and surface_header (root
+# tab bar). Text, control edges and the accents must hold up on each surface
+# they are drawn on.
+
+LAYER_SURFACES = ("page_bg", "bg_panel", "surface_sunken")
+DARK_TINTED = ("Dark", "Dark Blue", "Dark Maroon", "Hot Pink")
+
+
+class TestLayeredTint:
+    @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
+    @pytest.mark.parametrize("token", TEXT_TOKENS)
+    def test_text_clears_aa_on_sunken_fields(self, palette_id, token):
+        p = theme.get_palette(palette_id)
+        ratio = _ratio(getattr(p, token), p.surface_sunken)
+        assert ratio >= TEXT_AA, f"{palette_id}: {token} on sunken {ratio:.2f}:1"
+
+    @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
+    @pytest.mark.parametrize("token", ("text_body", "text_strong"))
+    def test_tab_and_toggle_labels_clear_aa(self, palette_id, token):
+        # Tab labels sit on the header band, the selected toggle's label on
+        # surface_selected.
+        p = theme.get_palette(palette_id)
+        for bg in ("surface_header", "surface_selected"):
+            ratio = _ratio(getattr(p, token), getattr(p, bg))
+            assert ratio >= TEXT_AA, f"{palette_id}: {token} on {bg} {ratio:.2f}:1"
+
+    @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
+    def test_field_edges_clear_ui_bar_on_every_layer(self, palette_id):
+        p = theme.get_palette(palette_id)
+        for bg in LAYER_SURFACES:
+            ratio = _ratio(p.border, getattr(p, bg))
+            assert ratio >= UI_COMPONENT_MIN, f"{palette_id}: border on {bg}"
+
+    @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
+    def test_tab_underline_is_visible(self, palette_id):
+        # The current tab's marker bar sits on the header band, over the
+        # raised panel colour of the tab itself.
+        p = theme.get_palette(palette_id)
+        for bg in ("surface_header", "bg_panel", "page_bg"):
+            ratio = _ratio(p.chrome_accent, getattr(p, bg))
+            assert ratio >= UI_COMPONENT_MIN, f"{palette_id}: underline on {bg}"
+
+    @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
+    def test_focus_ring_is_visible_on_sunken_and_header(self, palette_id):
+        p = theme.get_palette(palette_id)
+        for bg in ("surface_sunken", "surface_header"):
+            ratio = _ratio(p.accent_info, getattr(p, bg))
+            assert ratio >= UI_COMPONENT_MIN, f"{palette_id}: focus on {bg}"
+
+    @pytest.mark.parametrize("palette_id", DARK_TINTED)
+    def test_dark_palettes_are_layered(self, palette_id):
+        # The point of the change: fields below the panel, header above it.
+        p = theme.get_palette(palette_id)
+        assert _relative_luminance(_hex_rgb(p.surface_sunken)) < _relative_luminance(
+            _hex_rgb(p.bg_panel)
+        )
+        assert _relative_luminance(_hex_rgb(p.surface_header)) > _relative_luminance(
+            _hex_rgb(p.bg_panel)
+        )
+
+    def test_midnight_stays_pure_black(self):
+        p = theme.get_palette("Midnight")
+        assert p.surface_sunken == p.surface_header == "#000000"
+
+    @pytest.mark.parametrize("palette_id", theme.PALETTE_IDS)
+    def test_new_tokens_reach_the_page(self, palette_id):
+        block = theme.theme_css_block(palette_id)
+        for name in (
+            "surface-sunken",
+            "surface-header",
+            "border-subtle",
+            "surface-selected",
+            "chrome-accent",
+        ):
+            assert f"--q-{name}:" in block
+
+    def test_widgets_no_longer_paint_one_flat_panel(self):
+        block = theme.theme_css_block("Hot Pink")
+        assert ".jupyter-widgets, .lm-Widget { background-color: transparent" in block
+        assert ".widget-tab-contents { background-color: var(--q-bg-panel)" in block
+        assert "var(--q-surface-header)" in block
+        assert "var(--q-surface-sunken)" in block
+
+    def test_root_tab_bar_is_tinted_but_nested_ones_are_flat(self):
+        css = theme.tab_bar_css()
+        assert css.index("var(--q-surface-header)") < css.index(
+            ".widget-tab-contents .lm-TabBar"
+        )
+        assert ".widget-tab-contents .lm-TabBar, " in css
+        assert "mod-current::before { background: var(--q-chrome-accent)" in css
+
+    def test_field_rules_outrank_the_app_css(self):
+        # app._APP_CSS loads after the theme block with single-class
+        # !important field rules; ``html body`` gives ours two more elements.
+        css = theme.sunken_field_css()
+        assert "html body .widget-dropdown select" in css
+        assert "html body .widget-text input:not([type=range])" in css
+
+    def test_selected_toggle_uses_the_chrome_accent(self):
+        block = theme.theme_css_block("Hot Pink")
+        assert "var(--q-surface-selected)" in block
+        assert "inset 0 -2px 0 var(--q-chrome-accent)" in block
