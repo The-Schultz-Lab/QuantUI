@@ -29,7 +29,7 @@ Where students get them:
 | User gets | `.exe` / `.pkg` / `.sh` plus a "QuantUI Viewer" shortcut | A web page, nothing installed |
 | Results folder | Any folder on disk (type the path, **Open**) | Upload a `.zip` of it (**Upload .zip**) |
 | Offline | Yes | Only if Pyodide is self-hosted (see below) |
-| Size | Linux installer 161 MB download, ~600 MB installed (local build 2026-12-24; v0.15.1 was Linux 216, Windows 203, macOS 176 MB) | ~45 MB first load; 46 MB site with CDN Pyodide, 76 MB self-hosted (pruned) |
+| Size | Installer download Windows 144, macOS 125, Linux 160 MB; ~600 MB installed (CI build 2026-12-24; v0.15.1 was 203 / 176 / 216 MB) | ~45 MB first load; 46 MB site with CDN Pyodide, 76 MB self-hosted (pruned) |
 | Isosurfaces | HOMO/LUMO saved with the result (QuantUI 0.11.0+); others need PySCF | Same as the installer |
 | Signing | **Unsigned** — see below | None needed |
 

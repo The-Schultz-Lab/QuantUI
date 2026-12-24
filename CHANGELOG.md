@@ -85,9 +85,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - **Smaller Viewer installers and browser build.** The desktop installers
   leave out matplotlib (with Pillow, fonts, ICU, glib and cairo), jedi,
-  parso, debugpy and tk, none of which the viewer imports: the Linux
-  installer goes from 216 to 161 MB and installs in 601 MB instead of
-  868 MB; Windows and macOS lose a similar share. The browser build now
+  parso, debugpy and tk, none of which the viewer imports. Downloads:
+  Windows 203 → 144 MB, macOS 176 → 125 MB, Linux 216 → 160 MB (installed
+  on Linux: 868 → 601 MB). The browser build now
   copies in only the two JupyterLab extensions it uses and no source maps:
   the published site (with its demo results) shrinks from 116 to 46 MB,
   and the first page load fetches about 13 MB less (of about 60 MB). A self-hosted Pyodide build (`build.sh` with a Pyodide
