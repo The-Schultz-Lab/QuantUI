@@ -1404,9 +1404,15 @@ class _LogCapture:
         self._hb_thread.start()
 
     def stop_heartbeat(self) -> None:
-        """Stop the watchdog. Safe to call more than once, or if never started."""
+        """Stop the watchdog. Safe to call more than once, or if never started.
+
+        Waits briefly for the watchdog thread to exit, so a beat that was
+        being written as stop was called cannot land afterwards.
+        """
         self._hb_stop.set()
-        self._hb_thread = None
+        thread, self._hb_thread = self._hb_thread, None
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=1.0)
 
     def _heartbeat_loop(self) -> None:
         """Append a liveness line whenever the stream has been quiet too long.
