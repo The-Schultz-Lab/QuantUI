@@ -442,7 +442,7 @@ def _f(value: Optional[float], spec: str) -> str:
 
 def report_markdown(report: BenchmarkReport) -> str:
     """The report as a Markdown table (the workflow's run summary)."""
-    status = "✅ all checks passed" if report.passed else "❌ some checks failed"
+    status = "**All checks passed.**" if report.passed else "**Some checks failed.**"
     lines = [
         "# Quantum ESPRESSO PBE benchmark (QuantUI)",
         "",

@@ -118,7 +118,7 @@ class TestChecks:
         bad = self._row(key="C", a0=3.70, a_ref=3.575, gap_kind="indirect")
         rep = BenchmarkReport(crystals=[good, bad], pw_version="7.5")
         md = report_markdown(rep)
-        assert "some checks failed" in md and "**FAIL**" in md and "## Failures" in md
+        assert "Some checks failed" in md and "**FAIL**" in md and "## Failures" in md
         data = rep.to_dict()
         assert data["passed"] is False and len(data["crystals"]) == 2
         json.dumps(data)
