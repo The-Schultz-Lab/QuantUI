@@ -8,6 +8,7 @@ file the run used.
 
 from __future__ import annotations
 
+import datetime as _dt
 import math
 import os
 import shlex
@@ -384,6 +385,7 @@ def run_qe(
         conv_thr=float(conv_thr) if conv_thr else max(1e-10, 1e-9 * nat),
     )
     warnings: List[str] = list(pseudos.warnings)
+    started = _dt.datetime.now().strftime("%Y-%m-%d_%H-%M-%S-%f")
     t0 = time.monotonic()
     common: Dict[str, Any] = dict(
         stream=stream, cancel_check=cancel_check, timeout_s=timeout_s
@@ -532,6 +534,7 @@ def run_qe(
         pw_version=scf.pw_version,
         wall_time_s=time.monotonic() - t0,
         warnings=warnings,
+        timestamp=started,
     )
     result.save_json(wd / "result.json")
     if not keep_scratch:

@@ -4,8 +4,10 @@ A self-contained tab controller. It owns its widgets and talks to the app only
 through ``app._queue_main_thread_callback`` (widget updates from the run
 thread), ``app._get_results_dir()`` and ``app._safe_cb``. Runs go through the
 ``qe`` engine (:func:`quantui.engines.run_calc`) and are saved under
-``<results>/crystals/<timestamp>_<formula>_<calc_type>/``, which History does
-not list yet; the tab's own "Previous runs" list reloads them.
+``<results>/crystals/<timestamp>_<formula>_<calc_type>/``; History, Compare
+and the Analysis tab's Bands & DOS panel list them too (QE.7b,
+:mod:`quantui.periodic.history`), and the tab's own "Previous runs" list
+reloads them.
 """
 
 from __future__ import annotations
@@ -197,6 +199,16 @@ class PeriodicTab:
             disabled=True,
             layout=layout_fn(width="100px"),
         )
+        # Batch (QE.9): shown only where SLURM submission is set up.
+        self.submit_btn = widgets.Button(
+            description="Submit to SLURM",
+            icon="server",
+            tooltip=(
+                "Run this crystal as a batch job in the Quantum ESPRESSO image; "
+                "it is saved to History when it finishes"
+            ),
+            layout=layout_fn(width="160px", display="none"),
+        )
         self.run_status = widgets.HTML()
         self.log = widgets.Textarea(
             value="",
@@ -258,7 +270,7 @@ class PeriodicTab:
                 self.mpi_int,
                 self.setup_note,
                 widgets.HBox(
-                    [self.run_btn, self.stop_btn, self.run_status],
+                    [self.run_btn, self.stop_btn, self.submit_btn, self.run_status],
                     layout=L(align_items="center", gap="8px", margin="8px 0"),
                 ),
                 self.log,
@@ -300,6 +312,14 @@ class PeriodicTab:
         self.run_btn.on_click(lambda _b: self.start_run())
         self.stop_btn.on_click(lambda _b: self.stop_run())
         self.load_btn.on_click(lambda _b: self.load_selected())
+        self.submit_btn.on_click(lambda _b: self.submit_batch())
+        try:
+            from quantui.backends.dispatch import is_slurm_available
+
+            if is_slurm_available():
+                self.submit_btn.layout.display = ""
+        except Exception:  # noqa: BLE001 — no batch support here
+            pass
 
     # ── Structure ────────────────────────────────────────────────────────
 
@@ -501,6 +521,62 @@ class PeriodicTab:
         if wait:
             thread.join()
 
+    def batch_request(self) -> Any:
+        """The SLURM :class:`CalculationRequest` for the current setup (QE.9)."""
+        from quantui.backends.base import CalculationRequest
+        from quantui.backends.periodic_batch import check_periodic_request
+
+        req = self.build_request()
+        options = {
+            k: v
+            for k, v in req.options.items()
+            if k not in ("mpi_procs", "keep_scratch", "workdir")
+        }
+        molecule = dict(req.molecule)
+        molecule["label"] = self.crystal.label or self.crystal.get_reduced_formula()
+        request = CalculationRequest(
+            request_id="",
+            calc_type=req.calc_type,
+            method=req.method,
+            basis=req.basis,
+            charge=0,
+            multiplicity=1,
+            molecule=molecule,
+            options=options,
+            run_context={"source": "crystals_tab"},
+        )
+        check_periodic_request(request)
+        return request
+
+    def submit_batch(self) -> Optional[str]:
+        """Submit the current crystal as a SLURM job; return its request id."""
+        if self.crystal is None:
+            return None
+        try:
+            from quantui.backends.dispatch import slurm_backend_for_app
+
+            request = self.batch_request()
+            request_id = slurm_backend_for_app(self.app).dispatch(request)
+        except Exception as exc:  # noqa: BLE001 — shown to the user
+            logger.warning("crystal batch submit failed", exc_info=True)
+            self.run_status.value = (
+                f'<span style="color:{_theme.css.ACCENT_ERROR}">Could not submit: '
+                f"{html.escape(str(exc))}</span>"
+            )
+            return None
+        self.run_status.value = _p(
+            f"Submitted batch job <code>{html.escape(str(request_id))}</code>. "
+            "Follow it in Cluster Jobs; it is saved to History when it finishes.",
+            muted=False,
+        )
+        try:
+            from quantui.app_slurm import refresh_slurm_jobs_tab_in_background
+
+            refresh_slurm_jobs_tab_in_background(self.app)
+        except Exception:  # noqa: BLE001 — the job is submitted either way
+            logger.debug("Cluster Jobs refresh failed", exc_info=True)
+        return str(request_id)
+
     def _append_log(self, text: str) -> None:
         def apply() -> None:
             value = self.log.value + text
@@ -523,6 +599,34 @@ class PeriodicTab:
         self.run_status.value = _p("Done.", muted=False)
         self.show_result(result)
         self.refresh_previous()
+        self._publish(result)
+
+    def _publish(self, result: Any) -> None:
+        """Put a finished run into History, Compare and the Analysis tab.
+
+        Best effort: a stub app (tests) or a broken panel must not turn a
+        finished run into an error.
+        """
+        app = self.app
+        for name in ("_refresh_results_browser", "_populate_compare_list"):
+            fn = getattr(app, name, None)
+            if callable(fn):
+                try:
+                    fn()
+                except Exception:  # noqa: BLE001
+                    logger.debug("%s after crystal run failed", name, exc_info=True)
+        build = getattr(app, "_build_history_context", None)
+        apply = getattr(app, "_apply_analysis_context", None)
+        if not (callable(build) and callable(apply) and result.workdir):
+            return
+        try:
+            ctx = build(Path(result.workdir))
+            if ctx is not None:
+                ctx.live_result = result
+                ctx.source = "live"
+                apply(ctx)
+        except Exception:  # noqa: BLE001
+            logger.debug("Analysis update after crystal run failed", exc_info=True)
 
     # ── Results ──────────────────────────────────────────────────────────
 

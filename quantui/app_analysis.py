@@ -31,6 +31,7 @@ _CALC_TYPE_LABELS = {
     "tddft": "UV-Vis (TD-DFT)",
     "nmr": "NMR Shielding",
     "pes_scan": "PES Scan",
+    "crystal": "Crystal",
 }
 
 _CALC_TYPE_BADGES = {
@@ -40,6 +41,7 @@ _CALC_TYPE_BADGES = {
     "tddft": "UV-Vis (TD-DFT)",
     "nmr": "NMR Shielding",
     "pes_scan": "PES Scan",
+    "crystal": "Crystal",
 }
 
 
@@ -970,6 +972,59 @@ def pop_ecd(app: Any, ctx: Any) -> bool:
     if not energies_ev or not r_vel or len(r_vel) != len(energies_ev):
         return False
     return bool(app._show_ecd_spectrum(energies_ev, r_vel, r_len))
+
+
+def pop_bands_dos(app: Any, ctx: Any) -> bool:
+    """Populate the Bands & DOS panel for a crystal run (QE.7b).
+
+    Live runs pass the :class:`~quantui.periodic.PeriodicResult`; History
+    passes the run folder. Shows the summary, the band structure + DOS
+    figure (when the run computed either) and the unit cell. Returns False
+    only when no crystal result can be loaded.
+    """
+    from quantui.periodic import PeriodicResult
+
+    result = ctx.live_result if isinstance(ctx.live_result, PeriodicResult) else None
+    if result is None and ctx.result_dir is not None:
+        try:
+            result = PeriodicResult.load_json(Path(ctx.result_dir) / "result.json")
+        except Exception:  # noqa: BLE001 — not a crystal result
+            logger.debug("no crystal result in %s", ctx.result_dir, exc_info=True)
+            result = None
+    if result is None:
+        app._bands_summary.value = ""
+        app._bands_fig.value = ""
+        app._bands_cell.value = ""
+        return False
+    lines = "".join(
+        f"<li>{_html_mod.escape(line)}</li>" for line in result.summary_lines()
+    )
+    app._bands_summary.value = f'<ul style="margin:4px 0 8px 18px">{lines}</ul>'
+    if result.bands is None and result.dos is None:
+        app._bands_fig.value = (
+            f'<p style="color:{_theme.css.TEXT_SECONDARY};font-size:13px">'
+            "Energy-only run: no band structure or DOS to plot. Run “Band "
+            "structure” or “Density of states” in the Crystals tab.</p>"
+        )
+    else:
+        from quantui.periodic.plots import plot_bands_dos
+
+        app._bands_fig.value = _plotly_figure_html(
+            plot_bands_dos(result), config={"displaylogo": False}
+        )
+    try:
+        from quantui.periodic import Crystal
+        from quantui.periodic.plots import plot_crystal
+
+        app._bands_cell.value = _plotly_figure_html(
+            plot_crystal(Crystal.from_dict(result.structure), height=320),
+            config={"displaylogo": False},
+        )
+    except Exception:  # noqa: BLE001 — the cell view is optional
+        logger.debug("crystal cell view failed", exc_info=True)
+        app._bands_cell.value = ""
+    app._last_periodic_result = result
+    return True
 
 
 def pop_nmr_shielding(app: Any, ctx: Any) -> bool:

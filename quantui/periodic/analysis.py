@@ -10,6 +10,11 @@ from typing import Any, Dict, List, Optional, Sequence
 #: a 0.1 Å⁻¹ grid without the spiky look of a coarser sampling.
 DEFAULT_DOS_SIGMA_EV = 0.10
 DEFAULT_DOS_STEP_EV = 0.01
+#: A gap counts as direct when the smallest direct gap is within this of the
+#: fundamental one. Near-degenerate band edges (LiF's valence band maximum
+#: sits ~1 meV above Γ, just off it) would otherwise read as "indirect" from a
+#: difference far below the accuracy of the k-sampling and the functional.
+DIRECT_GAP_TOLERANCE_EV = 0.02
 
 Eigen = Sequence[Sequence[Sequence[float]]]  # [spin][k][band], eV
 
@@ -63,6 +68,7 @@ def band_gap(
     *,
     n_occupied: Optional[Sequence[int]] = None,
     tol_ev: float = 1e-3,
+    direct_tol_ev: float = DIRECT_GAP_TOLERANCE_EV,
 ) -> BandGap:
     """Classify metal vs insulator and find the (in)direct gap.
 
@@ -73,6 +79,11 @@ def band_gap(
     (semi)metal. This does not depend on where smearing placed the Fermi
     level. Without it, a band straddling *fermi_ev* marks a metal and the
     edges are the eigenvalues nearest the Fermi level on either side.
+
+    The gap is called direct when the smallest direct gap is within
+    *direct_tol_ev* (:data:`DIRECT_GAP_TOLERANCE_EV`) of the fundamental gap;
+    ``gap_ev`` is always the fundamental gap and ``direct_gap_ev`` the
+    smallest direct one.
     """
     spins = [s for s in eigenvalues if s]
     if not spins:
@@ -129,7 +140,7 @@ def band_gap(
     gap = cbm - vbm
     directs = [c - v for v, c in zip(vb_k, cb_k) if v is not None and c is not None]
     direct = min(directs) if directs else None
-    is_direct = direct is not None and abs(direct - gap) < 1e-3
+    is_direct = direct is not None and direct - gap <= direct_tol_ev + 1e-9
     return BandGap(False, gap, direct, is_direct, vbm, cbm, vbm_k, cbm_k)
 
 
