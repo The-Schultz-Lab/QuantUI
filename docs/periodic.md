@@ -151,7 +151,34 @@ Fe, as primitive cells at experimental lattice constants
 (`quantui.periodic.list_crystals()`). Structure files: CIF, POSCAR/CONTCAR,
 XSF, extended XYZ with a lattice, and pw.x input.
 
+## Teaching notebook
+
+[Tutorial 6](https://github.com/The-Schultz-Lab/QuantUI/blob/main/notebooks/tutorials/06_crystals_band_structures.ipynb) walks
+through the silicon band structure and DOS, the gaps of diamond, silicon and
+germanium, aluminium against the free-electron DOS, spin-polarized iron, and
+a silicon lattice constant from an equation-of-state fit. Each step takes a
+few minutes on a laptop with the Quick k-point preset.
+
+## Weekly benchmark
+
+`python -m quantui.periodic.benchmark` runs every library crystal (Fe
+aside), fits a Birch–Murnaghan equation of state to seven strained cells and
+checks:
+
+- the lattice constant against the all-electron PBE value of
+  [Haas, Tran and Blaha (2009)](https://doi.org/10.1103/PhysRevB.79.085104),
+  within 1 %;
+- the PBE band gap against QuantUI's own SSSP baseline, within 0.1 eV, and
+  whether it is direct, indirect or metallic.
+
+Measured gaps and literature PBE gaps
+([Matsushita *et al.* 2011](https://doi.org/10.1103/PhysRevB.84.075205)) are
+printed for context only. `--json` and `--markdown` write reports; the exit
+code is 1 when a check fails. The `qe-benchmark` GitHub workflow runs it every
+Sunday and on demand.
+
 ## Limits of this preview
 
-Neutral cells, PBE only, no geometry or cell relaxation, no projected DOS,
+Neutral cells, PBE only, no geometry or cell relaxation (the benchmark's equation-of-state fit
+aside), no projected DOS,
 no spin–orbit coupling.

@@ -83,6 +83,22 @@ Analyze and compare multiple calculations.
 
 ---
 
+### 6. [Crystals: Band Structures & DOS](06_crystals_band_structures.ipynb)
+**Time:** ~40 minutes (mostly Quantum ESPRESSO run time)
+**Difficulty:** Intermediate
+**Needs:** Quantum ESPRESSO (`conda install -c conda-forge qe sssp`; Linux, macOS or WSL)
+
+Periodic DFT on crystals with Quantum ESPRESSO.
+- Silicon's band structure, DOS and indirect gap
+- Diamond vs silicon vs germanium: the gap trend and the PBE gap problem
+- Aluminium's DOS against the free-electron √E curve
+- Ferromagnetic iron: spin-polarized vs non-magnetic energy and moment
+- Silicon's PBE lattice constant from an equation of state
+
+**Perfect for:** Solid-state chemistry and materials courses
+
+---
+
 ## How to Use
 
 ### 📖 For Self-Study
@@ -107,6 +123,7 @@ Instructors can:
 - **Week 2:** Tutorial 2 (Basis Sets)
 - **Week 3:** Tutorial 3 (Multiplicity) + Tutorial 4 (Charged Species)
 - **Week 4:** Tutorial 5 (Comparing Results) + Final Project
+- **Solid-state unit (optional):** Tutorial 6 (Crystals)
 
 ---
 

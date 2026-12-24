@@ -26,6 +26,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   per allocated core, and the app saves it to History like a Crystals-tab
   run. Where SLURM is set up, the Crystals tab has a **Submit to SLURM**
   button.
+- **Crystals tutorial.** Tutorial 6 (`notebooks/tutorials/06_crystals_band_structures.ipynb`)
+  teaches band structures, densities of states, band gaps, metals, magnetism
+  and lattice constants with Quantum ESPRESSO.
+- **Weekly PBE benchmark for crystals.** `python -m quantui.periodic.benchmark`
+  fits the lattice constant of each library crystal and finds its band gap,
+  then checks them against all-electron PBE lattice constants (within 1 %)
+  and a stored gap baseline (within 0.1 eV). The new `qe-benchmark` workflow
+  runs it weekly and on demand.
 
 - **xTB engine.** GFN2-xTB and GFN1-xTB (Grimme's semiempirical tight
   binding, through the maintained `tblite` library) are a new molecular
