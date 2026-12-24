@@ -115,6 +115,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- **See-through status bar and drawers with the layered tint.** The
+  layered-tint theme makes every widget transparent, and that also switched
+  off the backgrounds of surfaces that sit over other content: the status
+  bar at the bottom (tab content showed through it as it scrolled), the
+  workspace pane, the Help / Report Issue drawer, open menus, the setup
+  dialog and the completion banner. They paint again, in the app and the
+  Viewer.
 - **xTB bond orders for open shells.** tblite returns its bond-order array in
   Fortran order; reading it as C order and summing the spin channels gave
   H2O+ one O-H bond order of 1.53 and none for the other. QuantUI now reads

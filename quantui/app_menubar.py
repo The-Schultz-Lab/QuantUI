@@ -104,10 +104,14 @@ button.jupyter-button.{MENU_TITLE_CLASS}.{MENU_OPEN_CLASS}{_NEUTRAL} {{
     overflow-y: auto !important;
     overflow-x: hidden !important;
     padding: 4px 0 !important;
-    background: var(--q-bg-panel);
     border: 1px solid var(--q-border);
     border-radius: 6px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}}
+/* An open menu sits over the app: it must paint. .lm-Widget outranks the
+   layered-tint rule that makes widgets transparent (UXP2.25). */
+.lm-Widget.{MENU_LIST_CLASS} {{
+    background: var(--q-bg-panel) !important;
 }}
 .{MENU_LIST_CLASS} > * {{
     flex-shrink: 0;
