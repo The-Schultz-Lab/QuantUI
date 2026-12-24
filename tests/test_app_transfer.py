@@ -28,6 +28,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("QUANTUI_EXPORT_MARKER", str(tmp_path / "marker.json"))
     monkeypatch.setenv("QUANTUI_SETTINGS_PATH", str(tmp_path / "settings.json"))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))  # Path.home() on Windows
     monkeypatch.setenv("QUANTUI_HOME", str(tmp_path / ".quantui-home"))
 
     def inline(app, work, on_done, name):
