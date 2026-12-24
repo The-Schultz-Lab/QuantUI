@@ -107,6 +107,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   workflow runs weekly, on demand per engine and tier, and on pull requests
   labelled `engine-parity`, with a Markdown table on the run page.
 
+### Changed
+
+- **Crystal band gaps:** a gap is now called direct when the smallest direct
+  gap is within 0.02 eV of the fundamental gap (`band_gap(direct_tol_ev=)`).
+  LiF, whose valence band maximum sits 1 meV off Γ, now reads as direct.
+
 ### Fixed
 
 - **xTB bond orders for open shells.** tblite returns its bond-order array in

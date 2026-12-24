@@ -206,6 +206,16 @@ class TestBandGap:
         gap = band_gap(eig, n_occupied=[2])
         assert gap.is_direct and gap.gap_ev == pytest.approx(2.0)
 
+    def test_near_degenerate_edges_count_as_direct(self):
+        # LiF-like: the VBM sits 1 meV above the direct-gap k-point.
+        eig = [[[-1.0, 0.000, 9.000], [-1.2, 0.001, 9.050]]]
+        gap = band_gap(eig, n_occupied=[2])
+        assert gap.gap_ev == pytest.approx(8.999)
+        assert gap.direct_gap_ev == pytest.approx(9.0)
+        assert gap.is_direct
+        strict = band_gap(eig, n_occupied=[2], direct_tol_ev=0.0)
+        assert not strict.is_direct
+
     def test_band_overlap_is_metal(self):
         eig = [[[-1.0, 0.5, 2.0], [-1.2, -0.3, 0.2]]]
         assert band_gap(eig, n_occupied=[2]).is_metal

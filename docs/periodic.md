@@ -140,7 +140,10 @@ Every step's `pw.x` input, output and XML stay in the work folder
 | Spin | Polarized when the structure has initial magnetic moments (`spin_polarized=`) |
 
 The band gap is found by counting electrons, not from where smearing put the
-Fermi level, so an insulator is never mistaken for a metal. Like every GGA,
+Fermi level, so an insulator is never mistaken for a metal. A gap is called
+direct when the smallest direct gap is within 0.02 eV of the fundamental one
+(LiF's valence band maximum sits 1 meV off Γ, which is no real
+indirectness). Like every GGA,
 PBE underestimates gaps: silicon comes out near 0.6 eV against 1.17 eV
 measured.
 

@@ -42,6 +42,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from .analysis import DIRECT_GAP_TOLERANCE_EV
+
 #: Haas, Tran & Blaha, PRB 79, 085104 (2009), Table I: all-electron PBE
 #: lattice constant and the zero-point-corrected experimental one (Å).
 LATTICE_REFERENCE: Dict[str, Tuple[float, float]] = {
@@ -123,10 +125,10 @@ EXPECTED_KIND: Dict[str, str] = {
 
 LATTICE_TOLERANCE_PCT = 1.0
 GAP_TOLERANCE_EV = 0.10
-#: A gap counts as direct when the smallest direct gap is within this of
-#: the gap. LiF's flat top valence band peaks 1 meV above Γ just off Γ on
-#: the band path, which the plain analysis calls "indirect".
-KIND_TOLERANCE_EV = 0.02
+#: Same tolerance as the app's gap analysis: a gap counts as direct when the
+#: smallest direct gap is within this of the fundamental gap (LiF's VBM sits
+#: 1 meV above Γ, just off it).
+KIND_TOLERANCE_EV = DIRECT_GAP_TOLERANCE_EV
 #: Crystals the weekly check runs (Fe is magnetic and has no reference here).
 BENCHMARK_CRYSTALS: Tuple[str, ...] = tuple(LATTICE_REFERENCE)
 #: Fractional changes of the lattice constant in the equation of state.
@@ -378,9 +380,9 @@ def run_crystal(
         row.gap_ev = 0.0 if gap.is_metal else round(gap.gap_ev, 4)
         if (
             not gap.is_metal
-            and not gap.is_direct
             and row.gap_kind == "direct"
             and gap.direct_gap_ev is not None
+            and gap.direct_gap_ev - gap.gap_ev > 1e-3
         ):
             row.notes.append(
                 f"counted as direct: the direct gap ({gap.direct_gap_ev:.4f} eV) is "
