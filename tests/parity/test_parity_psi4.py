@@ -39,6 +39,8 @@ SP_CASES = [
     ("sp-h2o-b3lyp-631gs", "B3LYP", "6-31G*", "WATER", 0, 1, ()),
     ("sp-h2op-uhf-631g", "UHF", "6-31G", "WATER", 1, 2, ()),
     ("sp-h2op-b3lyp-631g", "B3LYP", "6-31G", "WATER", 1, 2, ()),
+    # "RHF" on an open shell is ROHF: one orbital set, gap above the SOMO.
+    ("sp-h2op-rohf-631g", "RHF", "6-31G", "WATER", 1, 2, ()),
     ("sp-h2o-mp2-631gs", "MP2", "6-31G*", "WATER", 0, 1, ()),
     ("sp-h2o-ccsdt-ccpvdz", "CCSD(T)", "cc-pVDZ", "WATER", 0, 1, (full,)),
     ("sp-nh3-pbe0-def2svp", "PBE0", "def2-SVP", "AMMONIA", 0, 1, (full,)),
@@ -49,14 +51,19 @@ SP_CASES = [
 _MOLS = {"WATER": WATER, "AMMONIA": AMMONIA}
 
 
-def _compare_single_point(chk: ParityCheck, data, raw, method: str) -> None:
+def _compare_single_point(
+    chk: ParityCheck, data, raw, method: str, multiplicity: int = 1
+) -> None:
     chk.check("energy_hartree", data.get("energy_hartree"), raw["energy_hartree"])
+    n_alpha, n_beta = raw["n_alpha"], raw["n_beta"]
+    if psi4_raw.reference(method, multiplicity) == "rohf":
+        # One orbital set: the first orbital with no electron is n_alpha for
+        # either spin (the singly occupied ones are not a LUMO).
+        n_beta = n_alpha
     chk.check(
         "homo_lumo_gap_ev",
         data.get("homo_lumo_gap_ev"),
-        homo_lumo_gap_ev(
-            raw["eps_alpha"], raw["eps_beta"], raw["n_alpha"], raw["n_beta"]
-        ),
+        homo_lumo_gap_ev(raw["eps_alpha"], raw["eps_beta"], n_alpha, n_beta),
     )
     dip = dipole_debye(raw["dipole_au"])
     chk.check("dipole_vector_debye", data.get("dipole_vector_debye"), dip)
@@ -120,7 +127,7 @@ def test_psi4_single_point(
         multiplicity=mult,
     )
     chk = ParityCheck("psi4", case_id)
-    _compare_single_point(chk, data, raw, method)
+    _compare_single_point(chk, data, raw, method, mult)
     chk.finish()
 
 

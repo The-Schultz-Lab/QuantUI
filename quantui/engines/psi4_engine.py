@@ -654,7 +654,7 @@ def _session_result(
     iters = _var("SCF ITERATIONS")
     result = SessionResult(
         energy_hartree=float(energy),
-        homo_lumo_gap_ev=_gap_ev(eps_a, eps_b, nalpha, nbeta),
+        homo_lumo_gap_ev=_gap_ev(mo_energy, mo_occ),
         converged=True,
         n_iterations=int(iters) if iters is not None else -1,
         method=method,
@@ -811,26 +811,22 @@ def _spin_square(wfn: Any, nalpha: int, nbeta: int, unrestricted: bool) -> float
     return float(exact + nbeta - np.sum(overlap**2))
 
 
-def _gap_ev(eps_a: Any, eps_b: Any, nalpha: int, nbeta: int) -> Optional[float]:
+def _gap_ev(mo_energy: Any, mo_occ: Any) -> Optional[float]:
+    """Frontier HOMO-LUMO gap (eV), by the same rule as the PySCF path.
+
+    *mo_energy* / *mo_occ* are the arrays saved with the result: 2-D for
+    UHF/UKS (the gap spans both spin channels), 1-D for RHF/RKS and ROHF.
+    ROHF has one orbital set, so its LUMO is the first orbital with no
+    electron at all; reading it per spin channel would take the singly
+    occupied orbital as the beta LUMO and give a zero gap.
+    """
+    from quantui.session_calc import homo_lumo_gap_hartree
+
     try:
-        homos = []
-        if nalpha > 0:
-            homos.append(float(eps_a[nalpha - 1]))
-        if nbeta > 0:
-            homos.append(float(eps_b[nbeta - 1]))
-        if not homos:
-            return None
-        homo = max(homos)
-        lumos = []
-        if nalpha < len(eps_a):
-            lumos.append(float(eps_a[nalpha]))
-        if nbeta < len(eps_b):
-            lumos.append(float(eps_b[nbeta]))
-        if not lumos:
-            return None
-        return (min(lumos) - homo) * _HARTREE_TO_EV
+        gap = homo_lumo_gap_hartree(mo_energy, mo_occ)
     except (IndexError, ValueError, TypeError):
         return None
+    return None if gap is None else float(gap) * _HARTREE_TO_EV
 
 
 # ============================================================================

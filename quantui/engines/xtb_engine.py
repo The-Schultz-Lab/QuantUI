@@ -560,12 +560,16 @@ def _total_bond_orders(raw: Any) -> Any:
 
 
 def _gap_ev(eps: Any, nalpha: int, nbeta: int) -> Optional[float]:
-    """HOMO–LUMO gap (eV) of the aufbau filling; SOMO–LUMO for open shells."""
+    """HOMO–LUMO gap (eV) of the aufbau filling; SOMO–LUMO for open shells.
+
+    xTB has one orbital set: with ``nalpha >= nbeta`` electrons per spin the
+    highest (singly) occupied orbital is ``nalpha - 1`` and the first empty
+    one is ``nalpha``, for any number of unpaired electrons.
+    """
     try:
-        homo_idx = max(nalpha, nbeta) - 1
-        lumo_idx = min(nalpha, nbeta)
-        if lumo_idx == homo_idx:  # one SOMO: the gap is above it
-            lumo_idx = homo_idx + 1
+        n_occ = max(int(nalpha), int(nbeta))
+        homo_idx = n_occ - 1
+        lumo_idx = n_occ
         if homo_idx < 0 or lumo_idx >= len(eps):
             return None
         return float(eps[lumo_idx] - eps[homo_idx]) * _HARTREE_TO_EV

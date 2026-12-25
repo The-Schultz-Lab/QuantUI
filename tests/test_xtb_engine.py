@@ -121,6 +121,16 @@ class TestHelpers:
         gap = xe._gap_ev(eps, 2, 1)
         assert gap == pytest.approx(0.6 * xe._HARTREE_TO_EV)
 
+    def test_gap_triplet_is_above_both_somos(self):
+        """Two unpaired electrons: HOMO is the upper singly occupied orbital,
+        LUMO the first empty one (this gave a zero or negative gap)."""
+        eps = np.array([-1.0, -0.5, -0.4, 0.1, 0.4])
+        gap = xe._gap_ev(eps, 3, 1)
+        assert gap == pytest.approx(0.5 * xe._HARTREE_TO_EV)
+
+    def test_gap_none_without_an_empty_orbital(self):
+        assert xe._gap_ev(np.array([-1.0, -0.5]), 2, 2) is None
+
     def test_harmonic_analysis_diatomic(self):
         # One bond stretch, k = 0.5 Eh/Bohr², two unit masses.
         k = 0.5

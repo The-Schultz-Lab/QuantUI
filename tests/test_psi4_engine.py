@@ -154,14 +154,26 @@ class TestReference:
 class TestHelpers:
     def test_gap_closed_shell(self):
         eps = np.array([-1.0, -0.5, 0.25, 0.5])
-        gap = pe._gap_ev(eps, eps, 2, 2)
+        gap = pe._gap_ev(eps, np.array([2.0, 2.0, 0.0, 0.0]))
         assert gap == pytest.approx(0.75 * pe._HARTREE_TO_EV)
 
     def test_gap_open_shell_uses_both_channels(self):
         eps_a = np.array([-1.0, -0.4, 0.3])
         eps_b = np.array([-1.0, 0.1, 0.3])
+        occ = np.array([[1.0, 1.0, 0.0], [1.0, 0.0, 0.0]])
         # HOMO = alpha -0.4, LUMO = beta 0.1
-        assert pe._gap_ev(eps_a, eps_b, 2, 1) == pytest.approx(0.5 * pe._HARTREE_TO_EV)
+        gap = pe._gap_ev(np.vstack([eps_a, eps_b]), occ)
+        assert gap == pytest.approx(0.5 * pe._HARTREE_TO_EV)
+
+    @pytest.mark.parametrize(
+        "occ", [[2.0, 1.0, 0.0, 0.0], [1.0, 1.0, 0.0, 0.0]], ids=["doublet", "triplet"]
+    )
+    def test_gap_rohf_is_above_the_singly_occupied_orbitals(self, occ):
+        """One ROHF orbital set: the LUMO is the first empty orbital, not the
+        singly occupied one (which gave a zero gap)."""
+        eps = np.array([-1.0, -0.5, 0.25, 0.5])
+        gap = pe._gap_ev(eps, np.array(occ))
+        assert gap == pytest.approx(0.75 * pe._HARTREE_TO_EV)
 
     def test_vibrations_drop_tr_and_sign_imaginary(self):
         class _V:
