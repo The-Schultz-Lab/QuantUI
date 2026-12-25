@@ -34,6 +34,12 @@ import time
 from contextlib import redirect_stdout
 from typing import IO, Any, Dict, List, Optional, Tuple
 
+from quantui.cancellation import (
+    CalcCancelled,
+    cancel_check_from_stream,
+    raise_if_cancelled,
+)
+
 from .base import (
     EngineCapabilities,
     EngineRequest,
@@ -493,6 +499,9 @@ class _Psi4Session:
         self._litter_before: set = set()
 
     def __enter__(self) -> _Psi4Session:
+        # A cancel requested before this stage starts (for example during the
+        # optimization before a Frequency run) must not start it.
+        raise_if_cancelled(cancel_check_from_stream(self.stream))
         psi4 = self.psi4
         req = self.request
         self._litter_before = {f for f in _CWD_LITTER if os.path.exists(f)}
@@ -530,9 +539,11 @@ class _Psi4Session:
         return self
 
     def __exit__(self, *exc: Any) -> None:
+        cancelled = False
         try:
             if self._tail is not None:
                 self._tail.stop()
+                cancelled = self._tail.cancelled and exc[0] is None
         finally:
             try:
                 self.psi4.core.close_outfile()
@@ -550,6 +561,10 @@ class _Psi4Session:
                         os.remove(name)
                     except OSError:
                         pass
+        if cancelled:
+            # Cancel was requested while Psi4 was working: stop here, in the
+            # run thread, rather than carry on to the next stage.
+            raise CalcCancelled()
 
     def banner(self, what: str) -> None:
         req = self.request
@@ -578,7 +593,18 @@ class _Psi4Session:
 
 
 class _LogTail(threading.Thread):
-    """Copy new text from Psi4's output file to ``stream`` as it appears."""
+    """Copy new text from Psi4's output file to ``stream`` as it appears.
+
+    It also notices Cancel. The app cancels by raising
+    :class:`CalcCancelled` from the log stream's ``write``; PySCF writes to
+    that stream from the run thread, so the exception lands in the
+    calculation. Psi4 writes to a file and *this* thread copies it over, so
+    the exception lands here instead. Psi4 cannot be stopped part-way from
+    inside the process (raising in the run thread while it is inside Psi4
+    left Psi4 unusable for the next run in tests), so the tail records the
+    request in ``cancelled`` and the session raises :class:`CalcCancelled`
+    in the run thread as soon as the current Psi4 call returns.
+    """
 
     def __init__(self, path: str, stream: IO[str]) -> None:
         super().__init__(daemon=True)
@@ -586,6 +612,9 @@ class _LogTail(threading.Thread):
         self.stream = stream
         self._stop_evt = threading.Event()
         self._pos = 0
+        self._cancel_check = cancel_check_from_stream(stream)
+        #: True once the stream reported a cancel request.
+        self.cancelled = False
 
     def _pump(self) -> None:
         try:
@@ -595,22 +624,34 @@ class _LogTail(threading.Thread):
                 self._pos = fh.tell()
         except OSError:
             return
-        if text:
+        if text and not self.cancelled:
             try:
                 self.stream.write(text)
                 _flush(self.stream)
+            except CalcCancelled:
+                self.cancelled = True
             except Exception:  # noqa: BLE001 — a closed widget must not kill runs
                 pass
+
+    def _poll_cancel(self) -> None:
+        if self.cancelled or self._cancel_check is None:
+            return
+        try:
+            self.cancelled = bool(self._cancel_check())
+        except Exception:  # noqa: BLE001
+            pass
 
     def run(self) -> None:
         while not self._stop_evt.is_set():
             self._pump()
+            self._poll_cancel()
             time.sleep(0.25)
 
     def stop(self) -> None:
         self._stop_evt.set()
         self.join(timeout=2.0)
         self._pump()
+        self._poll_cancel()
 
 
 # ============================================================================

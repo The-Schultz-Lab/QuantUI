@@ -5476,14 +5476,25 @@ class QuantUIApp:
         self._cancel_event.set()
         self.cancel_btn.disabled = True
         self.cancel_btn.description = "Cancelling…"
-        self.run_status.value = "Cancelling — stopping at the next cycle/step…"
-        # Write an immediate marker to the live log so the click reads as
-        # acknowledged even if the next cooperative checkpoint is a moment away.
-        try:
-            self.run_output.append_stdout(
+        # Psi4 cannot be interrupted part-way: the run stops when the Psi4
+        # step in progress returns (a single point runs to its end).
+        if self._user_settings.compute.quantum_engine == "psi4":
+            status = "Cancelling — Psi4 finishes its current step first…"
+            marker = (
+                "\n⏹ Cancel requested — Psi4 cannot be interrupted part-way; "
+                "the run stops when its current step finishes.\n"
+            )
+        else:
+            status = "Cancelling — stopping at the next cycle/step…"
+            marker = (
                 "\n⏹ Cancel requested — stopping at the next SCF cycle / "
                 "optimizer step…\n"
             )
+        self.run_status.value = status
+        # Write an immediate marker to the live log so the click reads as
+        # acknowledged even if the next cooperative checkpoint is a moment away.
+        try:
+            self.run_output.append_stdout(marker)
         except Exception:
             pass
 

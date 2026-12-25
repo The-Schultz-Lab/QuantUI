@@ -8,10 +8,14 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import os
+import time
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 
+from quantui.cancellation import CalcCancelled
 from quantui.engines import (
     VALID_ENGINE_PREFERENCES,
     EngineRequest,
@@ -218,6 +222,83 @@ class TestHelpers:
 
     def test_vibrations_empty(self):
         assert pe._vibrations({}, 3) == ([], [], None)
+
+
+class _CancellableStream(io.StringIO):
+    """Like the app's log capture: ``write`` raises once cancel is set."""
+
+    def __init__(self):
+        super().__init__()
+        self.cancel = False
+
+    def cancel_check(self):
+        return self.cancel
+
+    def write(self, text):
+        if self.cancel:
+            raise CalcCancelled()
+        return super().write(text)
+
+
+class TestCancel:
+    """Psi4 cannot be interrupted part-way; the cancel request is recorded
+    and raised in the run thread when the Psi4 call returns."""
+
+    def test_tail_records_cancel_instead_of_dying(self, tmp_path):
+        out = tmp_path / "psi4.out"
+        out.write_text("first line\n")
+        stream = _CancellableStream()
+        tail = pe._LogTail(str(out), stream)
+        tail.start()
+        try:
+            deadline = time.monotonic() + 5
+            while "first line" not in stream.getvalue():
+                assert time.monotonic() < deadline
+                time.sleep(0.05)
+            stream.cancel = True
+            with open(out, "a") as fh:
+                fh.write("second line\n")
+            while not tail.cancelled:
+                assert time.monotonic() < deadline
+                time.sleep(0.05)
+            assert tail.is_alive()  # the thread did not die on CalcCancelled
+        finally:
+            tail.stop()  # must not raise in the caller either
+        assert "second line" not in stream.getvalue()
+
+    def test_tail_sees_cancel_without_new_output(self, tmp_path):
+        stream = _CancellableStream()
+        tail = pe._LogTail(str(tmp_path / "missing.out"), stream)
+        stream.cancel = True
+        tail.start()
+        tail.stop()
+        assert tail.cancelled is True
+
+    def test_session_raises_cancel_when_the_psi4_call_returns(self):
+        stream = _CancellableStream()
+        session = pe._Psi4Session(MagicMock(), _request(), stream)
+        with pytest.raises(CalcCancelled):
+            with session:
+                stream.cancel = True  # clicked while "Psi4" was working
+        # The cleanup ran before the cancel was raised.
+        assert session._tmpdir is not None
+        assert not os.path.isdir(session._tmpdir.name)
+
+    def test_session_does_not_start_once_cancelled(self):
+        stream = _CancellableStream()
+        stream.cancel = True
+        fake = MagicMock()
+        with pytest.raises(CalcCancelled):
+            with pe._Psi4Session(fake, _request(), stream):
+                pass
+        fake.set_output_file.assert_not_called()
+
+    def test_an_error_inside_the_session_is_not_replaced_by_cancel(self):
+        stream = _CancellableStream()
+        with pytest.raises(ValueError):
+            with pe._Psi4Session(MagicMock(), _request(), stream):
+                stream.cancel = True
+                raise ValueError("psi4 failed")
 
 
 @pytest.mark.skipif(not HAS_PSI4, reason="Psi4 not installed")
