@@ -120,6 +120,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- **Smaller Viewer installers and browser build.** The desktop installers
+  leave out matplotlib (with Pillow, fonts, ICU, glib and cairo), jedi,
+  parso, debugpy and tk, none of which the viewer imports. Downloads:
+  Windows 203 → 144 MB, macOS 176 → 125 MB, Linux 216 → 160 MB (installed
+  on Linux: 868 → 601 MB). The browser build now copies in only the two
+  JupyterLab extensions it uses and no source maps: the published site
+  (with its demo results) shrinks from 116 to 46 MB, and the first page load
+  fetches about 13 MB less (of about 60 MB). A self-hosted Pyodide build
+  (`build.sh` with a Pyodide tarball) is pruned to the packages the viewer loads, 532 MB down to
+  76 MB, and still works offline.
 - **Crystal band gaps:** a gap is now called direct when the smallest direct
   gap is within 0.02 eV of the fundamental gap (`band_gap(direct_tol_ev=)`).
   LiF, whose valence band maximum sits 1 meV off Γ, now reads as direct.
