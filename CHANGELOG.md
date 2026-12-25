@@ -149,6 +149,35 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   the total (alpha + beta) Wiberg bond orders, which match the xtb program
   (0.766 for both bonds). Closed shells were not affected. Found by the
   engine parity suite.
+- **SCF stability check with DFT.** For a closed-shell DFT result the check
+  looked for the lower spin-polarized solution with Hartree-Fock instead of
+  the chosen functional, and compared that energy with the DFT one. It could
+  report "No lower UKS solution" when there is one (singlet O2 with B3LYP:
+  28.6 kcal/mol lower), or show the wrong lowering. It now follows the
+  instability with UKS, and keeps following if the first attempt falls back
+  to the restricted solution. Hartree-Fock results were not affected.
+- **HOMO-LUMO gap for open shells with Psi4 and xTB.** Psi4 reported a gap
+  of 0 for restricted open-shell references (method RHF with a multiplicity
+  above 1, and open-shell MP2 / CCSD / CCSD(T)); xTB reported 0 or a negative
+  gap for triplets and higher. Both now give the gap above the highest
+  singly occupied orbital, as PySCF and the xtb program do.
+- **Psi4 used a single thread.** Psi4 runs now use the same threads as PySCF
+  in this session (`OMP_NUM_THREADS`, or the cores of the session), and the
+  run log shows the thread count and memory.
+- **Psi4, density fitting and MP2 / CCSD / CCSD(T).** With density fitting
+  ticked, Psi4 fitted the Hartree-Fock reference of these methods while the
+  result said it was not fitted. PySCF never fits them; Psi4 now does the
+  same, so the two engines agree again.
+- **Engine limits after changing the calculation type.** With Psi4, xTB or
+  PyFock, switching the calculation type re-enabled the solvent box (refused
+  when the run started), and whether a Frequency run optimized the geometry
+  first depended on the order of the clicks. Solvent now stays off with
+  these engines, and "Geometry optimization before calculation" is offered
+  for Frequency with Psi4 and xTB (on by default, using the engine's own
+  optimizer) and hidden for other calculation types.
+- **Reaction energies from doubtful results.** The reaction-energy tool now
+  warns when a species did not converge, or when a Frequency result has
+  imaginary frequencies.
 
 ### Changed
 
