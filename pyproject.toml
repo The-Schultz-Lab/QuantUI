@@ -67,7 +67,7 @@ dependencies = [
     # generated JS targets, and we serve our vendored copy instead of that
     # build. Patch-level skew is tolerated; a new minor needs a re-vendor and
     # a bump of this cap together (audit INFRA-16, tests/test_viz_assets_version.py).
-    "py3Dmol>=2.0.0,<2.6",
+    "py3Dmol>=2.0.0,<3.1",
     "matplotlib>=3.7.0,<4",
     "plotly>=5.0.0,<8",
     "plotlymol>=0.2.1,<1",
