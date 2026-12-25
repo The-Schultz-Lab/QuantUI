@@ -168,12 +168,32 @@ def _unrestricted_solution(
     from .scf_robust import run_scf_with_rescue
 
     try:
-        mf_u = mf.to_uhf() if hasattr(mf, "to_uhf") else None
+        # ``to_uhf`` on a Kohn-Sham object returns plain Hartree-Fock (the
+        # functional is dropped), so DFT must go through ``to_uks``:
+        # otherwise a HF energy is compared with the DFT one.
+        if res.variant == "RKS":
+            mf_u = mf.to_uks() if hasattr(mf, "to_uks") else None
+        else:
+            mf_u = mf.to_uhf() if hasattr(mf, "to_uhf") else None
         if mf_u is None:
             return
         occ = (np.asarray(mf.mo_occ) > 0).astype(float)
         dm = mf_u.make_rdm1(mo_e, (occ, occ))
         run_scf_with_rescue(mf_u, dm0=dm, rescue=rescue, stream=stream)
+        # The SCF can slide back to the restricted solution from that start
+        # (seen with DFT). That point is then an internally unstable
+        # unrestricted solution, so follow it the same way as above.
+        for _ in range(MAX_FOLLOW):
+            if not bool(getattr(mf_u, "converged", False)):
+                break
+            mo_i, _mo_e, st_i, _st_e = _stability(mf_u, external=False)
+            if st_i:
+                break
+            e_old = float(mf_u.e_tot)
+            dm = mf_u.make_rdm1(mo_i, mf_u.mo_occ)
+            run_scf_with_rescue(mf_u, dm0=dm, rescue=rescue, stream=stream)
+            if e_old - float(mf_u.e_tot) < _MIN_LOWERING:
+                break
         if (
             bool(getattr(mf_u, "converged", False))
             and float(mf_u.e_tot) < float(mf.e_tot) - _MIN_LOWERING

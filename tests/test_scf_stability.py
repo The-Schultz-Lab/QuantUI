@@ -91,6 +91,47 @@ class TestCheckStability:
         assert 0.9 < res.unrestricted_spin_square < 1.0
         assert "spin-polarized UHF" in res.message
 
+    def test_stretched_h2_rks_reports_the_uks_solution(self, pyscf):
+        """The lower solution of an RKS run must be Kohn-Sham too: its energy
+        is the broken-symmetry UKS energy, not the Hartree-Fock UHF one."""
+        from pyscf import dft
+
+        from quantui.scf_stability import check_stability
+
+        mol = _h2()
+        mf = dft.RKS(mol, xc="b3lyp")
+        mf.kernel()
+        e_rks = mf.e_tot
+        _, res = check_stability(mf, stream=io.StringIO())
+        assert res.variant == "RKS"
+        assert res.external_stable is False
+        assert mf.e_tot == pytest.approx(e_rks)
+
+        ref = dft.UKS(mol, xc="b3lyp")
+        dm = ref.get_init_guess()
+        dm[0][0, 0] += 0.5
+        dm[1][0, 0] -= 0.5
+        ref.kernel(dm0=dm)
+        assert ref.e_tot < e_rks - 0.01  # the guess did break the symmetry
+        assert res.unrestricted_energy_hartree == pytest.approx(ref.e_tot, abs=1e-6)
+        assert "spin-polarized UKS" in res.message
+
+    def test_singlet_o2_rks_is_not_called_stable(self, pyscf):
+        """Closed-shell B3LYP O2 has a lower spin-polarized UKS solution; a
+        Hartree-Fock energy (higher than the DFT one) must not hide it."""
+        from pyscf import dft, gto
+
+        from quantui.scf_stability import check_stability
+
+        mol = gto.M(atom="O 0 0 0; O 0 0 1.21", basis="6-31g", verbose=0)
+        mf = dft.RKS(mol, xc="b3lyp")
+        mf.kernel()
+        _, res = check_stability(mf, stream=io.StringIO())
+        assert res.external_stable is False
+        assert res.unrestricted_energy_hartree < mf.e_tot - 0.01
+        assert 0.9 < res.unrestricted_spin_square < 1.1
+        assert "No lower UKS" not in res.message
+
     def test_internal_instability_is_followed(self, pyscf):
         """UHF from the default guess lands on the RHF-like saddle point at
         2.5 Å; following the internal instability reaches the real UHF
