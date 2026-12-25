@@ -108,6 +108,11 @@ class Species:
     pressure_atm: Optional[float] = None
     solvent: Optional[str] = None
     calc_type: str = ""
+    #: False when the saved result says its SCF, optimization or
+    #: coupled-cluster step did not converge; None when it does not say.
+    converged: Optional[bool] = None
+    #: Imaginary frequencies of a Frequency result; None for other results.
+    n_imaginary: Optional[int] = None
 
     @property
     def has_thermo(self) -> bool:
@@ -145,6 +150,29 @@ def _saved_charge_mult(data: Mapping[str, Any]) -> Tuple[Optional[int], Optional
     return None, None
 
 
+def _saved_converged(data: Mapping[str, Any]) -> Optional[bool]:
+    """False if the result records any step that did not converge."""
+    flags = [data.get("converged"), data.get("cc_converged")]
+    if any(f is False for f in flags):
+        return False
+    return True if data.get("converged") is True else None
+
+
+def _saved_n_imaginary(data: Mapping[str, Any]) -> Optional[int]:
+    """Imaginary modes (stored as negative cm-1) of a Frequency result."""
+    if str(data.get("calc_type") or "") != "frequency":
+        return None
+    freqs = ((data.get("spectra") or {}).get("ir") or {}).get("frequencies_cm1")
+    if not isinstance(freqs, (list, tuple)) or not freqs:
+        return None
+    count = 0
+    for f in freqs:
+        value = _finite(f)
+        if value is not None and value < 0:
+            count += 1
+    return count
+
+
 def species_from_saved(data: Mapping[str, Any], *, label: str = "") -> Species:
     """A :class:`Species` from a loaded ``result.json`` dict."""
     formula = str(data.get("formula") or "?")
@@ -173,6 +201,8 @@ def species_from_saved(data: Mapping[str, Any], *, label: str = "") -> Species:
         ),
         solvent=(str(data["solvent"]) if data.get("solvent") else None),
         calc_type=str(data.get("calc_type") or ""),
+        converged=_saved_converged(data),
+        n_imaginary=_saved_n_imaginary(data),
     )
 
 
@@ -321,6 +351,26 @@ def _consistency_warnings(terms: Sequence[Term]) -> List[str]:
         warnings.append(
             "Not a minimum-energy structure (transition state, scan or "
             "path result): " + ", ".join(non_minimum) + "."
+        )
+    unconverged = [t.species.label for t in terms if t.species.converged is False]
+    if unconverged:
+        warnings.append(
+            "Did not converge: "
+            + ", ".join(unconverged)
+            + ". An unconverged energy is not reliable, so neither is this "
+            "reaction energy. Rerun those calculations first."
+        )
+    imaginary = [
+        f"{t.species.label} ({t.species.n_imaginary})"
+        for t in terms
+        if t.species.n_imaginary
+    ]
+    if imaginary:
+        warnings.append(
+            "Imaginary frequencies, so not a minimum-energy structure: "
+            + ", ".join(imaginary)
+            + ". ΔH and ΔG from such a result are not meaningful; optimize "
+            "the geometry and rerun the Frequency calculation."
         )
     return warnings
 
