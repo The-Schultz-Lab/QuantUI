@@ -58,7 +58,8 @@ SETUP_DIALOG_CSS = f"""
     justify-content: flex-start !important;
     overflow: hidden !important;
 }}
-.{PANEL_CLASS} {{
+/* .lm-Widget: outranks the layered-tint rule that makes widgets transparent. */
+.lm-Widget.{PANEL_CLASS} {{
     width: min(1000px, 96vw) !important;
     max-height: 92vh !important;
     background: var(--q-bg-panel) !important;
@@ -85,7 +86,12 @@ SETUP_DIALOG_CSS = f"""
 .quantui-modal-head,
 .quantui-modal-foot {{
     padding: 10px 18px !important;
-    background: var(--q-bg-panel);
+}}
+/* .lm-Widget: outranks the layered-tint rule that makes widgets transparent;
+   the body scrolls between head and foot. */
+.lm-Widget.quantui-modal-head,
+.lm-Widget.quantui-modal-foot {{
+    background: var(--q-bg-panel) !important;
 }}
 .quantui-modal-head {{
     border-bottom: 1px solid var(--q-border);

@@ -68,15 +68,16 @@ _TOOL_NAME = {MODE_EDIT: "Edit Structure", MODE_SCAN: "the PES scan"}
 
 PICK_BANNER_CSS = f"""
 /* Pick-mode banner at the top of the workspace pane (app_pick_mode) ----- */
-.{BANNER_CLASS} {{
-    background: var(--q-surface-info-bg);
+/* .lm-Widget: outranks the layered-tint rule that makes widgets transparent. */
+.lm-Widget.{BANNER_CLASS} {{
+    background: var(--q-surface-info-bg) !important;
     border: 1px solid var(--q-accent-info);
     border-radius: 6px;
     padding: 4px 6px 4px 10px;
     margin: 0 0 4px;
 }}
-.{BANNER_CLASS}.is-paused {{
-    background: var(--q-bg-panel);
+.lm-Widget.{BANNER_CLASS}.is-paused {{
+    background: var(--q-bg-panel) !important;
     border-color: var(--q-border);
 }}
 """

@@ -137,7 +137,6 @@ WORKSPACE_CSS = f"""
     max-height: calc(100vh - 140px);
     overflow: hidden;
     z-index: 2;
-    background: var(--q-page-bg);
     padding-right: 4px;
 }}
 .{PANE_CLASS} > .{BLOCK_CLASS} {{
@@ -264,9 +263,19 @@ WORKSPACE_CSS = f"""
     bottom: -16px;
     padding-bottom: 16px;
     z-index: 3;
-    background: var(--q-bg-panel);
     border-top: 1px solid var(--q-border);
     margin-top: 6px;
+}}
+/* Content scrolls behind the sticky pane and footer, so both must paint.
+   The layered-tint chrome makes every widget transparent with !important
+   (theme._widget_chrome_css, UXP2.25); two classes outrank its one, so these
+   win whatever order the style blocks load in. Without this the status bar
+   was see-through and the tab content showed under it. */
+.lm-Widget.{PANE_CLASS} {{
+    background-color: var(--q-page-bg) !important;
+}}
+.lm-Widget.{FOOTER_CLASS} {{
+    background-color: var(--q-bg-panel) !important;
 }}
 """ + PICK_BANNER_CSS
 

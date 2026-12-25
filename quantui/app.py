@@ -1042,8 +1042,13 @@ button.jupyter-button.mod-danger {
     margin: 0 !important;
     padding: 14px 16px !important;
     border-radius: 0 !important;
-    background: var(--q-bg-panel) !important;
     box-shadow: -8px 0 24px rgba(0, 0, 0, 0.35) !important;
+}
+/* .lm-Widget: outranks the layered-tint rule that makes every widget
+   transparent (theme._widget_chrome_css, UXP2.25); the drawer sits over the
+   app and must paint. */
+.lm-Widget.quantui-drawer {
+    background: var(--q-bg-panel) !important;
 }
 /* History "Recent" rows: links, not grey buttons. */
 /* Beats the neutral-button rule's (0,6,1) specificity. */
@@ -1080,17 +1085,24 @@ button.jupyter-button.mod-success.quantui-run-busy:disabled {
     + _theme.focus_ring_css()
     + _theme.disabled_button_css()
     + """
+/* .lm-Widget on the background rules: outranks the layered-tint rule that
+   makes every widget transparent (UXP2.25), which had turned this banner's
+   green and amber fills off. */
 .quantui-completion-banner {
     padding: 10px 12px;
     border: 1px solid var(--q-accent-success);
     border-radius: 6px;
-    background: var(--q-accent-success-bg);
     margin: 8px 0;
+}
+.lm-Widget.quantui-completion-banner {
+    background: var(--q-accent-success-bg) !important;
 }
 /* Finished, but the result carries a warning (UX-2): amber, not green. */
 .quantui-completion-banner.is-warning {
     border-color: var(--q-accent-warning);
-    background: var(--q-surface-warning-bg);
+}
+.lm-Widget.quantui-completion-banner.is-warning {
+    background: var(--q-surface-warning-bg) !important;
 }
 /* XYZ atom table that does not match the text above it (UX-16). */
 .quantui-xyz-stale {
