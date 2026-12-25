@@ -486,6 +486,8 @@ class _Psi4Session:
         self.stream = stream
         self.warnings: List[str] = []
         self.density_fit = False
+        self.threads = 1
+        self.memory_mb = 2000
         self._tmpdir: Optional[tempfile.TemporaryDirectory] = None
         self._tail: Optional[_LogTail] = None
         self._litter_before: set = set()
@@ -501,10 +503,12 @@ class _Psi4Session:
         psi4.core.clean_variables()
         psi4.set_output_file(out, False)
         psi4.core.IOManager.shared_object().set_default_path(self._tmpdir.name)
-        psi4.core.set_num_threads(_positive_int(req.options.get("ncores"), default=1))
-        psi4.set_memory(
-            f"{_positive_int(req.options.get('memory_mb'), default=2000)} MB"
+        self.threads = _positive_int(
+            req.options.get("ncores"), default=_default_threads()
         )
+        self.memory_mb = _positive_int(req.options.get("memory_mb"), default=2000)
+        psi4.core.set_num_threads(self.threads)
+        psi4.set_memory(f"{self.memory_mb} MB")
         self.density_fit = _density_fit(req)
         options: Dict[str, Any] = {
             "basis": req.basis,
@@ -557,7 +561,9 @@ class _Psi4Session:
             f"Engine: Psi4 {_psi4_version() or 'unknown'} | "
             f"{req.method}/{req.basis} | reference "
             f"{_reference(req.method, req.multiplicity).upper()} | "
-            f"density fitting: {'on' if self.density_fit else 'off'}",
+            f"density fitting: {'on' if self.density_fit else 'off'} | "
+            f"{self.threads} thread{'' if self.threads == 1 else 's'}, "
+            f"{self.memory_mb} MB",
             file=self.stream,
         )
         _flush(self.stream)
@@ -660,7 +666,7 @@ def _session_result(
         method=method,
         basis=request.basis,
         formula=_formula(atoms),
-        density_fit=bool(_density_fit(request)) and method not in _POST_HF,
+        density_fit=bool(_density_fit(request)),
         scf_variant=reference.upper(),
         engine_id="psi4",
     )
@@ -879,6 +885,14 @@ def _reference(method: str, multiplicity: int) -> str:
 
 
 def _density_fit(request: EngineRequest) -> bool:
+    """Whether this run uses density-fitted SCF integrals.
+
+    Never for MP2 / CCSD / CCSD(T), as on the PySCF path: fitting their HF
+    reference changes the correlation energy, and the result would not be
+    labelled as fitted.
+    """
+    if request.method in _POST_HF:
+        return False
     value = request.options.get("density_fit")
     if value is not None:
         return bool(value)
@@ -964,6 +978,31 @@ def _flush(stream: IO[str]) -> None:
             flush()
         except Exception:  # noqa: BLE001
             pass
+
+
+def _default_threads() -> int:
+    """Threads for a run whose request names none (``options["ncores"]``).
+
+    What PySCF would use in this process (``OMP_NUM_THREADS``, else every
+    core it sees), capped at the cores this session may use (a SLURM
+    allocation or CPU affinity), so the two engines run, and are timed, on
+    the same footing. Psi4's own default is a single thread.
+    """
+    try:
+        from quantui.freq_ir_workers import available_cpu_count
+
+        cores = max(1, int(available_cpu_count()))
+    except Exception:  # noqa: BLE001 — never fail a run over a thread count
+        return 1
+    try:
+        from quantui.calc_log import current_thread_count
+
+        pyscf_threads = current_thread_count()
+    except Exception:  # noqa: BLE001
+        pyscf_threads = None
+    if pyscf_threads and pyscf_threads > 0:
+        return min(int(pyscf_threads), cores)
+    return cores
 
 
 def _positive_int(value: Any, *, default: int) -> int:

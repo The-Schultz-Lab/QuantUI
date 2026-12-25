@@ -175,6 +175,27 @@ class TestHelpers:
         gap = pe._gap_ev(eps, np.array(occ))
         assert gap == pytest.approx(0.75 * pe._HARTREE_TO_EV)
 
+    def test_density_fit_is_never_used_for_post_hf(self):
+        """PySCF skips fitting for MP2/CC; Psi4 must too, or the energy
+        changes while the result still says "not fitted"."""
+        for method in ("MP2", "CCSD", "CCSD(T)"):
+            req = _request(method=method, options={"density_fit": True})
+            assert pe._density_fit(req) is False
+        assert pe._density_fit(_request(options={"density_fit": True})) is True
+        assert pe._density_fit(_request(options={"density_fit": False})) is False
+
+    def test_default_threads_follow_the_session(self, monkeypatch):
+        import quantui.calc_log as calc_log
+        import quantui.freq_ir_workers as workers
+
+        monkeypatch.setattr(workers, "available_cpu_count", lambda: 8)
+        monkeypatch.setattr(calc_log, "current_thread_count", lambda: 4)
+        assert pe._default_threads() == 4  # OMP_NUM_THREADS / PySCF's count
+        monkeypatch.setattr(calc_log, "current_thread_count", lambda: 64)
+        assert pe._default_threads() == 8  # capped at this session's cores
+        monkeypatch.setattr(calc_log, "current_thread_count", lambda: None)
+        assert pe._default_threads() == 8  # no PySCF: the session's cores
+
     def test_vibrations_drop_tr_and_sign_imaginary(self):
         class _V:
             def __init__(self, data):
@@ -215,6 +236,26 @@ class TestRealPsi4:
         assert native.dipole_moment_debye == pytest.approx(1.7, abs=0.2)
         assert "Psi4" in log.getvalue()
         assert "SCF iterations" in log.getvalue() or "@RHF" in log.getvalue()
+
+    def test_threads_and_memory_reach_psi4(self, monkeypatch):
+        import psi4
+
+        monkeypatch.setattr(pe, "_default_threads", lambda: 2)
+        _res, log = self._run()
+        assert "2 threads, 2000 MB" in log.getvalue()
+        assert psi4.core.get_num_threads() == 2
+        _res, log = self._run(options={"ncores": 1, "memory_mb": 1000})
+        assert "1 thread, 1000 MB" in log.getvalue()
+        assert psi4.core.get_num_threads() == 1
+
+    @pytest.mark.skipif(not HAS_PYSCF, reason="PySCF not installed")
+    def test_post_hf_ignores_density_fitting(self):
+        """Same MP2 energy with the box ticked, and labelled as not fitted."""
+        req = dict(method="MP2", basis="6-31G*")
+        plain = self._run(options={"density_fit": False}, **req)[0]
+        ticked = self._run(options={"density_fit": True}, **req)[0]
+        assert ticked.energy_hartree == pytest.approx(plain.energy_hartree, abs=1e-8)
+        assert ticked.to_session_result().density_fit is False
 
     @pytest.mark.skipif(not HAS_PYSCF, reason="PySCF not installed")
     @pytest.mark.parametrize(
