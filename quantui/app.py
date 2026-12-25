@@ -2341,6 +2341,11 @@ class QuantUIApp:
         self._warm_calc_types: set[str] = set()
         # Relaxed molecule from a pending pre-opt preview, awaiting Keep/Revert.
         self._preopt_relaxed_mol: Optional[Molecule] = None
+        # Set by _apply_quantum_engine_capabilities (see _apply_engine_limits).
+        self._alt_engine_name: Optional[str] = None
+        self._alt_engine_preopt: bool = False
+        # Resolved engine id ("pyscf", "psi4", …); None until first resolved.
+        self._engine_id: Optional[str] = None
         self._scan_pick_buffer: list[int] = []
         # Cache kernel io_loop once on the main thread so worker threads can
         # reliably schedule UI callbacks even when get_ipython() is thread-local.
@@ -5052,22 +5057,21 @@ class QuantUIApp:
         self.gpu_enabled_cb.disabled = not caps.supports_gpu
         self.density_fit_enabled_cb.disabled = is_pyfock
         self.execution_backend_dd.disabled = is_alt_engine
+        # Read by app_runflow._apply_engine_limits, which the calc-type
+        # handler runs last: solvent and the optimization-first box are set
+        # there, so they do not depend on whether the engine or the calc type
+        # was picked first.
+        self._engine_id = caps.engine_id
+        self._alt_engine_name = caps.display_name if is_alt_engine else None
+        self._alt_engine_preopt = caps.engine_id in _SEAM_ENGINE_IDS
         if is_alt_engine:
             if self.execution_backend_dd.value != "local":
                 self.execution_backend_dd.value = "local"
-            self.solvent_cb.value = False
-            self.solvent_cb.disabled = True
-            self.solvent_cb.description = (
-                f"Implicit solvent — unavailable in {caps.display_name}"
-            )
-            self._freq_preopt_cb.value = False
-            self._freq_preopt_cb.disabled = True
-            self._freq_preopt_cb.layout.display = "none"
         else:
             self.density_fit_enabled_cb.disabled = False
             self.execution_backend_dd.disabled = False
             self._freq_preopt_cb.disabled = False
-            self._on_calc_type_changed({"new": self.calc_type_dd.value})
+        self._on_calc_type_changed({"new": self.calc_type_dd.value})
 
         if not self._calc_running and self._molecule is not None:
             self.run_btn.disabled = False
@@ -5475,14 +5479,25 @@ class QuantUIApp:
         self._cancel_event.set()
         self.cancel_btn.disabled = True
         self.cancel_btn.description = "Cancelling…"
-        self.run_status.value = "Cancelling — stopping at the next cycle/step…"
-        # Write an immediate marker to the live log so the click reads as
-        # acknowledged even if the next cooperative checkpoint is a moment away.
-        try:
-            self.run_output.append_stdout(
+        # Psi4 cannot be interrupted part-way: the run stops when the Psi4
+        # step in progress returns (a single point runs to its end).
+        if self._user_settings.compute.quantum_engine == "psi4":
+            status = "Cancelling — Psi4 finishes its current step first…"
+            marker = (
+                "\n⏹ Cancel requested — Psi4 cannot be interrupted part-way; "
+                "the run stops when its current step finishes.\n"
+            )
+        else:
+            status = "Cancelling — stopping at the next cycle/step…"
+            marker = (
                 "\n⏹ Cancel requested — stopping at the next SCF cycle / "
                 "optimizer step…\n"
             )
+        self.run_status.value = status
+        # Write an immediate marker to the live log so the click reads as
+        # acknowledged even if the next cooperative checkpoint is a moment away.
+        try:
+            self.run_output.append_stdout(marker)
         except Exception:
             pass
 
@@ -7491,6 +7506,7 @@ class QuantUIApp:
                         calc_mol.atoms, result.basis
                     ),
                     n_threads=_calc_log.current_thread_count(),
+                    engine=getattr(result, "engine_id", None) or "pyscf",
                     calc_type=save_type,
                     gpu_used=getattr(result, "gpu_used", None),
                     gpu_name=getattr(result, "gpu_name", None),
@@ -8690,6 +8706,7 @@ class QuantUIApp:
                 gpu_used=_predicted_gpu_used,
                 source="app",
                 density_fit=_predicted_density_fit,
+                engine=self._engine_id,
             )
             if _est is not None:
                 _predicted_run_s = float(_est["seconds"])

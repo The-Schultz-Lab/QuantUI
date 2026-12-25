@@ -13,7 +13,7 @@ from typing import Optional
 from quantui import config
 
 from .base import (
-    CALC_TYPES,
+    MOLECULAR_CALC_TYPES,
     EngineCapabilities,
     EngineRequest,
     EngineResult,
@@ -52,7 +52,7 @@ class PyscfEngine:
         return EngineCapabilities(
             engine_id="pyscf",
             display_name="PySCF",
-            supported_calc_types=CALC_TYPES,
+            supported_calc_types=MOLECULAR_CALC_TYPES,
             supported_methods=tuple(config.SUPPORTED_METHODS),
             supported_basis_sets=tuple(config.SUPPORTED_BASIS_SETS),
             supports_solvent=True,

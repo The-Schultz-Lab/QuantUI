@@ -359,8 +359,54 @@ def write_report(folder: Path) -> Tuple[Path, Path]:
     return json_path, md_path
 
 
-if __name__ == "__main__":  # python -m tests.parity.compare REPORT_DIR
+def compared_count(folder: Path, engine: str) -> int:
+    """Quantities actually compared for *engine* (skip rows do not count)."""
+    rows_file = folder / "rows.jsonl"
+    if not rows_file.exists():
+        return 0
+    count = 0
+    for line in rows_file.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if row.get("engine") == engine and row.get("status") != "skip":
+            count += 1
+    return count
+
+
+def main(argv: Sequence[str]) -> int:
+    """``python -m tests.parity.compare REPORT_DIR [--require ENGINE]``.
+
+    ``--require ENGINE`` exits 1 when the report holds no compared quantity
+    for that engine. pytest exits 0 when every case is skipped, which is what
+    happens when the engine failed to install or import, so a parity job
+    needs this to tell "all quantities agree" from "nothing ran".
+    """
+    args = list(argv)
+    require = None
+    if "--require" in args:
+        at = args.index("--require")
+        if at + 1 >= len(args):
+            print("--require needs an engine name")
+            return 2
+        require = args[at + 1]
+        del args[at : at + 2]
+    folder = Path(args[0] if args else ".")
+    for out in write_report(folder):
+        print(out)
+    if require is not None:
+        n = compared_count(folder, require)
+        print(f"{require}: {n} quantities compared")
+        if n == 0:
+            print(
+                f"No {require} parity case ran: every case was skipped "
+                "(is the engine installed and importable?)."
+            )
+            return 1
+    return 0
+
+
+if __name__ == "__main__":
     import sys
 
-    for out in write_report(Path(sys.argv[1] if len(sys.argv) > 1 else ".")):
-        print(out)
+    raise SystemExit(main(sys.argv[1:]))

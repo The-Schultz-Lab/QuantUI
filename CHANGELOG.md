@@ -133,25 +133,6 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **Crystal band gaps:** a gap is now called direct when the smallest direct
   gap is within 0.02 eV of the fundamental gap (`band_gap(direct_tol_ev=)`).
   LiF, whose valence band maximum sits 1 meV off Γ, now reads as direct.
-
-### Fixed
-
-- **See-through status bar and drawers with the layered tint.** The
-  layered-tint theme makes every widget transparent, and that also switched
-  off the backgrounds of surfaces that sit over other content: the status
-  bar at the bottom (tab content showed through it as it scrolled), the
-  workspace pane, the Help / Report Issue drawer, open menus, the setup
-  dialog and the completion banner. They paint again, in the app and the
-  Viewer.
-- **xTB bond orders for open shells.** tblite returns its bond-order array in
-  Fortran order; reading it as C order and summing the spin channels gave
-  H2O+ one O-H bond order of 1.53 and none for the other. QuantUI now reads
-  the total (alpha + beta) Wiberg bond orders, which match the xtb program
-  (0.766 for both bonds). Closed shells were not affected. Found by the
-  engine parity suite.
-
-### Changed
-
 - **Layered theme surfaces (accessibility).** Themes no longer paint every
   widget the same panel colour. The page sits behind the app, tab panels
   and accordions are a raised panel, fields and the run log sit a step
@@ -175,6 +156,83 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   button.
 - **Dark Maroon warnings are orange,** the same `#fb923c` that Hot Pink got
   in 0.15.1. The amber clashed with the red-toned chrome.
+
+### Fixed
+
+- **See-through status bar and drawers with the layered tint.** The
+  layered-tint theme makes every widget transparent, and that also switched
+  off the backgrounds of surfaces that sit over other content: the status
+  bar at the bottom (tab content showed through it as it scrolled), the
+  workspace pane, the Help / Report Issue drawer, open menus, the setup
+  dialog and the completion banner. They paint again, in the app and the
+  Viewer.
+- **xTB bond orders for open shells.** tblite returns its bond-order array in
+  Fortran order; reading it as C order and summing the spin channels gave
+  H2O+ one O-H bond order of 1.53 and none for the other. QuantUI now reads
+  the total (alpha + beta) Wiberg bond orders, which match the xtb program
+  (0.766 for both bonds). Closed shells were not affected. Found by the
+  engine parity suite.
+- **SCF stability check with DFT.** For a closed-shell DFT result the check
+  looked for the lower spin-polarized solution with Hartree-Fock instead of
+  the chosen functional, and compared that energy with the DFT one. It could
+  report "No lower UKS solution" when there is one (singlet O2 with B3LYP:
+  28.6 kcal/mol lower), or show the wrong lowering. It now follows the
+  instability with UKS, and keeps following if the first attempt falls back
+  to the restricted solution. Hartree-Fock results were not affected.
+- **HOMO-LUMO gap for open shells with Psi4 and xTB.** Psi4 reported a gap
+  of 0 for restricted open-shell references (method RHF with a multiplicity
+  above 1, and open-shell MP2 / CCSD / CCSD(T)); xTB reported 0 or a negative
+  gap for triplets and higher. Both now give the gap above the highest
+  singly occupied orbital, as PySCF and the xtb program do.
+- **Psi4 used a single thread.** Psi4 runs now use the same threads as PySCF
+  in this session (`OMP_NUM_THREADS`, or the cores of the session), and the
+  run log shows the thread count and memory.
+- **Psi4, density fitting and MP2 / CCSD / CCSD(T).** With density fitting
+  ticked, Psi4 fitted the Hartree-Fock reference of these methods while the
+  result said it was not fitted. PySCF never fits them; Psi4 now does the
+  same, so the two engines agree again.
+- **Engine limits after changing the calculation type.** With Psi4, xTB or
+  PyFock, switching the calculation type re-enabled the solvent box (refused
+  when the run started), and whether a Frequency run optimized the geometry
+  first depended on the order of the clicks. Solvent now stays off with
+  these engines, and "Geometry optimization before calculation" is offered
+  for Frequency with Psi4 and xTB (on by default, using the engine's own
+  optimizer) and hidden for other calculation types.
+- **Reaction energies from doubtful results.** The reaction-energy tool now
+  warns when a species did not converge, or when a Frequency result has
+  imaginary frequencies.
+- **Stop with Psi4.** Stop was not checked while Psi4 was running: the run
+  carried on to the end, was saved, and showed as finished. Stop now ends the
+  run cleanly as soon as Psi4 returns from its current step (the SCF, a
+  post-HF step, or the whole optimization or Hessian), and nothing is saved.
+  The status line says that Psi4 is finishing its step. Psi4 cannot be
+  interrupted part-way through a step inside the session.
+- **Time estimates and the run log know the engine.** The run log now records
+  which engine ran, and "Estimated time" uses only past runs with the
+  selected engine. Seconds-long xTB runs no longer pull down the estimate for
+  a PySCF or Psi4 run of the same size (older log entries count as PySCF).
+- **Export Script with another engine selected.** The exported file is a
+  PySCF script. With Psi4, xTB or PyFock selected, the export now says so,
+  and refuses a method PySCF cannot run (GFN2-xTB, GFN1-xTB) with the reason.
+- **Stopped or failed crystal runs left files behind.** Quantum ESPRESSO's
+  scratch folder (wavefunctions and charge density, often the largest part
+  of a run) is now removed when a run stops or fails, and the folder of a
+  stopped run, which never appears in History, is deleted.
+- **Pull from NCShare on Windows.** A file name containing a colon in the
+  incoming archive (a drive letter such as `D:evil.txt`, or an NTFS stream)
+  is now refused. On Windows such a name could be written outside the
+  results folder.
+- **PySCF's capability list** no longer claims the crystal calculation types
+  (band structure, DOS), which only Quantum ESPRESSO runs.
+- **Engine parity jobs could pass with nothing compared.** When an engine
+  failed to install or import, every case was skipped and the job was green.
+  Each job now fails unless at least one quantity was compared for its
+  engine (`python -m tests.parity.compare REPORT --require ENGINE`).
+- **Development linters matched to CI.** `pip install -e ".[dev]"` installed
+  black 26.10 and ruff 0.17 while CI (pre-commit) runs 26.5.1 and 0.16.0. The
+  dev extra is pinned to the pre-commit versions again, a test keeps them in
+  step, and a bare `ruff check .` / `black --check .` now agrees with
+  pre-commit.
 
 ## [0.15.1] - 2026-12-22
 

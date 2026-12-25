@@ -10,7 +10,9 @@ A powerful open-source frontend for DFT and post-HF quantum chemistry.
 QuantUI puts [PySCF](https://pyscf.org) and a guarded
 [PyFock](https://github.com/manassharma07/PyFock) subset behind an interactive Jupyter/Voilà
 UI so you can build molecules, run calculations locally, and visualize the
-results — no cluster account, no SLURM, no queueing.
+results — no cluster account, no SLURM, no queueing. Optional engines add
+[Psi4](https://psicode.org), semiempirical [xTB](https://github.com/tblite/tblite)
+and, for crystals, [Quantum ESPRESSO](https://www.quantum-espresso.org).
 
 Developed by the
 [Schultz Lab, North Carolina Central University](https://github.com/The-Schultz-Lab)
@@ -83,6 +85,20 @@ Real output from QuantUI, straight from the app:
   single points and geometry optimizations for neutral, closed-shell molecules
   with def2-SVP/def2-TZVP, including orbital and population analysis;
   engine capabilities automatically gate the setup menus
+- **More engines (optional)** — pick one under **System Settings → Quantum
+  engine**; Automatic never picks them. **Psi4** runs Single Point, Geometry
+  Opt and Frequency with HF, the DFT functionals, MP2, CCSD and CCSD(T), with
+  conventions matched to PySCF. **xTB** (GFN2-xTB and GFN1-xTB through
+  `tblite`) runs the same three calculation types for elements up to radon in
+  seconds. Results fill the same cards and panels. Solvent, GPU, checkpoints
+  and SLURM batch stay PySCF-only; the setup menus show what the chosen
+  engine supports
+- **Crystals (preview)** — a **Crystals** tab runs periodic plane-wave PBE
+  with Quantum ESPRESSO (`pw.x`): SCF energy, band structure along the
+  standard high-symmetry path, density of states and the band gap, for a
+  12-crystal teaching library or an uploaded CIF, POSCAR, XSF or pw.x input.
+  Crystal runs appear in History, Analysis and Compare, and can be submitted
+  to SLURM. See [docs/periodic.md](https://github.com/The-Schultz-Lab/QuantUI/blob/main/docs/periodic.md)
 - **Implicit solvent** — PCM solvation (Water, Ethanol, THF, DMSO,
   Acetonitrile) via a single checkbox: single points, solvated geometry
   optimizations, transition-state searches and IRC paths, frequencies (PCM
@@ -123,6 +139,10 @@ Real output from QuantUI, straight from the app:
 - **Results persistence** — every calculation is saved automatically to a
   timestamped directory; a built-in browser lets you reload past results
   after a kernel restart; the full `pyscf.log` is shown inline
+- **Move results between computers** — export results as a zip on a
+  cluster and import it locally, or pull only the missing results over your
+  own SSH key (**History → Move results between computers**; `quantui
+  export`, `quantui pull`). Merging never overwrites a result you already have
 - **Structure exports** — download XYZ, MOL, or PDB files alongside the
   saved results; script export for a standalone `.py` file. Every export also
   downloads straight to your computer, including from a remote
@@ -333,6 +353,27 @@ conda install -c conda-forge xtb-python
 QuantUI detects xtb automatically and routes metal pre-optimizations through
 GFN-FF; organic molecules still use the faster RDKit force field.
 
+### Optional: more engines (xTB, Psi4, Quantum ESPRESSO)
+
+Each is detected when present and offered in the app; nothing changes for a
+PySCF-only install.
+
+```bash
+# xTB engine (GFN2-xTB / GFN1-xTB) — pip wheels for Linux and macOS
+pip install "quantui[tblite]"            # or: conda install -c conda-forge tblite-python
+
+# Psi4 engine — conda-forge only (the 1.11 floor keeps numpy and PySCF on OpenBLAS)
+conda install -c conda-forge "psi4>=1.11" dftd3-python
+
+# Quantum ESPRESSO for the Crystals tab, with the SSSP pseudopotentials
+conda install -c conda-forge qe sssp
+```
+
+`local-setup/environment.yml` and the `quantui.sif` image already include
+xTB and Psi4. Quantum ESPRESSO has its own image, `quantui-qe.sif`, built on
+top of `quantui.sif` — see
+[apptainer/README.md](https://github.com/The-Schultz-Lab/QuantUI/blob/main/apptainer/README.md).
+
 ---
 
 ## Quick start
@@ -465,6 +506,9 @@ quantui log tail -n 50        # last 50 events from event_log.jsonl
 quantui gpu check             # is GPU offload available right now?
 quantui analytics build --open  # build dashboard.html + open in browser
 quantui submit water.xyz --calc frequency --method B3LYP --basis def2-SVP  # SLURM batch job
+quantui export                # zip saved results (with a manifest) to move them
+quantui pull zip results.zip  # merge a results zip into your History
+quantui pull ncshare          # fetch only the missing results over SSH
 ```
 
 On a cluster, `apptainer exec IMAGE quantui install-launcher DIR` writes the
@@ -495,7 +539,7 @@ Full per-tool walkthrough with troubleshooting: [docs/IMPORTING-INTO-AVOGADRO.md
 
 ## Tutorials
 
-Five step-by-step notebooks in [`notebooks/tutorials/`](https://github.com/The-Schultz-Lab/QuantUI/tree/main/notebooks/tutorials/):
+Six step-by-step notebooks in [`notebooks/tutorials/`](https://github.com/The-Schultz-Lab/QuantUI/tree/main/notebooks/tutorials/):
 
 | Notebook | Topic |
 | --- | --- |
@@ -504,6 +548,7 @@ Five step-by-step notebooks in [`notebooks/tutorials/`](https://github.com/The-S
 | [03_multiplicity_radicals.ipynb](https://github.com/The-Schultz-Lab/QuantUI/blob/main/notebooks/tutorials/03_multiplicity_radicals.ipynb) | Open-shell molecules and UHF |
 | [04_charged_species.ipynb](https://github.com/The-Schultz-Lab/QuantUI/blob/main/notebooks/tutorials/04_charged_species.ipynb) | Ions and charged systems |
 | [05_comparing_results.ipynb](https://github.com/The-Schultz-Lab/QuantUI/blob/main/notebooks/tutorials/05_comparing_results.ipynb) | Side-by-side result analysis |
+| [06_crystals_band_structures.ipynb](https://github.com/The-Schultz-Lab/QuantUI/blob/main/notebooks/tutorials/06_crystals_band_structures.ipynb) | Crystals: band structures, DOS, band gaps (Quantum ESPRESSO) |
 
 The notebooks are not in the PyPI package; clone the repository to run them.
 
@@ -593,7 +638,10 @@ quantui/                  Main package
   app_exports.py          Export handlers (XYZ/MOL/PDB/script)
   app_viewer.py           Read-only History + Analysis viewer (`quantui view`)
   cli.py                  `quantui` command-line toolkit
-  engines/                PySCF / PyFock engine dispatch
+  engines/                Engine seam: PySCF, PyFock, Psi4, xTB, Quantum ESPRESSO
+  periodic/               Crystals: pw.x inputs, k-paths, band structure, DOS
+  results_merge.py        Merge results from a zip or another folder
+  ncshare_pull.py         Pull missing results from NCShare over SSH
   molecule.py             Molecule input and validation
   session_calc.py         In-session PySCF runner (RHF/UHF/DFT/MP2/PCM)
   freq_calc.py            Vibrational frequency + thermochemistry
@@ -630,8 +678,8 @@ quantui/                  Main package
   data/                   Bundled library (SQLite + manifests) + vendored 3Dmol.js
 notebooks/
   molecule_computations.ipynb   Main user-facing interface (3-cell launcher)
-  tutorials/                    Step-by-step guided notebooks (01–05)
-tests/                    pytest test suite (~4,900 tests; run in parallel via pytest-xdist)
+  tutorials/                    Step-by-step guided notebooks (01–06)
+tests/                    pytest test suite (~6,900 tests; run in parallel via pytest-xdist)
 apptainer/                Container definition for reproducible deployment
 local-setup/              Conda environment definition
 pyproject.toml            Package metadata and tool config

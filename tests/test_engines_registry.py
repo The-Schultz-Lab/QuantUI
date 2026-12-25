@@ -43,6 +43,10 @@ class TestPyscfCapabilities:
         caps = PyscfEngine().capabilities()
         assert caps.engine_id == "pyscf"
         assert "geometry_opt" in caps.supported_calc_types
+        # Crystal calculations are Quantum ESPRESSO's, not PySCF's.
+        assert not {"band_structure", "dos", "bands_dos"} & set(
+            caps.supported_calc_types
+        )
         assert "B3LYP" in caps.supported_methods
         assert caps.supports_post_hf is True
         assert caps.supports_orbital_export is True

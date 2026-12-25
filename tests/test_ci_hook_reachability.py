@@ -178,3 +178,34 @@ def test_mypy_pins_agree_across_dev_extra_precommit_and_ci():
     assert (
         ci_spec == f"~={rev}"
     ), f"CI installs mypy{ci_spec} but .pre-commit-config.yaml pins rev v{rev}"
+
+
+def _formatter_pins() -> List[Tuple[str, str, str, str]]:
+    """``(tool, pre-commit rev, dev-extra spec, environment.yml spec)``."""
+    precommit = (_REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    pyproject = (_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    conda = (_REPO_ROOT / "local-setup" / "environment.yml").read_text(encoding="utf-8")
+    out = []
+    for tool, repo in (("black", "psf/black"), ("ruff", "astral-sh/ruff-pre-commit")):
+        rev = re.search(
+            rf"{re.escape(repo)}\s*\n(?:\s*#.*\n)*\s*rev:\s*v?([\d.]+)", precommit
+        )
+        # The first pin is the current-Python one (black has a second, 3.9 pin).
+        dev = re.search(rf'^\s*"{tool}([^";]*)', pyproject, re.MULTILINE)
+        env = re.search(rf"^\s*-\s*{tool}(\S+)", conda, re.MULTILINE)
+        assert rev and dev and env, f"could not find a {tool} pin in one of the files"
+        out.append((tool, rev.group(1), dev.group(1).strip(), env.group(1)))
+    return out
+
+
+def test_black_and_ruff_pins_agree_with_the_precommit_revs():
+    """The dev extra allowed black < 26.11 and ruff < 0.18 while pre-commit
+    (which is what CI runs) pins 26.5.1 and v0.16.0, so a fresh dev install
+    linted and formatted with different versions than CI."""
+    for tool, rev, dev_spec, env_spec in _formatter_pins():
+        assert (
+            dev_spec == f"~={rev}"
+        ), f"pyproject dev extra pins {tool}{dev_spec}; pre-commit rev is {rev}"
+        assert (
+            env_spec == f"~={rev}"
+        ), f"environment.yml pins {tool}{env_spec}; pre-commit rev is {rev}"

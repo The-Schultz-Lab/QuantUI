@@ -67,7 +67,10 @@ QuantUI/
 │   ├── raman_calc.py         ← Static Raman activities
 │   ├── checkpoint.py         ← Checkpoint/resume + SCF warm start
 │   ├── cli.py                ← `quantui` command-line toolkit
-│   ├── engines/              ← PySCF / PyFock engine dispatch (run_calc(EngineRequest))
+│   ├── engines/              ← Engine seam: PySCF, PyFock, Psi4, xTB, Quantum ESPRESSO (run_calc(EngineRequest))
+│   ├── periodic/             ← Crystals (Quantum ESPRESSO): pw.x inputs, k-paths, bands, DOS
+│   ├── results_merge.py      ← Merge results from an export zip or another folder
+│   ├── ncshare_pull.py       ← Pull missing results from NCShare over SSH
 │   ├── backends/             ← SLURM batch backend: worker, registry, batch input, cluster config
 │   ├── calculator.py         ← PySCFCalculation abstraction
 │   ├── comparison.py         ← Side-by-side result comparison table
@@ -761,8 +764,8 @@ The table above lists the core files only; `tests/` has many more (one per
 feature area, e.g. `test_backends_worker.py`, `test_checkpoint_*.py`,
 `test_ts_search.py`, `test_irc.py`, `test_cli.py`).
 
-**Baseline (Linux, Python 3.11, 2026-11; `pytest -m "not network"`):** ~4680
-passed, 11 skipped.
+**Baseline (Linux, Python 3.11, 2026-12; `pytest -m "not network and not weekly"`):**
+~6870 passed, 86 skipped.
 
 ---
 

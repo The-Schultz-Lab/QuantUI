@@ -56,6 +56,8 @@ _MOLS = {
             "sp-acoh-gfn1", "GFN1-xTB", "ACETIC_ACID", 0, 1, id="sp-acoh-gfn1"
         ),
         pytest.param("sp-h2op-gfn2", "GFN2-xTB", "WATER", 1, 2, id="sp-h2op-gfn2"),
+        # Two unpaired electrons: the gap is above the upper SOMO.
+        pytest.param("sp-h2o-t-gfn2", "GFN2-xTB", "WATER", 0, 3, id="sp-h2o-t-gfn2"),
         pytest.param(
             "sp-ch2o-gfn1",
             "GFN1-xTB",

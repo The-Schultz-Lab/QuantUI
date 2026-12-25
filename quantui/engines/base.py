@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields
 from typing import IO, Any, Dict, List, Optional, Protocol, runtime_checkable
 
-CALC_TYPES = (
+MOLECULAR_CALC_TYPES = (
     "single_point",
     "geometry_opt",
     "transition_state",
@@ -20,11 +20,14 @@ CALC_TYPES = (
     "nmr",
     "pes_scan",
     "reorganization_energy",
-    # Periodic (crystal) calculations — Quantum ESPRESSO.
+)
+# Periodic (crystal) calculations — Quantum ESPRESSO.
+PERIODIC_CALC_TYPES = (
     "band_structure",
     "dos",
     "bands_dos",
 )
+CALC_TYPES = MOLECULAR_CALC_TYPES + PERIODIC_CALC_TYPES
 
 
 @dataclass

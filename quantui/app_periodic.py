@@ -44,6 +44,20 @@ def _p(text: str, *, muted: bool = True, size: int = 13) -> str:
     return f'<p style="{color}font-size:{size}px;margin:2px 0 8px">{text}</p>'
 
 
+def _remove_unfinished_run(workdir: Any) -> None:
+    """Delete a crystal run folder that holds no ``result.json``."""
+    if not workdir:
+        return
+    folder = Path(str(workdir))
+    try:
+        if folder.is_dir() and not (folder / "result.json").exists():
+            import shutil
+
+            shutil.rmtree(folder, ignore_errors=True)
+    except OSError:
+        logger.debug("Could not remove %s", folder, exc_info=True)
+
+
 class _LogStream:
     """File-like log sink for a run thread; carries the Stop button's flag."""
 
@@ -509,6 +523,9 @@ class PeriodicTab:
                 value = run_calc(request).native_result
             except CalcCancelled:
                 error = "Stopped."
+                # A stopped run has no result.json, so History never lists
+                # it: do not leave its folder behind.
+                _remove_unfinished_run(request.options.get("workdir"))
             except EngineError as exc:
                 error = exc.user_message
             except Exception as exc:  # noqa: BLE001 — shown to the user

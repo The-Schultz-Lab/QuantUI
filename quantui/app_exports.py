@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import theme as _theme
+from .config import SUPPORTED_METHODS
 from .downloads import offer_download, saved_with_download_html
 from .results_storage import _safe_name
 
@@ -94,6 +95,17 @@ def on_export(app: Any, btn: Any) -> None:
     if app._molecule is None:
         app.export_status.value = "Load a molecule first."
         return
+    # The script is always a PySCF script. Say so when the app is set to
+    # another engine, and refuse a method PySCF does not have (GFN2-xTB)
+    # with a reason instead of a "method not supported" error.
+    engine_name = getattr(app, "_alt_engine_name", None)
+    if engine_name and app.method_dd.value not in SUPPORTED_METHODS:
+        app.export_status.value = (
+            f"Export Script writes a PySCF script, and {app.method_dd.value} "
+            f"is a {engine_name} method. Switch the engine to PySCF in "
+            "System Settings to export a script."
+        )
+        return
     try:
         from quantui import PySCFCalculation
 
@@ -137,6 +149,11 @@ def on_export(app: Any, btn: Any) -> None:
             nstates=int(nstates_w.value) if nstates_w is not None else 10,
         )
         status = f"Saved: {dest}"
+        if engine_name:
+            status += (
+                f" — a PySCF script; the app is set to run {engine_name}, so "
+                "its numbers can differ slightly from a run here."
+            )
         if calc_type not in SCRIPT_FULL_CALC_TYPES:
             status += (
                 f" — the script runs the SCF at this geometry only, not the "

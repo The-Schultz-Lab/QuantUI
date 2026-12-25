@@ -101,7 +101,7 @@ print("python  :", sys.version.split()[0])
 print("platform:", platform.platform())
 '''
 
-CELL_HW = '''# ── 1. Hardware and allocation ───────────────────────────────────────────
+CELL_HW = """# ── 1. Hardware and allocation ───────────────────────────────────────────
 # Also captures the exact driver version, which the planning notes still list
 # as unknown (the recorded 570.133.20 is inconsistent with CUDA 13.0).
 banner("1. HARDWARE AND ALLOCATION")
@@ -165,9 +165,9 @@ elif not _omp:
     print("      every GPU speedup correspondingly flattering.")
     print("      Fix, then re-run this notebook:")
     print("        export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK")
-'''
+"""
 
-CELL_TRAPS = '''# ── 2. Environment traps ─────────────────────────────────────────────────
+CELL_TRAPS = """# ── 2. Environment traps ─────────────────────────────────────────────────
 # Both of these let every other check pass while calculations quietly run on
 # the CPU — and neither reports an error, because the job converges and the
 # energy is correct.
@@ -200,9 +200,9 @@ if gpu_enabled is False:
 
 record("traps", quantui_disable_gpu=disable or None,
        settings_path=settings_path, gpu_enabled=gpu_enabled)
-'''
+"""
 
-CELL_CUPY = '''# ── 3. CuPy reaches the device ───────────────────────────────────────────
+CELL_CUPY = """# ── 3. CuPy reaches the device ───────────────────────────────────────────
 # The first check that can fail while nvidia-smi looks fine: a device is
 # visible but the wheel line does not match the driver. Also the first FP64
 # arithmetic, which is what quantum chemistry actually runs on.
@@ -235,9 +235,9 @@ except Exception as exc:
     print("  the CUDA runtime in the image. This image ships cuda12x wheels,")
     print("  which work on a 570-series driver and anything newer.")
     record("cupy", ok=False, error=f"{type(exc).__name__}: {exc}")
-'''
+"""
 
-CELL_PROBE = '''# ── 4. QuantUI's own probe ───────────────────────────────────────────────
+CELL_PROBE = """# ── 4. QuantUI's own probe ───────────────────────────────────────────────
 # Note this is the FIRST place gpu4pyscf gets imported. That import calls
 # getDeviceCount() at module level, so it cannot run without a visible device —
 # which is why the container's build-time tests deliberately never import it.
@@ -259,9 +259,9 @@ record("probe", available=available, device=gpu_name, reason=reason or None,
        cli_ok=ok)
 print("\\nPASS — QuantUI can offload." if available
       else "\\nFAIL — the reason above is the thing to fix.")
-'''
+"""
 
-CELL_FP64 = '''# ── 5. FP64 classification ───────────────────────────────────────────────
+CELL_FP64 = """# ── 5. FP64 classification ───────────────────────────────────────────────
 # QuantUI warns when a GPU has crippled double precision, because PySCF is FP64
 # throughout and a consumer card can be genuinely slower than a many-core CPU.
 #
@@ -306,9 +306,9 @@ if gpu_name:
 else:
     print("skipped — no device detected in section 4")
     record("fp64", classification_correct=None)
-'''
+"""
 
-CELL_NEGATIVE = '''# ── 6. Negative control ──────────────────────────────────────────────────
+CELL_NEGATIVE = """# ── 6. Negative control ──────────────────────────────────────────────────
 # A SUBPROCESS, not an in-process toggle: QUANTUI_DISABLE_GPU is read when the
 # probe first runs and the result is cached, so flipping os.environ here would
 # not honestly reproduce a CPU-only start. A fresh interpreter does.
@@ -336,9 +336,9 @@ elif flipped:
 else:
     print("\\nFAIL — the toggle did not disable the GPU.")
 record("negative_control", flipped=flipped, reason_names_env_var=names_env)
-'''
+"""
 
-CELL_REAL = '''# ── 7. A real calculation ────────────────────────────────────────────────
+CELL_REAL = """# ── 7. A real calculation ────────────────────────────────────────────────
 # The only claim that matters. Everything above can pass while calculations
 # still run on the CPU.
 banner("7. REAL CALCULATION")
@@ -371,7 +371,7 @@ else:
     print("\\nFAIL — it fell back to CPU.")
     print("  Note it still CONVERGED and the energy is correct. That is the")
     print("  point: a right answer is not evidence the GPU was used.")
-'''
+"""
 
 CELL_CROSSOVER = '''# ── 8. CPU vs GPU crossover ──────────────────────────────────────────────
 # Small systems lose on GPU: kernel-launch and host<->device transfer dominate
@@ -489,9 +489,11 @@ else:
     first = wins[0]
     print(f"\\nCROSSOVER: GPU first wins at {first['system']} "
           f"({first['speedup']:.2f}x).")
-'''.replace("__BENZENE__", BENZENE)
+'''.replace(
+    "__BENZENE__", BENZENE
+)
 
-CELL_SUMMARY = '''# ── Summary and record ───────────────────────────────────────────────────
+CELL_SUMMARY = """# ── Summary and record ───────────────────────────────────────────────────
 banner("SUMMARY")
 
 s = REPORT["sections"]
@@ -537,7 +539,7 @@ print(f"partition   : {hw.get('slurm', {}).get('SLURM_JOB_PARTITION')}")
 print(f"gres        : {hw.get('slurm', {}).get('SLURM_JOB_GRES')}")
 print(f"all passed  : {REPORT['all_passed']}")
 print(f"\\nfull JSON   : {out}")
-'''
+"""
 
 
 _ids = iter(f"cell-{i:02d}" for i in range(100))

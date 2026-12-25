@@ -287,6 +287,47 @@ class TestEngineAdapter:
         native = result.to_session_result()
         assert isinstance(native, PeriodicResult) and native.bands is not None
 
+    @pytest.mark.parametrize("keep", [False, True, None])
+    def test_scratch_of_a_stopped_run_is_dropped(self, tmp_path, monkeypatch, keep):
+        """A cancelled run never reaches run_qe's cleanup; with
+        keep_scratch=False its tmp/ (wavefunctions) must still go."""
+        import quantui.periodic as workflow
+        from quantui.cancellation import CalcCancelled
+
+        work = tmp_path / "w"
+
+        def stopped(*args, **kwargs):
+            (work / "tmp").mkdir(parents=True)
+            (work / "tmp" / "wfc1.dat").write_text("x")
+            (work / "scf.out").write_text("log")
+            raise CalcCancelled()
+
+        monkeypatch.setattr(workflow, "run_qe", stopped)
+        options = {"kgrid": [2, 2, 2], "workdir": str(work)}
+        if keep is not None:
+            options["keep_scratch"] = keep
+        with pytest.raises(CalcCancelled):
+            QEEngine().run(_request(options=options))
+        assert (work / "tmp").exists() is (keep is not False)
+        assert (work / "scf.out").exists()  # logs stay
+
+    def test_failed_run_drops_scratch_and_keeps_its_error(self, tmp_path, monkeypatch):
+        import quantui.periodic as workflow
+        from quantui.engines.qe_engine import QEExecutionError
+        from quantui.periodic.workflow import PwRunError
+
+        work = tmp_path / "w"
+
+        def failed(*args, **kwargs):
+            (work / "tmp").mkdir(parents=True)
+            raise PwRunError("boom", user_message="pw.x stopped.")
+
+        monkeypatch.setattr(workflow, "run_qe", failed)
+        options = {"kgrid": [2, 2, 2], "workdir": str(work), "keep_scratch": False}
+        with pytest.raises(QEExecutionError, match="boom"):
+            QEEngine().run(_request(options=options))
+        assert not (work / "tmp").exists()
+
     def test_multiplicity_turns_on_spin(self, fake_qe):
         QEEngine().run(
             _request(

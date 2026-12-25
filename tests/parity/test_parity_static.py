@@ -79,3 +79,33 @@ def test_report_renders_every_engine():
     md = render_markdown(rows)
     assert "## psi4" in md and "## qe" in md
     assert "❌ FAIL" in md and "a\\|b" in md
+
+
+def test_require_fails_when_no_case_ran(tmp_path, capsys):
+    """A job whose engine is missing skips every case; that must not pass."""
+    from .compare import main
+
+    assert main([str(tmp_path), "--require", "psi4"]) == 1
+    assert "No psi4 parity case ran" in capsys.readouterr().out
+
+
+def test_require_ignores_skips_and_other_engines(tmp_path, monkeypatch, capsys):
+    from .compare import REPORT_ENV, main, record_skip
+
+    monkeypatch.setenv(REPORT_ENV, str(tmp_path))
+    record_skip("psi4", "sp-h2o", "Psi4 is not installed")
+    chk = ParityCheck("xtb", "sp-h2o-gfn2")
+    chk.check("energy_hartree", -5.07, -5.07)
+    chk.finish()
+    assert main([str(tmp_path), "--require", "psi4"]) == 1
+    assert main([str(tmp_path), "--require", "xtb"]) == 0
+    assert "xtb: 1 quantities compared" in capsys.readouterr().out
+    assert main([str(tmp_path)]) == 0
+
+
+def test_every_parity_job_requires_its_engine():
+    """The workflow must run the --require check, or a broken install is green."""
+    text = (
+        Path(__file__).parents[2] / ".github/workflows/engine-parity.yml"
+    ).read_text(encoding="utf-8")
+    assert 'tests.parity.compare parity-report --require "$ENGINE"' in text

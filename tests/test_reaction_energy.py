@@ -187,8 +187,63 @@ class TestThermoAndWarnings:
         assert any("charge does not balance" in w for w in r.warnings)
         assert any("same environment" in w for w in r.warnings)
 
+    def test_unconverged_species_is_named(self):
+        from dataclasses import replace
+
+        bad = replace(O2, converged=False)
+        r = compute_reaction(
+            [Term(H2, 2, "reactant"), Term(bad, 1, "reactant"), Term(H2O, 2, "product")]
+        )
+        assert r.ok  # still a number, but flagged
+        hits = [w for w in r.warnings if "Did not converge" in w]
+        assert len(hits) == 1 and "O2" in hits[0] and "H2O" not in hits[0]
+
+    def test_imaginary_frequencies_are_named(self):
+        from dataclasses import replace
+
+        saddle = replace(H2O, n_imaginary=1)
+        r = compute_reaction(
+            [
+                Term(H2, 2, "reactant"),
+                Term(O2, 1, "reactant"),
+                Term(saddle, 2, "product"),
+            ]
+        )
+        hits = [w for w in r.warnings if "Imaginary frequencies" in w]
+        assert len(hits) == 1 and "H2O (1)" in hits[0]
+
+    def test_clean_results_get_neither_warning(self):
+        from dataclasses import replace
+
+        ok = [replace(s, converged=True, n_imaginary=0) for s in (H2, O2, H2O)]
+        r = compute_reaction(
+            [
+                Term(ok[0], 2, "reactant"),
+                Term(ok[1], 1, "reactant"),
+                Term(ok[2], 2, "product"),
+            ]
+        )
+        assert r.warnings == []
+
 
 class TestFromSaved:
+    def test_convergence_and_imaginary_modes_are_read(self):
+        base = {"formula": "H2O", "energy_hartree": -76.0, "calc_type": "frequency"}
+        ir = {"frequencies_cm1": [-412.3, 1650.0, 3700.0, float("nan")]}
+        s = species_from_saved({**base, "converged": True, "spectra": {"ir": ir}})
+        assert s.converged is True and s.n_imaginary == 1
+        s = species_from_saved({**base, "converged": False})
+        assert s.converged is False and s.n_imaginary is None
+        # A converged SCF with an unconverged coupled-cluster step.
+        s = species_from_saved({**base, "converged": True, "cc_converged": False})
+        assert s.converged is False
+        # Older results that say nothing; and frequencies of a non-Frequency
+        # result (a transition state) are not counted here.
+        s = species_from_saved({"formula": "H2", "energy_hartree": -1.1})
+        assert s.converged is None and s.n_imaginary is None
+        ts = {**base, "calc_type": "transition_state", "spectra": {"ir": ir}}
+        assert species_from_saved(ts).n_imaginary is None
+
     def test_species_from_frequency_result(self):
         data = {
             "calc_type": "frequency",

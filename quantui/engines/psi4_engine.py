@@ -34,6 +34,12 @@ import time
 from contextlib import redirect_stdout
 from typing import IO, Any, Dict, List, Optional, Tuple
 
+from quantui.cancellation import (
+    CalcCancelled,
+    cancel_check_from_stream,
+    raise_if_cancelled,
+)
+
 from .base import (
     EngineCapabilities,
     EngineRequest,
@@ -486,11 +492,16 @@ class _Psi4Session:
         self.stream = stream
         self.warnings: List[str] = []
         self.density_fit = False
+        self.threads = 1
+        self.memory_mb = 2000
         self._tmpdir: Optional[tempfile.TemporaryDirectory] = None
         self._tail: Optional[_LogTail] = None
         self._litter_before: set = set()
 
     def __enter__(self) -> _Psi4Session:
+        # A cancel requested before this stage starts (for example during the
+        # optimization before a Frequency run) must not start it.
+        raise_if_cancelled(cancel_check_from_stream(self.stream))
         psi4 = self.psi4
         req = self.request
         self._litter_before = {f for f in _CWD_LITTER if os.path.exists(f)}
@@ -501,10 +512,12 @@ class _Psi4Session:
         psi4.core.clean_variables()
         psi4.set_output_file(out, False)
         psi4.core.IOManager.shared_object().set_default_path(self._tmpdir.name)
-        psi4.core.set_num_threads(_positive_int(req.options.get("ncores"), default=1))
-        psi4.set_memory(
-            f"{_positive_int(req.options.get('memory_mb'), default=2000)} MB"
+        self.threads = _positive_int(
+            req.options.get("ncores"), default=_default_threads()
         )
+        self.memory_mb = _positive_int(req.options.get("memory_mb"), default=2000)
+        psi4.core.set_num_threads(self.threads)
+        psi4.set_memory(f"{self.memory_mb} MB")
         self.density_fit = _density_fit(req)
         options: Dict[str, Any] = {
             "basis": req.basis,
@@ -526,9 +539,11 @@ class _Psi4Session:
         return self
 
     def __exit__(self, *exc: Any) -> None:
+        cancelled = False
         try:
             if self._tail is not None:
                 self._tail.stop()
+                cancelled = self._tail.cancelled and exc[0] is None
         finally:
             try:
                 self.psi4.core.close_outfile()
@@ -546,6 +561,10 @@ class _Psi4Session:
                         os.remove(name)
                     except OSError:
                         pass
+        if cancelled:
+            # Cancel was requested while Psi4 was working: stop here, in the
+            # run thread, rather than carry on to the next stage.
+            raise CalcCancelled()
 
     def banner(self, what: str) -> None:
         req = self.request
@@ -557,7 +576,9 @@ class _Psi4Session:
             f"Engine: Psi4 {_psi4_version() or 'unknown'} | "
             f"{req.method}/{req.basis} | reference "
             f"{_reference(req.method, req.multiplicity).upper()} | "
-            f"density fitting: {'on' if self.density_fit else 'off'}",
+            f"density fitting: {'on' if self.density_fit else 'off'} | "
+            f"{self.threads} thread{'' if self.threads == 1 else 's'}, "
+            f"{self.memory_mb} MB",
             file=self.stream,
         )
         _flush(self.stream)
@@ -572,7 +593,18 @@ class _Psi4Session:
 
 
 class _LogTail(threading.Thread):
-    """Copy new text from Psi4's output file to ``stream`` as it appears."""
+    """Copy new text from Psi4's output file to ``stream`` as it appears.
+
+    It also notices Cancel. The app cancels by raising
+    :class:`CalcCancelled` from the log stream's ``write``; PySCF writes to
+    that stream from the run thread, so the exception lands in the
+    calculation. Psi4 writes to a file and *this* thread copies it over, so
+    the exception lands here instead. Psi4 cannot be stopped part-way from
+    inside the process (raising in the run thread while it is inside Psi4
+    left Psi4 unusable for the next run in tests), so the tail records the
+    request in ``cancelled`` and the session raises :class:`CalcCancelled`
+    in the run thread as soon as the current Psi4 call returns.
+    """
 
     def __init__(self, path: str, stream: IO[str]) -> None:
         super().__init__(daemon=True)
@@ -580,6 +612,9 @@ class _LogTail(threading.Thread):
         self.stream = stream
         self._stop_evt = threading.Event()
         self._pos = 0
+        self._cancel_check = cancel_check_from_stream(stream)
+        #: True once the stream reported a cancel request.
+        self.cancelled = False
 
     def _pump(self) -> None:
         try:
@@ -589,22 +624,34 @@ class _LogTail(threading.Thread):
                 self._pos = fh.tell()
         except OSError:
             return
-        if text:
+        if text and not self.cancelled:
             try:
                 self.stream.write(text)
                 _flush(self.stream)
+            except CalcCancelled:
+                self.cancelled = True
             except Exception:  # noqa: BLE001 — a closed widget must not kill runs
                 pass
+
+    def _poll_cancel(self) -> None:
+        if self.cancelled or self._cancel_check is None:
+            return
+        try:
+            self.cancelled = bool(self._cancel_check())
+        except Exception:  # noqa: BLE001
+            pass
 
     def run(self) -> None:
         while not self._stop_evt.is_set():
             self._pump()
+            self._poll_cancel()
             time.sleep(0.25)
 
     def stop(self) -> None:
         self._stop_evt.set()
         self.join(timeout=2.0)
         self._pump()
+        self._poll_cancel()
 
 
 # ============================================================================
@@ -654,13 +701,13 @@ def _session_result(
     iters = _var("SCF ITERATIONS")
     result = SessionResult(
         energy_hartree=float(energy),
-        homo_lumo_gap_ev=_gap_ev(eps_a, eps_b, nalpha, nbeta),
+        homo_lumo_gap_ev=_gap_ev(mo_energy, mo_occ),
         converged=True,
         n_iterations=int(iters) if iters is not None else -1,
         method=method,
         basis=request.basis,
         formula=_formula(atoms),
-        density_fit=bool(_density_fit(request)) and method not in _POST_HF,
+        density_fit=bool(_density_fit(request)),
         scf_variant=reference.upper(),
         engine_id="psi4",
     )
@@ -811,26 +858,22 @@ def _spin_square(wfn: Any, nalpha: int, nbeta: int, unrestricted: bool) -> float
     return float(exact + nbeta - np.sum(overlap**2))
 
 
-def _gap_ev(eps_a: Any, eps_b: Any, nalpha: int, nbeta: int) -> Optional[float]:
+def _gap_ev(mo_energy: Any, mo_occ: Any) -> Optional[float]:
+    """Frontier HOMO-LUMO gap (eV), by the same rule as the PySCF path.
+
+    *mo_energy* / *mo_occ* are the arrays saved with the result: 2-D for
+    UHF/UKS (the gap spans both spin channels), 1-D for RHF/RKS and ROHF.
+    ROHF has one orbital set, so its LUMO is the first orbital with no
+    electron at all; reading it per spin channel would take the singly
+    occupied orbital as the beta LUMO and give a zero gap.
+    """
+    from quantui.session_calc import homo_lumo_gap_hartree
+
     try:
-        homos = []
-        if nalpha > 0:
-            homos.append(float(eps_a[nalpha - 1]))
-        if nbeta > 0:
-            homos.append(float(eps_b[nbeta - 1]))
-        if not homos:
-            return None
-        homo = max(homos)
-        lumos = []
-        if nalpha < len(eps_a):
-            lumos.append(float(eps_a[nalpha]))
-        if nbeta < len(eps_b):
-            lumos.append(float(eps_b[nbeta]))
-        if not lumos:
-            return None
-        return (min(lumos) - homo) * _HARTREE_TO_EV
+        gap = homo_lumo_gap_hartree(mo_energy, mo_occ)
     except (IndexError, ValueError, TypeError):
         return None
+    return None if gap is None else float(gap) * _HARTREE_TO_EV
 
 
 # ============================================================================
@@ -883,6 +926,14 @@ def _reference(method: str, multiplicity: int) -> str:
 
 
 def _density_fit(request: EngineRequest) -> bool:
+    """Whether this run uses density-fitted SCF integrals.
+
+    Never for MP2 / CCSD / CCSD(T), as on the PySCF path: fitting their HF
+    reference changes the correlation energy, and the result would not be
+    labelled as fitted.
+    """
+    if request.method in _POST_HF:
+        return False
     value = request.options.get("density_fit")
     if value is not None:
         return bool(value)
@@ -968,6 +1019,31 @@ def _flush(stream: IO[str]) -> None:
             flush()
         except Exception:  # noqa: BLE001
             pass
+
+
+def _default_threads() -> int:
+    """Threads for a run whose request names none (``options["ncores"]``).
+
+    What PySCF would use in this process (``OMP_NUM_THREADS``, else every
+    core it sees), capped at the cores this session may use (a SLURM
+    allocation or CPU affinity), so the two engines run, and are timed, on
+    the same footing. Psi4's own default is a single thread.
+    """
+    try:
+        from quantui.freq_ir_workers import available_cpu_count
+
+        cores = max(1, int(available_cpu_count()))
+    except Exception:  # noqa: BLE001 — never fail a run over a thread count
+        return 1
+    try:
+        from quantui.calc_log import current_thread_count
+
+        pyscf_threads = current_thread_count()
+    except Exception:  # noqa: BLE001
+        pyscf_threads = None
+    if pyscf_threads and pyscf_threads > 0:
+        return min(int(pyscf_threads), cores)
+    return cores
 
 
 def _positive_int(value: Any, *, default: int) -> int:
