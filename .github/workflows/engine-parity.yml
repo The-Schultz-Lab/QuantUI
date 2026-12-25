@@ -149,6 +149,15 @@ jobs:
             cat parity-report/parity.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      # pytest exits 0 when every case is skipped, and every case is skipped
+      # when the engine did not install or import. Without this step such a
+      # job is green with nothing compared.
+      - name: Check that ${{ matrix.engine }} cases actually ran
+        if: steps.pick.outputs.run == 'true'
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: python -m tests.parity.compare parity-report --require "$ENGINE"
+
       - name: Keep the report
         if: always() && steps.pick.outputs.run == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

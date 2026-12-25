@@ -66,9 +66,7 @@ def prune(pyodide_dir: Path, extra: list[str]) -> tuple[int, int]:
     if missing:
         raise SystemExit(f"not in pyodide-lock.json: {', '.join(missing)}")
     keep = closure(packages, [*ROOTS, *extra])
-    drop = {
-        info["file_name"] for name, info in packages.items() if name not in keep
-    }
+    drop = {info["file_name"] for name, info in packages.items() if name not in keep}
     removed = size = 0
     for path in pyodide_dir.iterdir():
         if path.name in drop or path.name.endswith("-tests.tar"):
