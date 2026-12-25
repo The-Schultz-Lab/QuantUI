@@ -865,6 +865,34 @@ def _update_solvent_control_for_calc_type(app: Any, ct: str) -> None:
         cb.description = f"Implicit solvent (PCM) — not supported for {ct}"
 
 
+def _apply_engine_limits(app: Any, ct: str) -> None:
+    """Switch off what the chosen engine cannot do, for calc type *ct*.
+
+    Runs after the calc-type defaults, every time, so the controls end up the
+    same whether the engine or the calculation type was picked first (the
+    limits used to be set only when the engine changed, and the next
+    calc-type switch undid them).
+
+    ``app._alt_engine_name`` is the display name of a non-PySCF engine
+    (PyFock, Psi4, xTB), or ``None``. Those engines have no implicit solvent.
+    The optimization before a Frequency run goes through the engine seam for
+    Psi4 and xTB (``app._alt_engine_preopt``), so that box stays as the calc
+    type set it; before any other calc type it would be PySCF's optimizer,
+    which these engines do not use.
+    """
+    name = getattr(app, "_alt_engine_name", None)
+    if not name:
+        return
+    app.solvent_cb.value = False
+    app.solvent_cb.disabled = True
+    app.solvent_cb.description = f"Implicit solvent — unavailable in {name}"
+    if ct == "Frequency" and getattr(app, "_alt_engine_preopt", False):
+        return
+    app._freq_preopt_cb.value = False
+    app._freq_preopt_cb.disabled = True
+    app._freq_preopt_cb.layout.display = "none"
+
+
 def _close_transient_extra_opts(app: Any, old_children: Any) -> None:
     """Close the wrapper widgets a previous calc-type switch built.
 
@@ -1103,6 +1131,7 @@ def on_calc_type_changed(app: Any, change: Any, *, layout_fn: Any) -> None:
         app.calc_extra_opts.children = [app._scf_options_box]
     else:
         app.calc_extra_opts.children = []
+    _apply_engine_limits(app, ct)
     _close_transient_extra_opts(app, _old_extra_children)
 
     # Both the runtime estimate and the resume offer are per-calc-type, and

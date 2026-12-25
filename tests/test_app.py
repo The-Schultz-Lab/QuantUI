@@ -694,6 +694,64 @@ class TestQuantumEngineGating:
         assert app._freq_preopt_cb.disabled is True
         assert "xTB" in app.engine_capability_html.value
 
+    @pytest.mark.parametrize("engine_id", ["psi4", "xtb"])
+    def test_engine_limits_do_not_depend_on_click_order(self, engine_id):
+        """Solvent stays off, and the optimization-first box follows the calc
+        type, whether the engine or the calc type was picked first (a
+        calc-type switch used to undo the engine's limits)."""
+        from quantui.engines import Psi4Engine, XtbEngine
+
+        engine = {"psi4": Psi4Engine, "xtb": XtbEngine}[engine_id]()
+
+        def state(app):
+            cb = app._freq_preopt_cb
+            return (
+                app.calc_type_dd.value,
+                cb.value,
+                cb.disabled,
+                cb.layout.display,
+                app.solvent_cb.value,
+                app.solvent_cb.disabled,
+            )
+
+        # Calc type first, then the engine.
+        first = QuantUIApp()
+        first.calc_type_dd.value = "Frequency"
+        first._user_settings.compute.quantum_engine = engine_id
+        with patch("quantui.engines.resolve_engine", return_value=engine):
+            first._apply_quantum_engine_capabilities()
+
+        # Engine first, then away from Frequency and back.
+        second = QuantUIApp()
+        second._user_settings.compute.quantum_engine = engine_id
+        with patch("quantui.engines.resolve_engine", return_value=engine):
+            second._apply_quantum_engine_capabilities()
+            assert second._freq_preopt_cb.layout.display == "none"  # Single Point
+            second.calc_type_dd.value = "Frequency"
+            second.calc_type_dd.value = "Single Point"
+            assert state(second)[1:] == (False, True, "none", False, True)
+            second.calc_type_dd.value = "Frequency"
+
+        assert state(first) == state(second)
+        # Frequency: optimized first by the engine's own optimizer, on by
+        # default as with PySCF; solvent is not available at all.
+        assert state(first) == ("Frequency", True, False, "", False, True)
+        assert engine.capabilities().display_name in first.solvent_cb.description
+
+    def test_pyfock_never_offers_the_optimization_first_box(self):
+        from quantui.engines import PyfockEngine
+
+        app = QuantUIApp()
+        app._user_settings.compute.quantum_engine = "pyfock"
+        with patch("quantui.engines.resolve_engine", return_value=PyfockEngine()):
+            app._apply_quantum_engine_capabilities()
+            app.calc_type_dd.value = "Geometry Opt"
+            app.calc_type_dd.value = "Single Point"
+        assert app._freq_preopt_cb.disabled is True
+        assert app._freq_preopt_cb.value is False
+        assert app._freq_preopt_cb.layout.display == "none"
+        assert app.solvent_cb.disabled is True
+
     def test_xtb_then_pyscf_restores_menus(self):
         from quantui.engines import PyscfEngine, XtbEngine
 
