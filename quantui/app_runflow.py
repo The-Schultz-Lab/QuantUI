@@ -3455,6 +3455,7 @@ def update_estimate(app: Any, *, calc_log_mod: Any, change: Any = None) -> None:
             gpu_used=_predicted_gpu_used,
             source="app",
             density_fit=_predicted_density_fit,
+            engine=getattr(app, "_engine_id", None),
         )
         app.perf_estimate_html.value = calc_log_mod.format_estimate(est)
     except Exception:

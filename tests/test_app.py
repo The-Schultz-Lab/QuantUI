@@ -738,6 +738,30 @@ class TestQuantumEngineGating:
         assert state(first) == ("Frequency", True, False, "", False, True)
         assert engine.capabilities().display_name in first.solvent_cb.description
 
+    def test_export_script_says_which_engine_it_is_for(self, tmp_path, monkeypatch):
+        """The script is PySCF's: refused with a reason for an xTB method,
+        labelled when the app runs Psi4."""
+        from quantui.engines import Psi4Engine, XtbEngine
+
+        monkeypatch.chdir(tmp_path)
+        app = QuantUIApp()
+        app._set_molecule(_water())
+        app._user_settings.compute.quantum_engine = "xtb"
+        with patch("quantui.engines.resolve_engine", return_value=XtbEngine()):
+            app._apply_quantum_engine_capabilities()
+        app._on_export(None)
+        assert "GFN2-xTB" in app.export_status.value
+        assert "Switch the engine to PySCF" in app.export_status.value
+        assert not list(tmp_path.rglob("*.py"))
+
+        app._user_settings.compute.quantum_engine = "psi4"
+        with patch("quantui.engines.resolve_engine", return_value=Psi4Engine()):
+            app._apply_quantum_engine_capabilities()
+        app._on_export(None)
+        assert app.export_status.value.startswith("Saved: ")
+        assert "a PySCF script" in app.export_status.value
+        assert "Psi4" in app.export_status.value
+
     def test_pyfock_never_offers_the_optimization_first_box(self):
         from quantui.engines import PyfockEngine
 

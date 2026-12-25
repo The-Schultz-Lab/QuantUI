@@ -199,6 +199,42 @@ class TestProvenanceFields:
 # ══ Pool partitioning by provenance ══════════════════════════════════════════
 
 
+class TestEnginePartitioning:
+    """Psi4 and PySCF share method/basis names; their timings do not mix."""
+
+    def test_engine_is_recorded(self, log_dir):
+        calc_log.log_calculation(
+            formula="H2O",
+            n_atoms=3,
+            n_electrons=10,
+            method="RHF",
+            basis="6-31G",
+            n_iterations=8,
+            elapsed_s=12.0,
+            converged=True,
+            engine="psi4",
+        )
+        assert calc_log.get_perf_history()[-1]["engine"] == "psi4"
+
+    def test_estimate_uses_only_the_engine_asked_for(self):
+        records = [_record(elapsed_s=10.0) for _ in range(3)]  # untagged: PySCF
+        records += [_record(elapsed_s=100.0, engine="psi4") for _ in range(3)]
+        pyscf = _estimate(records, engine="pyscf")
+        psi4 = _estimate(records, engine="psi4")
+        assert pyscf["seconds"] == pytest.approx(10.0, rel=0.05)
+        assert psi4["seconds"] == pytest.approx(100.0, rel=0.05)
+        assert pyscf["n_samples"] == psi4["n_samples"] == 3
+
+    def test_no_estimate_from_another_engines_history(self):
+        records = [_record(elapsed_s=10.0) for _ in range(5)]
+        assert _estimate(records, engine="psi4") is None
+        assert _estimate(records, engine="xtb") is None
+
+    def test_no_engine_keeps_every_record(self):
+        records = [_record(elapsed_s=10.0), _record(elapsed_s=10.0, engine="psi4")]
+        assert _estimate(records)["n_samples"] == 2
+
+
 class TestSourcePartitioning:
     def test_prefers_matching_source(self):
         """An app-sourced prediction ignores calibration timings.

@@ -603,8 +603,14 @@ def log_calculation(
     stages: Optional[dict] = None,
     density_fit: Optional[bool] = None,
     n_threads: Optional[int] = None,
+    engine: Optional[str] = None,
 ) -> None:
     """Append one performance record to ``perf_log.jsonl``.
+
+    ``engine`` is the engine id that ran the calculation (``"pyscf"``,
+    ``"psi4"``, ``"xtb"``, …). Psi4 and PySCF share method and basis names
+    but not timings, so the estimator keeps their records apart; records
+    written before this field existed count as PySCF.
 
     ``gpu_used`` / ``gpu_name`` (added 2026-05-25) record whether GPU
     offload was active for the run; reading these back lets
@@ -670,6 +676,8 @@ def log_calculation(
         record["density_fit"] = bool(density_fit)
     if n_threads is not None:
         record["n_threads"] = int(n_threads)
+    if engine:
+        record["engine"] = str(engine)
     # Outer-loop step count (geom-opt BFGS steps / PES scan points). Enables
     # a history-based "step k / ~N" prior for the live progress fraction.
     if n_steps is not None:
@@ -937,6 +945,7 @@ def estimate_time(
     gpu_used: Optional[bool] = None,
     source: Optional[str] = None,
     density_fit: Optional[bool] = None,
+    engine: Optional[str] = None,
 ) -> Optional[dict]:
     """Estimate wall time for an upcoming calculation from ``perf_log.jsonl``.
 
@@ -960,7 +969,13 @@ def estimate_time(
         gpu_used=gpu_used,
         source=source,
         density_fit=density_fit,
+        engine=engine,
     )
+
+
+def _record_engine(record: dict) -> str:
+    """Engine id of a perf record; untagged (older) records are PySCF."""
+    return str(record.get("engine") or "pyscf")
 
 
 def estimate_time_from_records(
@@ -976,9 +991,17 @@ def estimate_time_from_records(
     gpu_used: Optional[bool] = None,
     source: Optional[str] = None,
     density_fit: Optional[bool] = None,
+    engine: Optional[str] = None,
 ) -> Optional[dict]:
     """
     Return a time estimate dict, or ``None`` if there is insufficient data.
+
+    ``engine`` (an engine id) restricts the history to runs of that engine.
+    Unlike the device, provenance and density-fitting partitions below there
+    is no fallback to the mixed pool: another program's timings for the same
+    method and basis say nothing about this one, so too little history for
+    the engine means no estimate. ``None`` keeps every record (callers that
+    predate engines).
 
     The returned dict has keys:
 
@@ -1044,6 +1067,8 @@ def estimate_time_from_records(
     the scoped candidate pool.
     """
     converged = [r for r in records if r.get("converged")]
+    if engine is not None:
+        converged = [r for r in converged if _record_engine(r) == engine]
     if not converged:
         return None
 

@@ -2344,6 +2344,8 @@ class QuantUIApp:
         # Set by _apply_quantum_engine_capabilities (see _apply_engine_limits).
         self._alt_engine_name: Optional[str] = None
         self._alt_engine_preopt: bool = False
+        # Resolved engine id ("pyscf", "psi4", …); None until first resolved.
+        self._engine_id: Optional[str] = None
         self._scan_pick_buffer: list[int] = []
         # Cache kernel io_loop once on the main thread so worker threads can
         # reliably schedule UI callbacks even when get_ipython() is thread-local.
@@ -5059,6 +5061,7 @@ class QuantUIApp:
         # handler runs last: solvent and the optimization-first box are set
         # there, so they do not depend on whether the engine or the calc type
         # was picked first.
+        self._engine_id = caps.engine_id
         self._alt_engine_name = caps.display_name if is_alt_engine else None
         self._alt_engine_preopt = caps.engine_id in _SEAM_ENGINE_IDS
         if is_alt_engine:
@@ -7503,6 +7506,7 @@ class QuantUIApp:
                         calc_mol.atoms, result.basis
                     ),
                     n_threads=_calc_log.current_thread_count(),
+                    engine=getattr(result, "engine_id", None) or "pyscf",
                     calc_type=save_type,
                     gpu_used=getattr(result, "gpu_used", None),
                     gpu_name=getattr(result, "gpu_name", None),
@@ -8702,6 +8706,7 @@ class QuantUIApp:
                 gpu_used=_predicted_gpu_used,
                 source="app",
                 density_fit=_predicted_density_fit,
+                engine=self._engine_id,
             )
             if _est is not None:
                 _predicted_run_s = float(_est["seconds"])
