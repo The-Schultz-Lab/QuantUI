@@ -244,6 +244,15 @@ class TestTarSafety:
         with pytest.raises(PullError, match="unsafe"):
             nc.extract_tar_stream(_tar_bytes([_file("/etc/x")]), tmp_path, {NAME_A})
 
+    @pytest.mark.parametrize("name", ["D:evil.txt", "sub/C:evil.txt", "a.txt:stream"])
+    def test_rejects_drive_letters_and_streams(self, tmp_path, name):
+        """On Windows "D:evil.txt" is drive-relative: joined to the
+        destination it lands on another drive."""
+        buf = _tar_bytes([_file(f"{NAME_A}/{name}")])
+        with pytest.raises(PullError, match="unsafe"):
+            nc.extract_tar_stream(buf, tmp_path, {NAME_A})
+        assert not any(p.is_file() for p in tmp_path.rglob("*"))
+
     def test_rejects_unrequested_folder(self, tmp_path):
         with pytest.raises(PullError, match="not asked for"):
             nc.extract_tar_stream(

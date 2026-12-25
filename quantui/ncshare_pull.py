@@ -292,6 +292,11 @@ def _member_path(member: tarfile.TarInfo, allowed: set[str]) -> Optional[PurePos
     parts = [p for p in path.parts if p not in ("", ".")]
     if not parts or ".." in parts:
         raise PullError(f"Refused an unsafe path in the NCShare archive: {raw!r}")
+    # On Windows a component such as "D:x" is drive-relative and would land
+    # outside the destination when joined (and "x:y" names an NTFS stream).
+    # No QuantUI result file has a colon in its name.
+    if any(":" in p for p in parts):
+        raise PullError(f"Refused an unsafe path in the NCShare archive: {raw!r}")
     if parts[0] in NESTED_RESULT_DIRS:
         if len(parts) == 1:
             return None  # the bare crystals/ entry: created as needed

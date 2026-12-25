@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -230,3 +231,25 @@ class TestRun:
             time.sleep(0.1)
         assert not tab._running
         assert "Stopped" in tab.run_status.value
+        # A stopped run has no result.json and is not in History: its folder
+        # (inputs, logs, pw.x scratch) is not left behind.
+        from quantui.config import PERIODIC_RESULTS_SUBDIR
+
+        base = Path(tab.app._get_results_dir()) / PERIODIC_RESULTS_SUBDIR
+        assert not base.exists() or not any(base.iterdir())
+
+    def test_remove_unfinished_run_keeps_finished_ones(self, tmp_path):
+        from quantui.app_periodic import _remove_unfinished_run
+
+        done = tmp_path / "done"
+        done.mkdir()
+        (done / "result.json").write_text("{}")
+        stopped = tmp_path / "stopped"
+        (stopped / "tmp").mkdir(parents=True)
+        (stopped / "scf.in").write_text("x")
+        _remove_unfinished_run(str(done))
+        _remove_unfinished_run(str(stopped))
+        _remove_unfinished_run(None)
+        _remove_unfinished_run(str(tmp_path / "missing"))
+        assert (done / "result.json").exists()
+        assert not stopped.exists()

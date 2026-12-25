@@ -67,6 +67,17 @@ def is_qe_available() -> bool:
     return pw_command() is not None
 
 
+def _drop_scratch(opts: Dict[str, Any]) -> None:
+    """Remove ``<workdir>/tmp`` unless the caller asked to keep scratch."""
+    workdir = opts.get("workdir")
+    if not workdir or opts.get("keep_scratch", True):
+        return
+    import shutil
+    from pathlib import Path
+
+    shutil.rmtree(Path(str(workdir)) / "tmp", ignore_errors=True)
+
+
 class QEEngine:
     """Periodic plane-wave DFT (SCF, band structure, DOS) with pw.x."""
 
@@ -119,14 +130,19 @@ class QEEngine:
                 stream=request.progress_stream,
                 **opts,
             )
-        except PwRunError as exc:
-            if "not installed" in exc.user_message:
-                raise EngineUnavailableError(
-                    str(exc), user_message=exc.user_message
-                ) from exc
-            raise QEExecutionError(str(exc), user_message=exc.user_message) from exc
-        except PseudoError as exc:
-            raise EngineUnavailableError(str(exc), user_message=str(exc)) from exc
+        except BaseException as exc:
+            # A stopped or failed run never reaches run_qe's own cleanup:
+            # drop pw.x's scratch (wavefunctions, charge density) here.
+            _drop_scratch(opts)
+            if isinstance(exc, PwRunError):
+                if "not installed" in exc.user_message:
+                    raise EngineUnavailableError(
+                        str(exc), user_message=exc.user_message
+                    ) from exc
+                raise QEExecutionError(str(exc), user_message=exc.user_message) from exc
+            if isinstance(exc, PseudoError):
+                raise EngineUnavailableError(str(exc), user_message=str(exc)) from exc
+            raise
         return EngineResult(
             request_id=request.request_id,
             engine_id=QE_ENGINE_ID,
