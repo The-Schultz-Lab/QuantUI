@@ -133,6 +133,29 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **Crystal band gaps:** a gap is now called direct when the smallest direct
   gap is within 0.02 eV of the fundamental gap (`band_gap(direct_tol_ev=)`).
   LiF, whose valence band maximum sits 1 meV off Γ, now reads as direct.
+- **Layered theme surfaces (accessibility).** Themes no longer paint every
+  widget the same panel colour. The page sits behind the app, tab panels
+  and accordions are a raised panel, fields and the run log sit a step
+  below it, and the root tab bar is a tinted band in the palette's own hue.
+  The current tab joins its panel and is marked in the palette colour. On
+  the dark palettes the panel is less saturated. Hot Pink and Dark Maroon
+  also get calmer borders and muted text, so an error no longer blends into
+  the chrome around it. Midnight stays pure black. Every layer is held to
+  WCAG AA by tests.
+- **Status by shape, not colour alone.** The header status chip and the
+  status bar now show a different mark for each state: a ring when idle, a
+  part-filled ring while running, a tick when done, a triangle for
+  warnings and an octagon for failures. Error and warning lines in exports,
+  uploads, calibration, the Crystals run and issue reporting carry the same
+  marks, plus a screen-reader word ("Error:", "Warning:"). With
+  red-green colour blindness, success and error were nearly the same colour
+  on every dark palette.
+- **Outlined warning buttons.** Stop, Cancel, Cancel job, Clear, Revert,
+  Reject and similar secondary actions are now outlined in the warning
+  colour instead of filled, and fill on hover. Run stays the one solid
+  button.
+- **Dark Maroon warnings are orange,** the same `#fb923c` that Hot Pink got
+  in 0.15.1. The amber clashed with the red-toned chrome.
 
 ### Fixed
 
@@ -178,32 +201,38 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **Reaction energies from doubtful results.** The reaction-energy tool now
   warns when a species did not converge, or when a Frequency result has
   imaginary frequencies.
-
-### Changed
-
-- **Layered theme surfaces (accessibility).** Themes no longer paint every
-  widget the same panel colour. The page sits behind the app, tab panels
-  and accordions are a raised panel, fields and the run log sit a step
-  below it, and the root tab bar is a tinted band in the palette's own hue.
-  The current tab joins its panel and is marked in the palette colour. On
-  the dark palettes the panel is less saturated. Hot Pink and Dark Maroon
-  also get calmer borders and muted text, so an error no longer blends into
-  the chrome around it. Midnight stays pure black. Every layer is held to
-  WCAG AA by tests.
-- **Status by shape, not colour alone.** The header status chip and the
-  status bar now show a different mark for each state: a ring when idle, a
-  part-filled ring while running, a tick when done, a triangle for
-  warnings and an octagon for failures. Error and warning lines in exports,
-  uploads, calibration, the Crystals run and issue reporting carry the same
-  marks, plus a screen-reader word ("Error:", "Warning:"). With
-  red-green colour blindness, success and error were nearly the same colour
-  on every dark palette.
-- **Outlined warning buttons.** Stop, Cancel, Cancel job, Clear, Revert,
-  Reject and similar secondary actions are now outlined in the warning
-  colour instead of filled, and fill on hover. Run stays the one solid
-  button.
-- **Dark Maroon warnings are orange,** the same `#fb923c` that Hot Pink got
-  in 0.15.1. The amber clashed with the red-toned chrome.
+- **Stop with Psi4.** Stop was not checked while Psi4 was running: the run
+  carried on to the end, was saved, and showed as finished. Stop now ends the
+  run cleanly as soon as Psi4 returns from its current step (the SCF, a
+  post-HF step, or the whole optimization or Hessian), and nothing is saved.
+  The status line says that Psi4 is finishing its step. Psi4 cannot be
+  interrupted part-way through a step inside the session.
+- **Time estimates and the run log know the engine.** The run log now records
+  which engine ran, and "Estimated time" uses only past runs with the
+  selected engine. Seconds-long xTB runs no longer pull down the estimate for
+  a PySCF or Psi4 run of the same size (older log entries count as PySCF).
+- **Export Script with another engine selected.** The exported file is a
+  PySCF script. With Psi4, xTB or PyFock selected, the export now says so,
+  and refuses a method PySCF cannot run (GFN2-xTB, GFN1-xTB) with the reason.
+- **Stopped or failed crystal runs left files behind.** Quantum ESPRESSO's
+  scratch folder (wavefunctions and charge density, often the largest part
+  of a run) is now removed when a run stops or fails, and the folder of a
+  stopped run, which never appears in History, is deleted.
+- **Pull from NCShare on Windows.** A file name containing a colon in the
+  incoming archive (a drive letter such as `D:evil.txt`, or an NTFS stream)
+  is now refused. On Windows such a name could be written outside the
+  results folder.
+- **PySCF's capability list** no longer claims the crystal calculation types
+  (band structure, DOS), which only Quantum ESPRESSO runs.
+- **Engine parity jobs could pass with nothing compared.** When an engine
+  failed to install or import, every case was skipped and the job was green.
+  Each job now fails unless at least one quantity was compared for its
+  engine (`python -m tests.parity.compare REPORT --require ENGINE`).
+- **Development linters matched to CI.** `pip install -e ".[dev]"` installed
+  black 26.10 and ruff 0.17 while CI (pre-commit) runs 26.5.1 and 0.16.0. The
+  dev extra is pinned to the pre-commit versions again, a test keeps them in
+  step, and a bare `ruff check .` / `black --check .` now agrees with
+  pre-commit.
 
 ## [0.15.1] - 2026-12-22
 

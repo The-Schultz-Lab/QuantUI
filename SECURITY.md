@@ -11,8 +11,8 @@ writes job folders under your own cluster home and submits them with your own
 
 | Version | Supported |
 |---------|-----------|
-| 0.13.x  | Yes       |
-| < 0.13  | No        |
+| 0.15.x  | Yes       |
+| < 0.15  | No        |
 
 ## Reporting a Vulnerability
 
@@ -67,7 +67,12 @@ The primary security concerns are:
   folder (`quantui/app_viewer.py`), structure-file upload
   (`quantui/structure_upload.py`: XYZ/PDB/CIF/MOL/SDF/MOL2/Gaussian), and
   ingestion of SLURM job folders and result data written outside the session
-  (`quantui/backends/slurm_ingest.py`, `quantui/results_storage.py`).
+  (`quantui/backends/slurm_ingest.py`, `quantui/results_storage.py`),
+  crystal structure files for the Crystals tab (CIF, POSCAR, XSF, pw.x input;
+  `quantui/periodic/structure.py`), and results brought in from another
+  computer: an export `.zip` (`quantui/results_merge.py`) or the tar stream
+  from `quantui pull ncshare` (`quantui/ncshare_pull.py`). Both are unpacked
+  member by member into a temporary folder and merged without overwriting.
 - **Path traversal** in file I/O (the uploads/ingest above, molecule XYZ
   parsing, script and bundle export)
 - **Unsafe subprocess calls** — PySCF runs in-process via the Python API, but
@@ -75,7 +80,11 @@ The primary security concerns are:
   `quantui/backends/slurm.py` and the `quantui-batch` launcher), for starting
   Voilà (`quantui run app` / `quantui view`), and for small CLI and diagnostic
   helpers. Job-folder paths and resource requests for SLURM are validated in
-  `quantui/backends/cluster_security.py`.
+  `quantui/backends/cluster_security.py`. Two more programs are started on
+  request: Quantum ESPRESSO (`pw.x`, through the `mpirun` beside it;
+  `quantui/periodic/workflow.py`) and OpenSSH for *Pull from NCShare*
+  (`ssh` with `BatchMode=yes`, your own key, no password or key stored;
+  `quantui/ncshare_pull.py`). Psi4 and xTB run in-process like PySCF.
 - **Dependency vulnerabilities** in the scientific Python stack (numpy, pyscf,
   ase, etc.) — monitored via Dependabot
 
@@ -89,7 +98,8 @@ Issues that are explicitly **out of scope**:
 ## Dependencies
 
 QuantUI relies on PySCF, ASE, NumPy, Matplotlib, ipywidgets, and
-py3Dmol. Security advisories for these packages are tracked automatically
+py3Dmol; the optional engines add Psi4, tblite (xTB), PyFock and Quantum
+ESPRESSO, which are installed separately. Security advisories for these packages are tracked automatically
 via Dependabot. If you become aware of a critical CVE in one of these
 dependencies before Dependabot picks it up, please report it using the
 channels above.
