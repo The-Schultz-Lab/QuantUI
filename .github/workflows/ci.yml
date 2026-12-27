@@ -202,6 +202,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Detect the CPU's x86-64 level (conda env cache key)
+        id: cpu
+        shell: bash
+        # conda-forge ships PySCF (and others) in x86-64-v4 (AVX-512) builds
+        # that the solver picks only on a CPU that has AVX-512. GitHub's
+        # ubuntu runners mix CPUs with and without it, and the env cache key
+        # does not see the CPU, so a v4 env cached on one runner died with
+        # "Illegal instruction" in PySCF on the next. Keying the cache on the
+        # level keeps each env on CPUs that can run it.
+        run: |
+          level=$(/lib64/ld-linux-x86-64.so.2 --help | sed -n 's/^ *\(x86-64-v[0-9]\) (supported.*/\1/p' | head -n1)
+          echo "level=${level:-unknown}" >> "$GITHUB_OUTPUT"
+          echo "CPU: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2) -> ${level:-unknown}"
+
       - name: Set up Python 3.11 with Psi4 and PySCF (conda-forge)
         uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
         with:
@@ -217,6 +231,7 @@ jobs:
               - conda-forge
             channel_priority: strict
           cache-environment: true
+          cache-environment-key: micromamba-environment-${{ steps.cpu.outputs.level }}-
 
       - name: Install package and dev dependencies
         run: |
