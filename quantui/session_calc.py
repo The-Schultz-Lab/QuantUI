@@ -479,9 +479,10 @@ def _host_array(arr: Any) -> Any:
 
     if arr is None:
         return None
-    get = getattr(arr, "get", None)
-    if callable(get) and type(arr).__module__.startswith("cupy"):
-        return _np.asarray(get())
+    from .gpu_offload import is_device_array
+
+    if is_device_array(arr):
+        return _np.asarray(arr.get())
     return _np.asarray(arr)
 
 
@@ -1013,19 +1014,24 @@ def _run_session_calc_body(
     # --- Optional SCF stability analysis ---
     scf_stability: Optional[Dict[str, Any]] = None
     if stability_check:
-        if gpu_used:
-            scf_stability = {
-                "checked": False,
-                "message": "Stability not checked: not available for GPU runs.",
-            }
-        else:
-            from .scf_stability import check_stability
+        from .scf_stability import check_stability
 
-            emit_status(stream, "Checking SCF stability…")
-            mf, _stab = check_stability(mf, rescue=scf_rescue, stream=stream)
-            scf_stability = _stab.to_dict()
-            energy_hartree = float(mf.e_tot)
-            scf_converged = bool(getattr(mf, "converged", False))
+        emit_status(stream, "Checking SCF stability…")
+        # On a GPU run the analysis uses a CPU copy of the converged SCF:
+        # scf_stability classifies the reference with PySCF's own classes and
+        # runs the follow-up SCFs with NumPy arrays, which gpu4pyscf objects
+        # are not. When nothing is followed the GPU object stays the result;
+        # when a lower restricted solution is followed, that CPU object
+        # becomes the result (energy, populations and post-HF use it).
+        stab_mf = mf
+        if gpu_used and callable(getattr(mf, "to_cpu", None)):
+            stab_mf = mf.to_cpu()
+        stab_mf, _stab = check_stability(stab_mf, rescue=scf_rescue, stream=stream)
+        scf_stability = _stab.to_dict()
+        if stab_mf is not mf and _stab.followed_steps:
+            mf = stab_mf
+        energy_hartree = float(mf.e_tot)
+        scf_converged = bool(getattr(mf, "converged", False))
 
     # --- MP2 correlation energy (post-HF) ---
     mp2_correlation_hartree: Optional[float] = None

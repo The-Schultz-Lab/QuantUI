@@ -111,9 +111,10 @@ def npa_charges(
 
 def _host(arr: Any) -> np.ndarray:
     """NumPy copy of *arr* (CuPy arrays from a gpu4pyscf SCF included)."""
-    get = getattr(arr, "get", None)
-    if callable(get) and type(arr).__module__.startswith("cupy"):
-        return _f64(get())
+    from .gpu_offload import is_device_array
+
+    if is_device_array(arr):
+        return _f64(arr.get())
     return _f64(arr)
 
 
