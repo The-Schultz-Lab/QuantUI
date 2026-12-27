@@ -125,9 +125,10 @@ def _try_gpu_raman_activities(
 
 def _to_host(arr: Any) -> Any:
     """A CuPy array as NumPy (device-to-host copy); anything else unchanged."""
-    get = getattr(arr, "get", None)
-    if callable(get) and type(arr).__module__.startswith("cupy"):
-        return np.asarray(get())
+    from .gpu_offload import is_device_array
+
+    if is_device_array(arr):
+        return np.asarray(arr.get())
     return arr
 
 

@@ -96,6 +96,22 @@ _STRONG_FP64_MARKERS: tuple = (
 )
 
 
+def is_device_array(arr: Any) -> bool:
+    """True for a CuPy array, including subclasses defined elsewhere.
+
+    gpu4pyscf returns densities as ``CPArrayWithTag`` (a ``cupy.ndarray``
+    subclass from ``gpu4pyscf.lib.cupy_helper``), so testing only
+    ``type(arr).__module__`` misses them and ``numpy.asarray`` then raises.
+    Walks the MRO instead; no CuPy import needed.
+    """
+    if not callable(getattr(arr, "get", None)):
+        return False
+    return any(
+        (getattr(c, "__module__", "") or "").startswith("cupy")
+        for c in type(arr).__mro__
+    )
+
+
 def env_gpu_disabled() -> bool:
     """True when ``QUANTUI_DISABLE_GPU`` is set to a truthy value.
 
