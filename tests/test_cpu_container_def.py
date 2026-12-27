@@ -113,6 +113,15 @@ class TestCpuImageHygiene:
         )
         assert unpinned and all("voila" not in block for block in unpinned)
 
+    def test_conda_solve_is_for_a_generic_cpu(self, cpu_def_text):
+        # conda-forge's x86-64-v4 PySCF build (AVX-512) crashes with "Illegal
+        # instruction" on nodes without AVX-512; an image built on an AVX-512
+        # node got it unless the solve is told the CPU is generic.
+        post = _section(cpu_def_text, "%post")
+        override = post.index("export CONDA_OVERRIDE_ARCHSPEC=x86_64")
+        assert override < post.index("mamba create")
+        assert "_x86_64-microarch-level" in post
+
     def test_build_records_a_freeze(self, cpu_def_text):
         post = _section(cpu_def_text, "%post")
         assert "pip freeze > /opt/build-info/pip-freeze.txt" in post

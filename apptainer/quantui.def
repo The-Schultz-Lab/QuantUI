@@ -130,6 +130,14 @@ FROM: condaforge/miniforge3:26.1.1-3
   # libint and MKL (~2 GB unpacked). The >=1.11 floor matters: with an open
   # range the solver picks psi4 1.9 and moves the whole env (numpy, PySCF) to
   # MKL BLAS; 1.11 keeps them on OpenBLAS (checked with a dry-run solve).
+  # Solve as if for a generic x86-64 CPU. conda-forge publishes some
+  # packages (PySCF among them) in CPU-specific builds and picks one from the
+  # build machine's CPU: built on an AVX-512 node, the image got PySCF's
+  # x86-64-v4 build, which dies with "Illegal instruction" on any node
+  # without AVX-512 (seen in CI). The override keeps those builds out, so one
+  # image runs on every NCShare node. OpenBLAS and MKL still pick fast code
+  # for the CPU at run time.
+  export CONDA_OVERRIDE_ARCHSPEC=x86_64
   mamba create -y -n quantui --override-channels -c conda-forge \
     python=3.11 \
     jupyter \
@@ -204,6 +212,11 @@ FROM: condaforge/miniforge3:26.1.1-3
   cp /opt/chrome/version_tag.txt /opt/build-info/chrome-version.txt
 
   echo "Verifying installation..."
+  # No CPU-specific conda builds (see CONDA_OVERRIDE_ARCHSPEC above).
+  if conda list -n quantui _x86_64-microarch-level | grep -E '^_x86_64-microarch-level +[2-4] '; then
+    echo "ERROR: a CPU-specific conda build is in the image; it would crash on older nodes." >&2
+    exit 1
+  fi
   python -c "import quantui; print('QuantUI OK')"
   python -c "import pyscf; print('PySCF OK')"
   python -c "import pyscf.prop.nmr; print('pyscf-properties OK')"

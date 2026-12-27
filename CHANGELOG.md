@@ -159,6 +159,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- **NCShare image built on a newer node crashed on older ones.** The
+  Apptainer image could pick up conda-forge's AVX-512 build of PySCF when it
+  was built on a node with AVX-512, and then stopped with "Illegal
+  instruction" on nodes without it. The image now installs the build that
+  runs on any x86-64 CPU, and the image build fails if a CPU-specific build
+  gets in.
+
 - **See-through status bar and drawers with the layered tint.** The
   layered-tint theme makes every widget transparent, and that also switched
   off the backgrounds of surfaces that sit over other content: the status
