@@ -129,6 +129,23 @@ _TS_GUESS = "ts_guess.json"
 _SADDLE_RETRY_GEOMETRY = "saddle_retry_geometry.json"
 
 
+def _chain_source_dir(geometry_from: str, staging_dir: Path) -> Path:
+    """The --from source folder named by ``run_context["geometry_from"]``.
+
+    Earlier quantui-batch versions stored a bare job name ("water-opt") when it
+    was run inside the staging root; from this job's attempt folder that
+    name does not exist. For such a relative path, try it beside this job's
+    folder (the staging root) when it is not found from here.
+    """
+    path = Path(geometry_from)
+    if path.is_absolute() or (path / "request.json").is_file():
+        return path
+    beside = _job_state_dir(staging_dir).parent / path
+    if (beside / "request.json").is_file():
+        return beside
+    return path
+
+
 def _job_state_dir(staging_dir: Path) -> Path:
     """Where state that must outlive one attempt lives: the job folder.
 
@@ -1642,7 +1659,7 @@ def run_worker_request(
         from .batch_chain import final_geometry
 
         try:
-            geo = final_geometry(Path(geometry_from))
+            geo = final_geometry(_chain_source_dir(geometry_from, staging_dir))
             if list(geo["atoms"]) != list(request.molecule.get("atoms") or []):
                 raise ValueError(
                     "its atoms differ from this job's; the job folder was changed"

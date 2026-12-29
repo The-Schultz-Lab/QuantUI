@@ -159,6 +159,17 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- **`quantui-batch submit --from JOB` failed at once when run inside the
+  job root.** Given a bare job name from inside the staging root, the
+  launcher stored that relative name as the source folder, and the chained
+  job, which runs in its own attempt folder, could not find it ("Could not
+  take the starting geometry from water-opt: … not a QuantUI job folder").
+  The source folder is now stored as an absolute path (symlinks such as
+  `/work` kept as typed, not resolved), a source folder outside `$HOME` is
+  bound into Apptainer like the job's own folder, and the worker also finds
+  a bare name beside its job folder, so chained jobs already in the queue
+  with the old relative name start too.
+
 - **NCShare image built on a newer node crashed on older ones.** The
   Apptainer image could pick up conda-forge's AVX-512 build of PySCF when it
   was built on a node with AVX-512, and then stopped with "Illegal
