@@ -1094,7 +1094,7 @@ echo "$n"
         staging = home / ".quantui" / "staging"
         jobs = home / ".quantui" / "jobs"
 
-        def run(self, *args, extra_env=None):
+        def run(self, *args, extra_env=None, cwd=None):
             e = dict(env)
             e.update(extra_env or {})
             return subprocess.run(
@@ -1102,7 +1102,7 @@ echo "$n"
                 env=e,
                 capture_output=True,
                 text=True,
-                cwd=str(home),
+                cwd=str(cwd or home),
             )
 
         def submit_water(self, *extra, extra_env=None):
@@ -1466,6 +1466,63 @@ class TestChainedJobs:
         assert (req["method"], req["basis"]) == ("RHF", "STO-3G")  # inherited
         assert req["molecule"]["atoms"] == ["O", "H", "H"]
 
+    def test_from_a_bare_name_inside_the_job_root_stores_an_absolute_path(
+        self, cluster
+    ):
+        # Run inside the staging root, "opt" names the folder relative to
+        # the working directory; the chained job runs in its own attempt
+        # folder, where that relative name does not exist (NCShare, 0.11.1).
+        src = self._opt_job(cluster)
+        _finish(src, "attempt-01_job1001", {"calc_type": "geometry_opt"}, _OPT_TRAJ)
+        r = cluster.run(
+            "submit",
+            "--from",
+            "opt",
+            "--calc",
+            "frequency",
+            "--job-name",
+            "f",
+            cwd=cluster.staging,
+        )
+        assert r.returncode == 0, r.stderr
+        stored = _request_of(cluster.staging / "f")["run_context"]["geometry_from"]
+        assert os.path.isabs(stored)
+        assert Path(stored) == src
+        assert (Path(stored) / "request.json").is_file()
+
+    def test_from_keeps_a_symlinked_job_root_unresolved(self, cluster, tmp_path):
+        # A root reached through a symlink (/work) may be bound into the
+        # image only under that name: keep it as the shell's $PWD names it.
+        real = tmp_path / "real-work"
+        link = tmp_path / "work"
+        root_env = {"QUANTUI_STAGING_DIR": str(link / "jobs")}
+        (real / "jobs").mkdir(parents=True)
+        link.symlink_to(real, target_is_directory=True)
+        r = cluster.submit_water(
+            "--calc", "geometry_opt", "--job-name", "opt", extra_env=root_env
+        )
+        assert r.returncode == 0, r.stderr
+        src = link / "jobs" / "opt"
+        _finish(src, "attempt-01_job1001", {"calc_type": "geometry_opt"}, _OPT_TRAJ)
+        r = cluster.run(
+            "submit",
+            "--from",
+            "opt",
+            "--calc",
+            "frequency",
+            "--job-name",
+            "f",
+            extra_env=dict(root_env, PWD=str(link / "jobs")),
+            cwd=link / "jobs",
+        )
+        assert r.returncode == 0, r.stderr
+        req = _request_of(src.parent / "f")
+        assert req["run_context"]["geometry_from"] == str(src)
+        # The job root is outside $HOME: the source folder is bound too.
+        script = (src.parent / "f" / "submit.slurm").read_text()
+        assert f"--bind {src}:{src}" in script
+        assert f"--bind {src.parent / 'f'}:{src.parent / 'f'}" in script
+
     def test_from_a_finished_job_runs_now(self, cluster):
         src = self._opt_job(cluster)
         _finish(src, "attempt-01_job1001", {"calc_type": "geometry_opt"}, _OPT_TRAJ)
@@ -1688,6 +1745,40 @@ class TestFinalGeometry:
         assert "final geometry of job/attempt-01_job1" in (job / "live.log").read_text(
             encoding="utf-8"
         )
+
+    def test_worker_finds_a_bare_source_name_beside_its_job(
+        self, tmp_path, monkeypatch, roots
+    ):
+        # Jobs queued by an older launcher name the source folder relative
+        # to the job root ("job"); the worker runs in an attempt folder.
+        from quantui.backends import worker
+
+        src = self._job(tmp_path, "geometry_opt")
+        _finish(src, "attempt-01_job1", {}, _OPT_TRAJ)
+        job = tmp_path / "freq"
+        attempt = job / "attempt-01_job2"
+        attempt.mkdir(parents=True)
+        request = {
+            "request_id": "chain-3",
+            "calc_type": "single_point",
+            "method": "RHF",
+            "basis": "STO-3G",
+            "charge": 0,
+            "multiplicity": 1,
+            "molecule": {"atoms": ["O", "H", "H"], "coords": [[0, 0, 0]] * 3},
+            "run_context": {"geometry_from": "job"},
+        }
+        (job / "request.json").write_text(json.dumps(request))
+        monkeypatch.chdir(attempt)
+        seen = {}
+
+        def fake_runner(req, staging_dir, log_stream):
+            seen["coords"] = req.molecule["coords"]
+            raise RuntimeError("stop here")
+
+        monkeypatch.setattr(worker, "_run_single_point", fake_runner)
+        worker.run_worker_request(job / "request.json", attempt_dir=attempt)
+        assert seen["coords"] == _OPT_TRAJ["steps"][-1]["coords"]
 
     def test_worker_fails_clearly_when_the_source_has_no_geometry(
         self, tmp_path, roots

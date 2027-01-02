@@ -100,7 +100,11 @@ unfinished ones.
 - **Chained jobs**: `--from JOB` (a `geometry_opt`, `transition_state` or
   `frequency` job, or one run with `--preopt`) takes JOB's molecule, charge, multiplicity, method and
   basis unless given, and the worker loads JOB's final geometry when the job
-  starts (`quantui/backends/batch_chain.py`; never a PES-scan trajectory). If
+  starts (`quantui/backends/batch_chain.py`; never a PES-scan trajectory).
+  JOB may be a name or prefix under the job root, or a folder path; the new
+  job's request stores it as an absolute path (`run_context.geometry_from`,
+  symlinks kept as typed), and a JOB folder outside `$HOME` is bound into
+  Apptainer like the job's own folder. If
   JOB is still queued or running, the new job gets
   `--dependency=afterok:<id> --kill-on-invalid-dep=yes`.
 - **Duplicate guard**: a request identical to an earlier job (same

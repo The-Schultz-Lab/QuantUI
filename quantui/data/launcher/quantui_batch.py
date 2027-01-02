@@ -895,15 +895,26 @@ def _is_within(path, parent):
     return True
 
 
-def worker_command(request_path, job_dir, image_path):
+def worker_command(request_path, job_dir, image_path, chain_from=None):
+    """The ``apptainer exec`` line; *chain_from* is a --from source folder.
+
+    The image sees ``$HOME``; a job folder outside it is bound too, and so
+    is the --from source folder, which the worker reads at run time.
+    """
     inner = (
         f"{shlex.quote(IMAGE_PYTHON)} -m quantui.backends.worker --request "
         f'{shlex.quote(str(request_path))} --attempt-dir "$ATTEMPT_DIR"'
     )
     binds = '--bind "$HOME:$HOME"'
-    if not _is_within(job_dir, Path.home()):
-        job_arg = shlex.quote(str(job_dir))
-        binds += f" --bind {job_arg}:{job_arg}"
+    bound = []  # type: list[Path]
+    for folder in (job_dir, chain_from):
+        if folder is None or _is_within(folder, Path.home()):
+            continue
+        if any(_is_within(folder, b) for b in bound):
+            continue
+        bound.append(folder)
+        arg = shlex.quote(str(folder))
+        binds += f" --bind {arg}:{arg}"
     nv = " --nv" if gpu_requested() else ""
     return (
         f'apptainer exec{nv} {binds} --pwd "$ATTEMPT_DIR" '
@@ -911,7 +922,7 @@ def worker_command(request_path, job_dir, image_path):
     )
 
 
-def slurm_script(job_dir, request_path, resources, image_path, email):
+def slurm_script(job_dir, request_path, resources, image_path, email, chain_from=None):
     extra = site_directives()
     if email:
         extra.append(f"#SBATCH --mail-user={email}")
@@ -927,7 +938,9 @@ def slurm_script(job_dir, request_path, resources, image_path, email):
         optional_directives=("\n" + "\n".join(extra)) if extra else "",
         attempt_setup=f"\nJOB_DIR={shlex.quote(str(job_dir))}\n"
         + SITE["attempt_setup_body"],
-        worker_command=worker_command(request_path, job_dir, image_path),
+        worker_command=worker_command(
+            request_path, job_dir, image_path, chain_from=chain_from
+        ),
     )
 
 
@@ -973,7 +986,17 @@ def prepare_job(request, resources, job_name, email, image_path):
     request_path = job_dir / "request.json"
     request_path.write_text(json.dumps(request, indent=2))
     script = job_dir / "submit.slurm"
-    script.write_text(slurm_script(job_dir, request_path, resources, image_path, email))
+    chain_from = (request.get("run_context") or {}).get("geometry_from")
+    script.write_text(
+        slurm_script(
+            job_dir,
+            request_path,
+            resources,
+            image_path,
+            email,
+            chain_from=Path(chain_from) if chain_from else None,
+        )
+    )
     now = utc_now()
     record = {
         "request_id": request["request_id"],
@@ -1140,16 +1163,44 @@ def all_jobs():
     return sorted(dirs, key=lambda d: d.stat().st_mtime, reverse=True)
 
 
+def absolute(path):
+    """*path* made absolute against the shell's working directory.
+
+    Symlinks are kept, not resolved: a staging root reached through one
+    (``/work``) may be bound into Apptainer only under that name. The
+    shell's ``$PWD`` keeps the name the user ``cd``-ed through, where
+    ``os.getcwd()`` gives the resolved one, so it is used when it names
+    the same directory.
+    """
+    path = Path(path)
+    if path.is_absolute():
+        return path
+    base = os.getcwd()
+    logical = os.environ.get("PWD")
+    if logical and os.path.isabs(logical):
+        try:
+            if os.path.samefile(logical, base):
+                base = logical
+        except OSError:
+            pass
+    return Path(os.path.normpath(os.path.join(base, str(path))))
+
+
 def resolve_job(name):
+    """The job folder *name* names, as an absolute path.
+
+    Absolute because --from stores it in the new job's request, and the
+    worker opens it from that job's own attempt folder.
+    """
     path = Path(name).expanduser()
     if (path / "submit.slurm").is_file():
-        return path
+        return absolute(path)
     exact = staging_root() / name
     if (exact / "submit.slurm").is_file():
-        return exact
+        return absolute(exact)
     matches = [d for d in all_jobs() if d.name.startswith(name)]
     if len(matches) == 1:
-        return matches[0]
+        return absolute(matches[0])
     if not matches:
         die(
             f"no job folder named {name!r} under {staging_root()} "
